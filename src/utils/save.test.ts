@@ -2754,3 +2754,20 @@ describe('Phase B Endless — bestEndlessSeconds save round-trip', () => {
     expect(loaded.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
   });
 });
+
+describe('damaged run history', () => {
+  it('drops route picks that the Chronicle cannot show, and keeps the rest', () => {
+    const good = { slot: 'A', routeKey: 'up_the_brae', atGameTimeSec: 300, defaultedBySetting: false };
+    const save = migrateSave({
+      schemaVersion: SAVE_SCHEMA_VERSION,
+      runHistory: [{
+        variantKey: 'classic',
+        level: 7,
+        routes: [null, 'x', {}, { slot: 'A', routeKey: 'no_such_route' }, good],
+      }],
+    });
+    expect(save.runHistory).toHaveLength(1);
+    expect(save.runHistory[0].level).toBe(7);
+    expect(save.runHistory[0].routes).toEqual([good]);
+  });
+});
