@@ -187,17 +187,26 @@ test.describe('W95 mobile viewport reflow', () => {
         } }).game;
         const isTouch = Boolean(g.device?.input?.touch);
         const scene = g.scene.getScene('Game') as {
-          children?: { list?: Array<{ name?: string; x?: number; y?: number; width?: number; height?: number }> };
+          children?: { list?: Array<{ name?: string; x: number; y: number; displayWidth: number; displayHeight: number }> };
+          cameras: { main: { zoom: number } };
         };
         const list = scene.children?.list ?? [];
         const band = list.find((o) => o.name === 'dash-zone-hint-band');
         const label = list.find((o) => o.name === 'dash-zone-hint-label');
+        // Where the player sees it: the camera zooms about the middle of the screen.
+        const { zoom } = scene.cameras.main;
+        const onScreen = (at: number, size: number): number => size / 2 + (at - size / 2) * zoom;
         return {
           isTouch,
           width: g.scale.width,
           height: g.scale.height,
-          band: band ? { x: band.x, y: band.y, width: band.width, height: band.height } : null,
-          label: label ? { x: label.x, y: label.y } : null,
+          band: band ? {
+            x: onScreen(band.x, g.scale.width),
+            y: onScreen(band.y, g.scale.height),
+            width: band.displayWidth * zoom,
+            height: band.displayHeight * zoom,
+          } : null,
+          label: label ? { x: onScreen(label.x, g.scale.width), y: onScreen(label.y, g.scale.height) } : null,
         };
       });
       if (dashHint.isTouch) {

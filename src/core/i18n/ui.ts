@@ -1428,6 +1428,7 @@ export const ui = {
     burns_platter_nearby: 'Smell that? Haggis on the moor — pipes\'ll be startin soon.',
     burns_platter_collected: 'The bard\'s feast — full belly, quick fists (+30% dmg, 60s).',
     controls_hint: 'WASD to roam  •  SPACE to dash  •  ESC for a breather',
+    controls_hint_touch: 'Drag here to roam',
     armor_blocked: '-{amount} dinged off',
     countdown_go: 'MON THEN!',
     gold_pickup_float: '+{gold}g',

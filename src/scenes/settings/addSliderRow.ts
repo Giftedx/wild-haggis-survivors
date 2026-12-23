@@ -43,14 +43,19 @@ export function addSliderRow(
   step: number,
 ): void {
   const { width } = ctx.scene.scale;
-  const { y, rowStep } = ctx.takeRowY();
-
-  ctx.addRowLabel(label, y, 6);
-
   const narrow = ctx.isNarrowLayout();
-  const trackX = narrow ? Math.round(width * 0.46) : Math.round(width * 0.46);
-  const trackY = y + 14;
-  const trackW = narrow ? Math.max(104, width - trackX - 76) : 240;
+  // With larger text a phone has no room for label and track side by side,
+  // so the track goes on a line of its own.
+  const ownLine = narrow && ctx.uiScale > 1;
+  const lineH = ownLine ? Math.round(24 * ctx.uiScale) : 0;
+  const { y, rowStep } = ctx.takeRowY(lineH);
+
+  const trackX = ownLine ? 34 : Math.round(width * 0.46);
+  const trackY = y + 14 + lineH;
+  const trackW = ownLine
+    ? (width - trackX - 28) / ctx.uiScale - 52
+    : narrow ? Math.max(104, width - trackX - 76) : 240;
+  ctx.addRowLabel(label, y, ownLine ? width - 20 : trackX, 6);
   const trackH = 8;
 
   const trough = ctx.scene.add
@@ -67,12 +72,11 @@ export function addSliderRow(
 
   const thumb = ctx.scene.add
     .circle(trackX, trackY, 7, fillColor, 1)
-    .setStrokeStyle(2, SETTINGS_THUMB_STROKE, 1)
-    .setInteractive({ useHandCursor: true, draggable: true });
+    .setStrokeStyle(2, SETTINGS_THUMB_STROKE, 1);
   thumb.setScale(ctx.uiScale);
 
   const valText = ctx.scene.add
-    .text(Math.min(width - 44, trackX + (trackW + 14) * ctx.uiScale), y + 6, '', {
+    .text(ownLine ? trackX + (trackW + 14) * ctx.uiScale : Math.min(width - 44, trackX + (trackW + 14) * ctx.uiScale), y + 6 + lineH, '', {
       fontFamily: 'monospace',
       fontSize: narrow ? '11px' : '14px',
       color: ctx.valueColor,
@@ -91,7 +95,7 @@ export function addSliderRow(
   const syncVisual = () => {
     const current = readVal();
     const ratio = sliderRatioFromValue(current, min, max);
-    fill.width = Math.max(1, ratio * trackW);
+    fill.width = Math.max(1, ratio * scaledTrackW);
     thumb.x = trackLeftScaled + ratio * scaledTrackW;
     valText.setText(formatSliderValue(key, current));
   };
@@ -112,27 +116,29 @@ export function addSliderRow(
 
   syncVisual();
 
+  // One area takes both a tap and a drag. It reaches past the ends of the
+  // track, where the thumb sticks out.
+  const reach = 12 * ctx.uiScale;
   const hit = ctx.scene.add
-    .rectangle(trackLeftScaled, trackY, scaledTrackW, 30 * ctx.uiScale, 0x000000, 0)
+    .rectangle(trackLeftScaled - reach, trackY, scaledTrackW + reach * 2, 30 * ctx.uiScale, 0x000000, 0)
     .setOrigin(0, 0.5)
-    .setInteractive({ useHandCursor: true });
+    .setInteractive({ useHandCursor: true, draggable: true });
+  const follow = (pointer: Phaser.Input.Pointer): void => {
+    setFromRatio((pointer.x - trackLeftScaled) / scaledTrackW);
+  };
   hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-    const ratio = (pointer.x - trackLeftScaled) / scaledTrackW;
     audio.playClick();
-    setFromRatio(ratio);
+    follow(pointer);
   });
 
-  thumb.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number) => {
-    const ratio = (dragX - trackLeftScaled) / scaledTrackW;
-    setFromRatio(ratio);
-  });
-  thumb.on('dragend', () => {
+  hit.on('drag', follow);
+  hit.on('dragend', () => {
     audio.playClick();
   });
 
-  const markH = Math.max(20, rowStep - 4);
+  const markH = Math.max(20, rowStep - 4) + lineH;
   const mark = ctx.scene.add
-    .rectangle(width / 2, y + 14, width - 56, markH, 0x000000, 0)
+    .rectangle(width / 2, y + 14 + lineH / 2, width - 56, markH, 0x000000, 0)
     .setStrokeStyle(0);
   ctx.gpRows.push({
     kind: 'slider',

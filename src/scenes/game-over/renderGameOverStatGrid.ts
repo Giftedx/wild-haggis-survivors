@@ -27,7 +27,7 @@ export interface RenderGameOverStatGridOpts {
 export function renderGameOverStatGrid(
   scene: Phaser.Scene,
   opts: RenderGameOverStatGridOpts,
-): void {
+): Phaser.GameObjects.Text[][] {
   const { panelCenterX, panelTop, PANEL_W, compact, uiScale, depthBase: d, payload } = opts;
   const { summary } = payload;
   const summaryTime = formatClockTime(summary.timeSurvivedSec);
@@ -35,14 +35,16 @@ export function renderGameOverStatGrid(
   const statGap = Math.min(142, Math.floor(PANEL_W * 0.21));
   const statRowGap = Math.round((compact ? 36 : 42) * uiScale);
   const pb = payload.previousBests;
-  createResultStat(scene, panelCenterX - statGap, statBaseY, t('ui.gameOver.stat_time'), summaryTime, d + 3, 600, uiScale,
-    pb && summary.timeSurvivedSec > pb.bestTime);
-  createResultStat(scene, panelCenterX, statBaseY, t('ui.gameOver.stat_kills'), `${summary.enemiesKilled}`, d + 3, 660, uiScale,
-    pb && summary.enemiesKilled > pb.bestKills);
-  createResultStat(scene, panelCenterX + statGap, statBaseY, t('ui.gameOver.stat_level'), `${payload.xpLevel}`, d + 3, 720, uiScale,
-    pb && payload.xpLevel > pb.bestLevel);
-  createResultStat(scene, panelCenterX - statGap, statBaseY + statRowGap, t('ui.gameOver.stat_bosses'), `${payload.bossKillCount}`, d + 3, 780, uiScale);
-  createResultStat(scene, panelCenterX, statBaseY + statRowGap, t('ui.gameOver.stat_passives'), `${payload.ownedPassiveCount}`, d + 3, 840, uiScale);
-  createResultStat(scene, panelCenterX + statGap, statBaseY + statRowGap, t('ui.gameOver.stat_combo'), `${summary.bestCombo ?? 0}x`, d + 3, 900, uiScale,
-    pb && (summary.bestCombo ?? 0) > pb.bestCombo);
+  return [
+    createResultStat(scene, panelCenterX - statGap, statBaseY, t('ui.gameOver.stat_time'), summaryTime, d + 3, 600, uiScale,
+      pb && summary.timeSurvivedSec > pb.bestTime),
+    createResultStat(scene, panelCenterX, statBaseY, t('ui.gameOver.stat_kills'), `${summary.enemiesKilled}`, d + 3, 660, uiScale,
+      pb && summary.enemiesKilled > pb.bestKills),
+    createResultStat(scene, panelCenterX + statGap, statBaseY, t('ui.gameOver.stat_level'), `${payload.xpLevel}`, d + 3, 720, uiScale,
+      pb && payload.xpLevel > pb.bestLevel),
+    createResultStat(scene, panelCenterX - statGap, statBaseY + statRowGap, t('ui.gameOver.stat_bosses'), `${payload.bossKillCount}`, d + 3, 780, uiScale),
+    createResultStat(scene, panelCenterX, statBaseY + statRowGap, t('ui.gameOver.stat_passives'), `${payload.ownedPassiveCount}`, d + 3, 840, uiScale),
+    createResultStat(scene, panelCenterX + statGap, statBaseY + statRowGap, t('ui.gameOver.stat_combo'), `${summary.bestCombo ?? 0}x`, d + 3, 900, uiScale,
+      pb && (summary.bestCombo ?? 0) > pb.bestCombo),
+  ];
 }

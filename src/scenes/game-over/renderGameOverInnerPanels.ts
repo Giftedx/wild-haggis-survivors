@@ -40,6 +40,8 @@ export interface GameOverInnerPanelLayout {
   unlockPanelY: number;
   /** Height of the unlock panel — used by seed-readout clamp math. */
   unlockPanelH: number;
+  /** The boxes themselves, for the tight layout to resize. */
+  boxes: Record<'stats' | 'weapons' | 'gold' | 'unlock', Phaser.GameObjects.Rectangle>;
 }
 
 export function renderGameOverInnerPanels(
@@ -112,5 +114,6 @@ export function renderGameOverInnerPanels(
     goldPanelCenterY,
     unlockPanelY,
     unlockPanelH,
+    boxes: { stats: statsPanel, weapons: weaponDamagePanel, gold: goldPanel, unlock: unlockPanel },
   };
 }

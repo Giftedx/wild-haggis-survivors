@@ -227,6 +227,7 @@ export class HUD {
   private dashPipImages: Phaser.GameObjects.Image[] = [];
   private readonly dashPipPool = 4;
   private dashHudAnchorX = 0;
+  private narrow = false;
   private dashHudAnchorY = 0;
 
   // DPS tracking
@@ -518,7 +519,16 @@ export class HUD {
     // clear of the bar fill on narrow viewports (mobile + windowed).
     // Floor at 140 keeps the bar usable; ceiling at 260 preserves the
     // desktop look unchanged.
-    this.HP_BAR_W = Math.round(Math.max(140, Math.min(260, width * 0.38)));
+    // A phone held upright has no room for 140, so there it stops short of
+    // the clock, and gold and dash go under the weapons instead of over it.
+    this.narrow = width < 440;
+    this.HP_BAR_W = this.narrow
+      ? Math.round(Math.max(72, width / 2 - 70))
+      : Math.round(Math.max(140, Math.min(260, width * 0.38)));
+    if (this.narrow && this.uiScale > 1) {
+      // Health, clock and kills share one line, and it only fits at this size.
+      for (const text of [this.hpText, this.timerText, this.killText, this.objectiveText]) text.setScale(1);
+    }
     const padX = Math.max(x + 8, Math.min(x + 12 * this.uiScale, x + Math.max(8, width - this.HP_BAR_W - 8)));
     // Resize HP bar bg + fill to match the new HP_BAR_W. Phaser
     // Rectangles let you assign `.width` / `.height` directly; using the
@@ -535,12 +545,12 @@ export class HUD {
     this.hpBarFill.setPosition(padX, padY);
     this.hpText.setPosition(padX + this.HP_BAR_W / 2, padY + this.HP_BAR_H / 2);
     this.levelText.setPosition(padX, padY + 28 * this.uiScale);
-    this.goldText.setPosition(padX, padY + 50 * this.uiScale);
+    this.placeGold();
     const hpGap = Math.round(10 * this.uiScale);
     this.shieldIcon.setPosition(padX + this.HP_BAR_W + hpGap, padY + this.HP_BAR_H / 2);
     this.shieldIcon.setScale(this.uiScale * 0.92);
-    this.dashHudAnchorX = padX + this.HP_BAR_W + hpGap;
-    this.dashHudAnchorY = padY + this.HP_BAR_H / 2 + 18 * this.uiScale;
+    this.dashHudAnchorX = this.narrow ? padX : padX + this.HP_BAR_W + hpGap;
+    this.dashHudAnchorY = padY + (this.narrow ? 98 * this.uiScale : this.HP_BAR_H / 2 + 18 * this.uiScale);
 
     this.xpBarBg.setPosition(x, xpY);
     this.xpBarBg.width = width;
@@ -581,6 +591,13 @@ export class HUD {
     this.bossBarHighlight.setPosition(bossBarLeft, bossBarY - 8);
     this.bossBarHighlight.width = bossBarW * Math.max(0, this.bossHpFraction);
     this.bossNameText.setPosition(x + width / 2, bossBarY - 14);
+  }
+
+  /** Beside the level, or under the weapons on a narrow screen. Under the level it would sit on the first weapon. */
+  private placeGold(): void {
+    const { x, y } = this.levelText;
+    if (this.narrow) this.goldText.setPosition(x, y + 78 * this.uiScale);
+    else this.goldText.setPosition(x + (this.levelText.displayWidth || this.levelText.width || 0) + 14 * this.uiScale, y);
   }
 
   update(
@@ -646,6 +663,7 @@ export class HUD {
     if (level !== this.prevLevel) {
       this.prevLevel = level;
       this.levelText.setText(t('ui.hud.level_fmt', { level }));
+      this.placeGold();
     }
 
     const mins = Math.floor(gameTimeSec / 60);

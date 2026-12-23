@@ -25,10 +25,11 @@ import { createGameButton } from '../ui/gameButton';
 import { brightenColor } from '../utils/brightenColor';
 import { clickToScene } from './clickToScene';
 import { stopAmbientWindOnShutdown } from './stopAmbientWindOnShutdown';
-import { createBackButton } from './createBackButton';
+import { createBackButtonWithLabel } from './createBackButton';
 import { addSceneFadeIn, addSceneBackdrop } from './sceneFade';
 import { sceneHeaderTextStyle } from './sceneHeaderStyle';
 import { textStyle } from '../ui/typography';
+import { fitWidth, flowRows, flowTiles, installMenuScroll, isTightLayout, showInMenu, tileGrid, type Tile } from '../ui/smallScreen';
 import {
   firstEnabledModalFocusIndex,
   moveModalFocusIndex,
@@ -73,6 +74,8 @@ export class SporranScene extends Phaser.Scene {
   private pickedIndices: Set<number> = new Set();
   private tileEntries: SporranTileFocusEntry[] = [];
   private focusedTileIndex = -1;
+  /** What the DOM focus layer's entries after the tiles point at. */
+  private footerButtons: Phaser.GameObjects.Rectangle[] = [];
   private confirmBtn: Phaser.GameObjects.Rectangle | null = null;
   private confirmLabel: Phaser.GameObjects.Text | null = null;
   private counterText: Phaser.GameObjects.Text | null = null;
@@ -106,6 +109,8 @@ export class SporranScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const { uiScale, highContrastUi } = getSettingsManager().load();
 
+    const tight = isTightLayout(width, height, uiScale);
+
     addSceneBackdrop(this);
     // Warm amber wash at the top — Sporran is hearth-warm folk magic;
     // distinct from Curse's purple wine.
@@ -115,14 +120,18 @@ export class SporranScene extends Phaser.Scene {
     addSceneFadeIn(this);
 
     // Header
-    this.add
+    const title = this.add
       .text(width / 2, 40, t('sporran.title'),
         sceneHeaderTextStyle(highContrastUi ? '#fadc6a' : '#e8d4a0'))
       .setOrigin(0.5)
       .setScale(uiScale);
-    this.add
+    const subtitle = this.add
       .text(width / 2, 76, t('sporran.subtitle'),
-        textStyle('subtitle', { color: COLORS_CSS.WARM_TAN, align: 'center' }),
+        textStyle('subtitle', {
+          color: COLORS_CSS.WARM_TAN,
+          align: 'center',
+          ...(tight ? { wordWrap: { width: (width - 24) / uiScale } } : {}),
+        }),
       )
       .setOrigin(0.5)
       .setScale(uiScale);
@@ -136,11 +145,16 @@ export class SporranScene extends Phaser.Scene {
     this.drawnHand = this.drawForcedOrRandomHand(rng, eligible);
 
     // Tile row
+    // A phone wraps the row into as many readable columns as fit.
     const layout = sporranTileRowLayout(width);
+    const grid = tight ? tileGrid(width, this.drawnHand.length, 200 * uiScale, 14, 10) : null;
+    const tileW = grid?.tileW ?? layout.tileW;
+    const tiles: Tile[] = [];
     this.drawnHand.forEach((card, i) => {
-      const cx = sporranTileXForIndex(layout.startX, i, layout.tileW);
-      const entry = this.drawTile(cx, layout.tileY, layout.tileW, layout.tileH, uiScale, card, i);
+      const cx = grid?.centerXs[i] ?? sporranTileXForIndex(layout.startX, i, tileW);
+      const entry = this.drawTile(cx, layout.tileY, tileW, layout.tileH, uiScale, card, i);
       this.registerTileEntry(entry, i);
+      tiles.push(entry);
     });
 
     // Counter — sits below the tile row.
@@ -153,7 +167,7 @@ export class SporranScene extends Phaser.Scene {
     // Confirm button — large primary, below counter.
     const confirmY = counterY + Math.round(36 * uiScale);
     const { rect: confirmBtn, label: confirmLabel } = createGameButton(this, {
-      x: width / 2, y: confirmY, width: 260, height: 44,
+      x: width / 2, y: confirmY, width: Math.min(260, (width - 24) / uiScale), height: 44,
       label: t('sporran.confirm_disabled', { remaining: SPORRAN_PICK_COUNT }),
       tier: 'primary', fontSize: '17px', uiScale,
     });
@@ -165,7 +179,7 @@ export class SporranScene extends Phaser.Scene {
 
     // Back
     const backY = height - 22;
-    const backBtn = createBackButton(this, {
+    const { rect: backBtn, label: backLabel } = createBackButtonWithLabel(this, {
       x: width / 2, y: backY, width: 180, height: 30,
       label: t('sporran.back'), fontSize: '14px', uiScale,
     });
@@ -173,6 +187,15 @@ export class SporranScene extends Phaser.Scene {
     backBtn.on('pointerdown', goBack);
 
     this.input.keyboard?.on('keydown-ESC', goBack);
+
+    this.footerButtons = [confirmBtn, backBtn];
+    if (grid) {
+      fitWidth(title, width - 16);
+      const headerBottom = flowRows([[title], [subtitle]], 16, 6);
+      const tilesBottom = flowTiles(tiles, grid.cols, headerBottom + 12, 10);
+      const footer = [[this.counterText], [confirmBtn, confirmLabel], [backBtn, backLabel]];
+      installMenuScroll(this, { contentBottom: flowRows(footer, tilesBottom + 24, 10) + 12 });
+    }
     this.installKeyboardShortcuts();
     this.installGamepadShortcuts();
 
@@ -294,6 +317,12 @@ export class SporranScene extends Phaser.Scene {
       direction,
     );
     this.applyTileFocus();
+    this.showFocused(this.focusedTileIndex);
+  }
+
+  private showFocused(index: number): void {
+    const target = this.tileEntries[index]?.bg ?? this.footerButtons[index - this.tileEntries.length];
+    if (target) showInMenu(this, target);
   }
 
   private activateFocusedTile(): void {
@@ -416,6 +445,7 @@ export class SporranScene extends Phaser.Scene {
           this.focusedTileIndex = index;
           this.applyTileFocus();
         }
+        this.showFocused(index);
       },
     });
   }
@@ -503,7 +533,7 @@ export class SporranScene extends Phaser.Scene {
     uiScale: number,
     card: SporranCard,
     cardIndex: number,
-  ): SporranTileFocusEntry {
+  ): SporranTileFocusEntry & Tile {
     const accentColor = sporranKindAccent(card.kind as SporranKindAccentKey);
     const onToggle = () => this.togglePick(cardIndex);
 
@@ -516,28 +546,31 @@ export class SporranScene extends Phaser.Scene {
     // Kind chip — sits at top of tile, full-width strip with the
     // colour-coded accent. Reads as a tab-label for the card kind.
     const chipH = 18;
-    this.add
+    const chip = this.add
       .rectangle(cx, cy - h / 2 + chipH / 2 + 2, w - 8, chipH, accentColor, 0.92);
-    this.add
+    const chipText = this.add
       .text(cx, cy - h / 2 + chipH / 2 + 2, t(`sporran.kind.${card.kind}`),
         textStyle('small', { color: '#ffffff', align: 'center' }),
       )
       .setOrigin(0.5)
       .setScale(uiScale);
 
+    const ember: Phaser.GameObjects.Arc[] = [];
     if (card.id.startsWith('hearth_')) {
       // Hearth-register pocket comforts get a tiny ember badge so the
       // draft reads as more than a kind-colour strip at a glance.
       const badgeX = cx + w / 2 - Math.round(16 * uiScale);
       const badgeY = cy - h / 2 + Math.round(36 * uiScale);
-      this.add.circle(badgeX, badgeY, Math.round(9 * uiScale), 0x5a2410, 0.95)
-        .setStrokeStyle(1.5, 0xf0c060, 0.9);
-      this.add.circle(badgeX, badgeY + Math.round(2 * uiScale), Math.max(2, 3 * uiScale), 0xf2a23a, 1);
-      this.add.circle(badgeX, badgeY - Math.round(2 * uiScale), Math.max(1.5, 2 * uiScale), 0xffdf7a, 0.9);
+      ember.push(
+        this.add.circle(badgeX, badgeY, Math.round(9 * uiScale), 0x5a2410, 0.95)
+          .setStrokeStyle(1.5, 0xf0c060, 0.9),
+        this.add.circle(badgeX, badgeY + Math.round(2 * uiScale), Math.max(2, 3 * uiScale), 0xf2a23a, 1),
+        this.add.circle(badgeX, badgeY - Math.round(2 * uiScale), Math.max(1.5, 2 * uiScale), 0xffdf7a, 0.9),
+      );
     }
 
     // Card name — bold, centred, two-line wrap.
-    this.add
+    const name = this.add
       .text(cx, cy - h / 2 + Math.round(36 * uiScale), t(card.nameKey),
         textStyle('label', {
           color: COLORS_CSS.WARM_TAN,
@@ -550,7 +583,7 @@ export class SporranScene extends Phaser.Scene {
 
     // Description — small, wrapped, centred mid-tile.
     const descY = cy - Math.round(8 * uiScale);
-    this.add
+    const desc = this.add
       .text(cx, descY, t(card.descKey),
         textStyle('small', {
           color: COLORS_CSS.COOL_GREY,
@@ -573,6 +606,9 @@ export class SporranScene extends Phaser.Scene {
     btnLabel.setScale(uiScale);
     btn.on('pointerdown', onToggle);
 
-    return { bg, btnLabel, accentColor, card, cardIndex, onToggle };
+    return {
+      bg, btnLabel, accentColor, card, cardIndex, onToggle,
+      rows: [[chip, chipText], [name, ...ember], [desc], [btn, btnLabel]],
+    };
   }
 }

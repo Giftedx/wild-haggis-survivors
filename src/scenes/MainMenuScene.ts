@@ -36,6 +36,7 @@ import { showFriendChallengesPanel } from './main-menu/friendChallengesPanel';
 import type { FriendChallengeRecord } from '../utils/save/friendChallenges';
 import { createNewGameLink } from './main-menu/newGameLink';
 import { newGameUrl } from '../utils/basePath';
+import { fitWidth, installMenuScroll, isTightLayout, NARROW_SCREEN_PX, pinToScreen, stackRows } from '../ui/smallScreen';
 
 /**
  * Entry hub after boot: shows persistent meta stats and routes into loadout (Menu).
@@ -215,6 +216,7 @@ export class MainMenuScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
     titleText.setScale(uiScale);
+    fitWidth(titleText, vp.width - 16);
     if (!reduceParticles) {
       this.tweens.add({
         targets: titleText,
@@ -264,7 +266,8 @@ export class MainMenuScene extends Phaser.Scene {
     // Previous layout had ~176px of dead space between the hint and the
     // first button. We now anchor the cluster to sit just below the hint
     // (with a ~60px cushion) and keep it compact.
-    const btnW = 240;
+    const btnW = Math.min(240, (vp.width - 24) / uiScale);
+    const btnLabelW = btnW * uiScale - 12;
     const btnH = 48;
     const bx = cx;
     // Scaled step helpers — scene sets setScale(uiScale) on each button,
@@ -279,6 +282,7 @@ export class MainMenuScene extends Phaser.Scene {
     const startY = titleY + 128 + 60;
     let metaY = startY + btnHs + gap;
     let abandonBtn: Phaser.GameObjects.Rectangle | null = null;
+    let abandonLabel: Phaser.GameObjects.Text | null = null;
     let goLoadoutFresh: (() => void) | null = null;
 
     const goPrimary = () => {
@@ -296,6 +300,7 @@ export class MainMenuScene extends Phaser.Scene {
     });
     startBtn.setScale(uiScale);
     startTxt.setScale(uiScale);
+    fitWidth(startTxt, btnLabelW);
     startBtn.on('pointerdown', goPrimary);
 
     startTxt.setInteractive({ useHandCursor: true });
@@ -316,6 +321,8 @@ export class MainMenuScene extends Phaser.Scene {
       abandonBtn = abandonRect;
       abandonBtn.setScale(uiScale);
       abandonTxt.setScale(uiScale);
+      fitWidth(abandonTxt, btnLabelW);
+      abandonLabel = abandonTxt;
       abandonBtn.on('pointerdown', goLoadoutFresh);
       abandonTxt.setInteractive({ useHandCursor: true });
       abandonTxt.on('pointerdown', goLoadoutFresh);
@@ -351,12 +358,14 @@ export class MainMenuScene extends Phaser.Scene {
     const dailySubtitleOffset = Math.round(10 * uiScale);
     dailyTitle.setY(dailyBtnY - dailyTitleOffset);
     dailyTitle.setScale(uiScale);
+    fitWidth(dailyTitle, btnLabelW);
     const dailySubtitle = this.add
       .text(bx, dailyBtnY + dailySubtitleOffset, daily.subtitle,
-        textStyle('small', { color: daily.completed ? '#9de6a8' : '#e2c97a', wordWrap: { width: btnW / Math.max(1, uiScale) } }),
+        textStyle('small', { color: daily.completed ? '#9de6a8' : '#e2c97a' }),
       )
       .setOrigin(0.5);
     dailySubtitle.setScale(uiScale);
+    fitWidth(dailySubtitle, btnLabelW);
     const startDaily = () => this.startSeededRun(daily.seed, { isDaily: true });
     dailyBtn.on('pointerdown', startDaily);
     dailyTitle.setInteractive({ useHandCursor: true });
@@ -367,6 +376,7 @@ export class MainMenuScene extends Phaser.Scene {
     // W27 Friend Challenges — small text link shown only when ≥1 challenge received.
     const challenges = this.saveManager.getFriendChallenges();
     let challengesLinkH = 0;
+    let challengesLink: Phaser.GameObjects.Text | null = null;
     if (challenges.length > 0) {
       const seedLinkStyle = resolveSeedLinkStyle(highContrastUi, titleColor);
       const challengeLinkY = dailyBtnY + btnHs + Math.round(10 * uiScale);
@@ -382,6 +392,7 @@ export class MainMenuScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
       challengesTxt.setScale(uiScale);
+      challengesLink = challengesTxt;
       challengesTxt.on('pointerover', () => {
         challengesTxt.setColor(seedLinkStyle.hover.color);
         challengesTxt.setStroke(seedLinkStyle.hover.stroke, seedLinkStyle.hover.strokeThickness);
@@ -392,7 +403,7 @@ export class MainMenuScene extends Phaser.Scene {
       });
       challengesTxt.on('pointerdown', () => {
         const { width: sw, height: sh } = this.scale;
-        const dismissPanel = showFriendChallengesPanel({
+        const dismissPanel = pinToScreen(this, () => showFriendChallengesPanel({
           scene: this,
           centerX: sw / 2,
           centerY: sh / 2,
@@ -418,7 +429,7 @@ export class MainMenuScene extends Phaser.Scene {
               },
             });
           },
-        });
+        }));
         void dismissPanel; // returned dismiss fn — panel self-manages via overlay click
       });
     }
@@ -432,6 +443,7 @@ export class MainMenuScene extends Phaser.Scene {
     });
     metaBtn.setScale(uiScale);
     metaTxt.setScale(uiScale);
+    fitWidth(metaTxt, btnLabelW);
     metaBtn.on('pointerdown', () => {
       this.scene.start('MetaShop');
     });
@@ -449,7 +461,8 @@ export class MainMenuScene extends Phaser.Scene {
     // without cropping.
     const hasAnyRun = gameplay.totalRuns > 0;
     const reflectionY = metaY2 + btnHs + gap;
-    const reflectionRowW = 300;
+    const reflectionRowW = Math.min(300, vp.width - 16);
+    const reflectionRow: Array<Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text> = [];
     const reflectionGap = 10;
     const thirdBtnW = (reflectionRowW - reflectionGap * 2) / 3;
     let chronicleBtn: Phaser.GameObjects.Rectangle | null = null;
@@ -474,6 +487,8 @@ export class MainMenuScene extends Phaser.Scene {
       });
       chronicleBtn = chronicleRect;
       chronicleBtn.on('pointerdown', goChronicle);
+      fitWidth(chronicleTxt, thirdBtnW - 6);
+      reflectionRow.push(chronicleRect, chronicleTxt);
       chronicleTxt.setInteractive({ useHandCursor: true });
       chronicleTxt.on('pointerdown', goChronicle);
 
@@ -485,6 +500,8 @@ export class MainMenuScene extends Phaser.Scene {
       });
       almanacBtn = almanacRect;
       almanacBtn.on('pointerdown', goAlmanac);
+      fitWidth(almanacTxt, thirdBtnW - 6);
+      reflectionRow.push(almanacRect, almanacTxt);
       almanacTxt.setInteractive({ useHandCursor: true });
       almanacTxt.on('pointerdown', goAlmanac);
 
@@ -497,6 +514,8 @@ export class MainMenuScene extends Phaser.Scene {
       });
       deedsBtn = deedsRect;
       deedsBtn.on('pointerdown', goDeeds);
+      fitWidth(deedsTxt, thirdBtnW - 6);
+      reflectionRow.push(deedsRect, deedsTxt);
       deedsTxt.setInteractive({ useHandCursor: true });
       deedsTxt.on('pointerdown', goDeeds);
     }
@@ -555,6 +574,7 @@ export class MainMenuScene extends Phaser.Scene {
     // variant. Hidden when history has no seeded entries (legacy saves
     // or fresh installs).
     const lastRunEntry = findLastSeededRun(gameplay.runHistory);
+    let rerunLink: Phaser.GameObjects.Text | null = null;
     if (lastRunEntry) {
       const rerunLastY = customSeedY + Math.round(22 * uiScale);
       const rerunTxt = this.add
@@ -569,6 +589,7 @@ export class MainMenuScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
       rerunTxt.setScale(uiScale);
+      rerunLink = rerunTxt;
       rerunTxt.on('pointerover', () => {
         rerunTxt.setColor(seedLinkStyle.hover.color);
         rerunTxt.setStroke(seedLinkStyle.hover.stroke, seedLinkStyle.hover.strokeThickness);
@@ -585,6 +606,25 @@ export class MainMenuScene extends Phaser.Scene {
         });
       });
     }
+
+    // On a phone or with larger text the lines above take more room than
+    // their offsets allow for, so push down whatever would overlap.
+    const tight = isTightLayout(vp.width, vp.height, uiScale);
+    const menuRows = [
+      [titleText],
+      [killCreditText],
+      [hintText],
+      [startBtn, startTxt],
+      abandonBtn && abandonLabel ? [abandonBtn, abandonLabel] : [],
+      [dailyBtn, dailyTitle, dailySubtitle],
+      challengesLink ? [challengesLink] : [],
+      [metaBtn, metaTxt],
+      reflectionRow,
+      [optBtn, optTxt],
+      [customSeedTxt],
+      rerunLink ? [rerunLink] : [],
+    ];
+    const menuBottom = tight ? stackRows(menuRows, 8) : 0;
 
     // === Link to the new game ===
     // Only once this game has moved out of /wild/ (see basePath.ts).
@@ -607,7 +647,7 @@ export class MainMenuScene extends Phaser.Scene {
     if (!reduceParticles) {
       const fireX = cx;
       // Slightly higher + warmer core so it reads as hearth embers, not an XP orb pickup.
-      const fireY = optY + 52;
+      const fireY = optBtn.y + 52;
       const fireBase = this.add
         .ellipse(fireX, fireY + 6, 40, 8, MAIN_MENU_HEARTH.base, MAIN_MENU_HEARTH.baseAlpha)
         .setDepth(-1);
@@ -695,6 +735,7 @@ export class MainMenuScene extends Phaser.Scene {
     // === Stats summary for returning players ===
     // Two lines: existing bests strip + richer history summary with win rate
     // and trend. Warm, subdued — progress, not a scoreboard.
+    const footerRows: Phaser.GameObjects.Text[][] = [];
     if (gameplay.totalRuns > 0) {
       // MainMenu always shows the short strip (the full home page never has
       // room for the long variant regardless of viewport).
@@ -708,22 +749,24 @@ export class MainMenuScene extends Phaser.Scene {
         viewWidth: 0, // < 1150 threshold → always picks the short variant
       });
       const footerPalette = resolveMenuFooterPalette(highContrastUi);
-      this.add
+      const statsText = this.add
         .text(cx, uiBottom - 58, statsLine,
           textStyle('small', { color: footerPalette.statsStrip, align: 'center', wordWrap: { width: Math.max(160, (vp.width - 48) / Math.max(1, uiScale)) } }),
         )
         .setOrigin(0.5, 1)
         .setScale(uiScale);
+      footerRows.push([statsText]);
 
       const runHistory = gameplay.runHistory;
       const historyLine = formatMenuHistorySummary(runHistory, gameplay.totalRuns);
       if (historyLine) {
-        this.add
+        const historyText = this.add
           .text(cx, uiBottom - 40, historyLine,
             textStyle('subtitle', { color: footerPalette.historyStrip, align: 'center', wordWrap: { width: Math.max(160, (vp.width - 48) / Math.max(1, uiScale)) } }),
           )
           .setOrigin(0.5, 1)
           .setScale(uiScale);
+        footerRows.push([historyText]);
       }
     }
 
@@ -745,6 +788,19 @@ export class MainMenuScene extends Phaser.Scene {
     if (footerPalette.creditStroke) {
       creditBuilt.setStroke(footerPalette.creditStroke.color, footerPalette.creditStroke.thickness);
       creditVer.setStroke(footerPalette.creditStroke.color, footerPalette.creditStroke.thickness);
+    }
+
+    if (tight) {
+      // On a wide screen the credits sit beside the other footer lines. On a
+      // phone those wrap, so the credits go under them.
+      if (vp.width < NARROW_SCREEN_PX || uiScale > 1) footerRows.push([creditBuilt], [creditVer]);
+      // Use the free space above the footer before asking the player to scroll.
+      const footerTop = Math.min(...footerRows.map(([line]) => line!.getBounds().top));
+      const overflow = stackRows(footerRows, 2) + 8 - uiBottom;
+      const lift = Math.min(overflow, footerTop - menuBottom - 8);
+      if (lift > 0) for (const [line] of footerRows) line!.y -= lift;
+      const contentBottom = stackRows([...menuRows, ...footerRows], 2);
+      installMenuScroll(this, { contentBottom: contentBottom + 8 });
     }
 
     // Ambient moor wind — cozy between storms

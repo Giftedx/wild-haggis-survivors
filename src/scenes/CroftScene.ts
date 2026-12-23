@@ -4,6 +4,7 @@ import { t } from '../core/i18n';
 import { addSceneBackdrop, addAmberHeaderWash, addSceneFadeIn, startSceneFadeOut, SCENE_FADE_OUT_MS } from './sceneFade';
 import { sceneHeaderTextStyle, sceneSubtitleTextStyle } from './sceneHeaderStyle';
 import { createBackButton } from './createBackButton';
+import { fitWidth } from '../ui/smallScreen';
 import { getSettingsManager } from '../core/SettingsManager';
 import {
   CROFT_SCENE_KEY,
@@ -63,6 +64,8 @@ import { setSelectedCompanion } from '../utils/save/bumpers';
 
 const CROFT_MOBILE_WIDTH = 600;
 const CROFT_PANEL_COLLAPSE_WIDTH = 760;
+/** Below this height (a phone on its side) the panels would cover the room. */
+const CROFT_PANEL_COLLAPSE_HEIGHT = 500;
 const CROFT_COMPANION_PANEL_W = 240;
 const CROFT_LIVING_WORLD_PANEL_W = 330;
 const CROFT_LEDGER_FILL = 0x24170f;
@@ -248,7 +251,7 @@ export class CroftScene extends Phaser.Scene {
     // wall then sits right under it. Gate both on the panel threshold so
     // the board reads cleanly through the tablet band — polaroids only
     // appear when there's actual room beside the board.
-    const narrowPanels = this.scale.width < CROFT_PANEL_COLLAPSE_WIDTH;
+    const narrowPanels = this.panelsCollapsed();
     this.drawInterior(layout, { includePhotoWall: !narrowPanels });
     this.drawComposition(layout, highContrastUi);
     this.drawMantelpiece(layout);
@@ -307,6 +310,10 @@ export class CroftScene extends Phaser.Scene {
   private drawComposition(_layout: CroftLayout, _highContrast: boolean): void {
     // The full Croft interior now owns the room silhouette and contrast.
     // This hook remains so older smoke tests and call order stay stable.
+  }
+
+  private panelsCollapsed(): boolean {
+    return this.scale.width < CROFT_PANEL_COLLAPSE_WIDTH || this.scale.height < CROFT_PANEL_COLLAPSE_HEIGHT;
   }
 
   private drawInterior(layout: CroftLayout, opts: { includePhotoWall: boolean }): void {
@@ -725,8 +732,7 @@ export class CroftScene extends Phaser.Scene {
    * `deriveLivingWorldTrackContextFromSave` — no extra persistence.
    */
   private drawLivingWorldPanel(layout: CroftLayout): void {
-    const narrow = this.scale.width < CROFT_PANEL_COLLAPSE_WIDTH;
-    if (narrow) return;
+    if (this.panelsCollapsed()) return;
     const save = loadSave();
     const lwCtx = deriveLivingWorldTrackContextFromSave(save);
     const tracks = buildLivingWorldTracks(lwCtx);
@@ -858,8 +864,7 @@ export class CroftScene extends Phaser.Scene {
     // Sit the picker to the LEFT of the Living Moor panel so they
     // share the lower-left corner without overlap. Narrow viewports
     // keep only the primary action board visible.
-    const narrow = this.scale.width < CROFT_PANEL_COLLAPSE_WIDTH;
-    if (narrow) return;
+    if (this.panelsCollapsed()) return;
     const w = CROFT_COMPANION_PANEL_W;
     const h = 144;
     const x = Math.max(40, layout.windowView.x + layout.windowView.w * 0.12);
@@ -978,12 +983,17 @@ export class CroftScene extends Phaser.Scene {
 
   private drawHeader(width: number): void {
     const narrow = width < CROFT_MOBILE_WIDTH;
+    // No room for second lines above the room.
+    const shortScreen = this.scale.height < (narrow ? 700 : CROFT_PANEL_COLLAPSE_HEIGHT);
+    const [titleY, subtitleY, hintY] = this.scale.height < CROFT_PANEL_COLLAPSE_HEIGHT
+      ? [20, 42, 59]
+      : !narrow ? [50, 90, 118] : shortScreen ? [30, 58, 78] : [42, 86, 116];
     const title = this.add
-      .text(width / 2, narrow ? 42 : 50, t('ui.croft.title'), sceneHeaderTextStyle(COLORS_CSS.WHISKY_GOLD))
+      .text(width / 2, titleY, t('ui.croft.title'), sceneHeaderTextStyle(COLORS_CSS.WHISKY_GOLD))
       .setOrigin(0.5)
       .setDepth(82);
     const subtitle = this.add
-      .text(width / 2, narrow ? 86 : 90, t('ui.croft.subtitle'), sceneSubtitleTextStyle(COLORS_CSS.WARM_TAN, width))
+      .text(width / 2, subtitleY, t('ui.croft.subtitle'), sceneSubtitleTextStyle(COLORS_CSS.WARM_TAN, width))
       .setOrigin(0.5)
       .setDepth(82);
     // Grudge Ledger v2 — the greeting shifts once a finishing style
@@ -992,9 +1002,12 @@ export class CroftScene extends Phaser.Scene {
     // is a desktop-header flourish, not load-bearing information.
     const hintKey = narrow ? 'ui.croft.mobile_hint' : pickGranGreetingKey(loadSave());
     const hint = this.add
-      .text(width / 2, narrow ? 116 : 118, t(hintKey), sceneSubtitleTextStyle(COLORS_CSS.DUSTY_TAN, width))
+      .text(width / 2, hintY, t(hintKey), sceneSubtitleTextStyle(COLORS_CSS.DUSTY_TAN, width))
       .setOrigin(0.5)
       .setDepth(82);
+    if (shortScreen) {
+      for (const line of [subtitle, hint]) fitWidth(line.setWordWrapWidth(null), width - 24);
+    }
     this.placeholders.push(title, subtitle, hint);
   }
 
