@@ -414,6 +414,17 @@ export class View {
       case 'streak':
         glow.burst(Math.min(90, 20 + e.n * 2), sim.x, sim.y + 1, sim.z, 9, 10, 12, 1, 0.7, [0xffe080, 0xffffff, 0xff9a40]);
         break;
+      case 'reel':
+        // Up and round, one turn for every hill.
+        for (let i = 0; i < e.n * 16; i++) {
+          const a = i / 2.6;
+          const up = i / (e.n * 16);
+          glow.add(sim.x + Math.cos(a) * 1.6, sim.y + 0.4 + up * 2, sim.z + Math.sin(a) * 1.6, -Math.sin(a) * 5, 3 + up * 9, Math.cos(a) * 5, 6, 1.1, 0.6, RIBBON[i % 3]!);
+        }
+        if (!e.full) break;
+        for (const h of sim.hills) glow.burst(46, h.x, g.height(h.x, h.z) + 3, h.z, 10, 18, 12, 1.8, 1.2, RIBBON);
+        this.kick(0.9);
+        break;
       case 'rage':
         if (sim.boss) glow.burst(90, sim.boss.x, sim.boss.y + 2.5, sim.boss.z, 15, 8, 9, 1, 1.2, [0xff5030, 0xffa040]);
         this.kick(0.9);
@@ -554,7 +565,7 @@ export class View {
     shared.uGust.value.set(Math.cos(w.angle), Math.sin(w.angle), shared.uGust.value.z + this.gust * 2.6 * dt, this.gust);
     if (b && b.mode === 'aim' && !sim.over) shared.uLane.value.set(b.x, b.z, b.heading, 1);
     else shared.uLane.value.w = Math.max(0, shared.uLane.value.w - dt * 5);
-    this.world.burn(sim.lit, sim.heat, t, x, z);
+    this.world.burn(sim.lit, sim.heat, sim.over ? [] : sim.reel.hills, t, x, z);
     if (dt > 0) {
       sim.hills.forEach((hill, i) => {
         if (sim.lit[i] && this.now(0.35, dt) && Math.hypot(hill.x - x, hill.z - z) < 50) {
@@ -695,6 +706,15 @@ export class View {
           x + (Math.random() - 0.5) * 1.1, y + 0.3 + Math.random() * 1.1, z + (Math.random() - 0.5) * 1.1,
           -sim.vx * 0.1, Math.random() * 2, -sim.vz * 0.1, 0, 0.55, 0.65, i % 2 ? 0xffc040 : 0xff8a30,
         );
+      }
+    }
+    // The longer the reel, the more of a ribbon behind him.
+    const reel = sim.reel.hills.length;
+    if (reel > 1 && speed > 4) {
+      const a = this.time * 9;
+      for (let i = this.many(reel * 0.22, dt); i > 0; i--) {
+        const k = i % 2 ? a : a + Math.PI;
+        this.glow.add(x + Math.cos(k) * 1.1, y + 0.9 + Math.sin(k) * 0.7, z + Math.sin(k) * 1.1, 0, 0.6, 0, 0, 0.9, 0.5, RIBBON[i % 3]!);
       }
     }
     if (sim.tumble > 0 && this.now(1, dt)) this.dust.add(x, y + 0.3, z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, 5, 0.7, 1.1, sim.place.winter ? 0xf2f7fc : 0xb59a6a);
@@ -879,6 +899,7 @@ export class View {
     return { x: p.x, y: p.y, hidden: Math.abs(p.x) > 1 + pad || Math.abs(p.y) > 1 + pad };
   }
 }
+const RIBBON = [0xff5a8a, 0xffd060, 0x58e0c8];
 const tmp = new THREE.Vector3();
 const sees = new THREE.Matrix4();
 const ball = new THREE.Sphere();

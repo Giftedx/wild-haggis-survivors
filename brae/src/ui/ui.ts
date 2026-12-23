@@ -148,6 +148,7 @@ export class Ui {
       <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
       <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b data-p="ram"></b></div></div>
       <div class="stride pal" data-p="palstride" hidden><p data-p="palstridet"></p><div class="track"><i data-p="palstrideb"></i><b data-p="palram"></b></div></div>
+      <div class="reel" data-p="reel" hidden><p><span data-p="reelt"></span><em data-p="reeln">${'<u></u>'.repeat(6)}</em></p><i data-p="reelb"></i></div>
       <div class="say" data-p="say" role="status" aria-live="polite"><span data-p="said"></span></div>
       <div class="arrow" data-p="arrow" hidden></div>
       <div class="note" data-p="note" role="status"></div>
@@ -251,6 +252,7 @@ export class Ui {
     else if (e.t === 'lap' && e.first && left > 0 && !sim.boss) {
       const name = sim.hills[e.hill]!.name;
       this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Every fire makes you hit harder. Five to go.` : `${name} is lit. ${left} to go.`, 3.4, true);
+      if (sim.stats.laps === 1) this.tell('reel', 'Straight on to the next hill, before the bar runs out! That’s a reel.', 4.6);
     } else if (e.t === 'warden') this.tell(`w${sim.time | 0}`, this.told.has('warden') ? `They’re after the fire on ${mid(sim.hills[e.hill]!.name)}.` : `Health and Safety! They’re after the fire on ${mid(sim.hills[e.hill]!.name)}. Stop the one in the blue ring.`, this.told.has('warden') ? 3 : 4.8, true), this.told.add('warden');
     else if (e.t === 'doused') this.tell(`d${sim.time | 0}`, `${sim.hills[e.hill]!.name} is out. Once round lights it again.`, 3.4, true);
     else if (e.t === 'saved') this.tell(`s${sim.time | 0}`, 'That’s them told. The fire’s safe.', 2.6, true);
@@ -285,6 +287,10 @@ export class Ui {
     } else if (e.t === 'chief') this.tell(`chief${sim.beaten}`, CHIEFS[e.kind].comes, 4.6, true);
     else if (e.t === 'chiefdown') this.tell(`chiefdown${sim.beaten}`, CHIEFS[e.kind].goes, 3.4, true);
     else if (e.t === 'streak') this.tell(`n${sim.time | 0}`, `${e.n} in one go!${e.n >= 40 ? ' Somebody stop this animal.' : e.n >= 25 ? ' They’ll be talking about that.' : ''}`, 2.2);
+    else if (e.t === 'reel') {
+      if (e.full) this.tell(`full${sim.stats.reels}`, sim.stats.reels === 1 ? 'A full reel! All six hills and never a foot wrong. Have a card on the house.' : 'Another full reel! Another card.', 4.6, true);
+      else this.tell(e.n < 4 ? 'reel2' : `reel${e.n}`, e.n < 4 ? 'You’re reeling! Every new hill makes the blast bigger.' : e.n === 4 ? 'Four in a row! Two more for a full reel.' : 'Five! One more hill. Don’t fall over.', 3.2);
+    } else if (e.t === 'reelend') { if (e.n > 2) this.tell(`end${sim.time | 0}`, `That’s the reel done, at ${e.n}.`, 2.2); }
     else if (e.t === 'stayout') this.tell(`out${sim.beaten}`, 'Right then. Another day, more folk, and somebody worse on the way.', 4.6, true);
     else if (e.t === 'moment') {
       this.tell(e.key, {
@@ -349,6 +355,15 @@ export class Ui {
     };
     legs('', sim.pal ? sim.breed.name : 'Stride');
     if (sim.pal) sim.asPal(() => legs('pal', sim.breed.name));
+    const { reel } = sim;
+    const links = reel.hills.length;
+    this.set('reel', 'hidden', links && !sim.over ? '' : '1');
+    if (links) {
+      this.set('reel', 'class', `reel${reel.t < 2 ? ' late' : ''}`);
+      this.set('reelt', 'text', links === 1 ? 'Next hill' : `Reel of ${links}`);
+      this.set('reelb', 'transform', f(reel.t / reel.from));
+      [...this.p.reeln!.children].forEach((u, i) => u.classList.toggle('on', i < links));
+    }
     this.set('leap', '--wait', (sim.leapWait / HAGGIS.leapCooldown).toFixed(2));
 
     // The map is small and he crosses it slowly, so a few times a second is plenty.
@@ -763,6 +778,7 @@ export class Ui {
       ? sim.stats.best < six ? `Next time, light all six cairns before ${BOSS[boss].it}.` : 'All six cairns as well. That’s the lot.'
       : sim.pal && sim.stats.meets < 3 ? 'Set off round the same hill together, one each way. Every time you meet, that’s once round.'
         : sim.stats.laps === 0 ? `Get up on a hill early, and go round with it on your ${this.hand}.`
+        : sim.stats.reel < 4 ? 'Go straight from one hill to the next without falling. Every one makes the blast bigger.'
         : !sim.boss ? 'Keep going round. At full tilt they bounce off you.'
           : boss === 'worm' ? 'When the worm comes, go once round a hill. It’s helpless on dry sand.' : boss === 'bus' ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Let her come to a lit cairn, then finish a lap of that hill.';
     const [most, much] = Object.entries(sim.stats.damage).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
@@ -774,7 +790,7 @@ export class Ui {
       <div class="body"><div class="gots${o.earned.length > 2 ? ' many' : ''}">${o.earned.map((d) => `<p class="got">${TICK_MARK}<span><strong>${d.name}</strong>${d.gives}</span></p>`).join('')}</div><dl>
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
-        <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>${sim.pal ? 'Met round the back' : 'Most in one go'}</dt><dd>${sim.pal ? sim.stats.meets : sim.stats.streak}</dd></div>
+        <div><dt>Longest reel</dt><dd>${sim.stats.reels > 1 ? `Full, ${sim.stats.reels} times` : sim.stats.reels ? 'Full' : sim.stats.reel}</dd></div><div><dt>${sim.pal ? 'Met round the back' : 'Most in one go'}</dt><dd>${sim.pal ? sim.stats.meets : sim.stats.streak}</dd></div>
       </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     const row = el('div', 'row');

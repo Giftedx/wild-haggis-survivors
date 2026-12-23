@@ -361,10 +361,11 @@ async function start(): Promise<void> {
     sim.events.length = 0;
   };
 
-  /** The way to the nearest hill, till he has been round one. Only for somebody who has never done it. */
+  /** The way to the next hill of a reel. And for somebody who has never been round one, the way to the first. */
   const signpost = (): { x: number; y: number; hidden: boolean; hill: true } | null => {
-    if (done.length || sim.pal || sim.stats.laps || sim.hill >= 0 || state === 'title') return null;
-    const near = [...sim.hills].sort((a, b) => Math.hypot(a.x - sim.x, a.z - sim.z) - Math.hypot(b.x - sim.x, b.z - sim.z))[0]!;
+    const { hills } = sim.reel;
+    if (state === 'title' || sim.over || (sim.hill >= 0 && !hills.includes(sim.hill)) || (!hills.length && (done.length || sim.pal || sim.stats.laps))) return null;
+    const near = sim.hills.filter((_, i) => !hills.includes(i)).sort((a, b) => Math.hypot(a.x - sim.x, a.z - sim.z) - Math.hypot(b.x - sim.x, b.z - sim.z))[0]!;
     return { ...view.toward(near.x, sim.ground.height(near.x, near.z) + 2, near.z), hill: true };
   };
   const look = (x: number, y: number, z: number): { x: number; y: number } | null => view.where(x, y, z);
@@ -429,7 +430,7 @@ async function start(): Promise<void> {
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, `${[sim.breed, ...(sim.pal ? [sim.pal.breed] : [])].map((b, i) => `${i ? 'a' : 'A'}${/^[AEIOU]/.test(b.name) ? 'n' : ''} ${b.name}`).join(' and ')} saw off ${sim.stats.kills} folk and ${sim.pal ? 'were' : 'was'} home by ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`);
     if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim) ?? signpost(), state === 'play' ? controls.thumbs : [], look);
-    sound.tick({ stride: Math.max(sim.stride, sim.pal?.stride ?? 0), crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
+    sound.tick({ stride: Math.max(sim.stride, sim.pal?.stride ?? 0), crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, reel: sim.over ? 0 : sim.reel.hills.length, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
   listen();

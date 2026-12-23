@@ -926,12 +926,13 @@ export class World {
     if (lamp) lamp.rotation.y = time * 0.4;
   }
 
-  burn(lit: readonly boolean[], heat: readonly number[], time: number, x: number, z: number): void {
+  /** `reel` is the hills he has already been round on this one. The rest light up for him to run to. */
+  burn(lit: readonly boolean[], heat: readonly number[], reel: readonly number[], time: number, x: number, z: number): void {
     const hot: { d: number; i: number }[] = [];
     this.cairns.forEach((c, i) => {
       const k = lit[i] ? 0.55 + Math.min(1, heat[i]! / 6) * 0.9 : 0;
       c.flame.visible = k > 0;
-      c.beam.visible = !lit[i];
+      c.beam.visible = !lit[i] || (reel.length > 0 && !reel.includes(i));
       c.flame.scale.set(k * 1.25, k * (1.25 + 0.12 * Math.sin(time * 5 + i * 2)), k * 1.25);
       if (lit[i]) hot.push({ d: Math.hypot(c.top.x - x, c.top.z - z), i });
     });

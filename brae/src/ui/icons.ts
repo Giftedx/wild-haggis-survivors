@@ -34,7 +34,7 @@ export const PIECE_ICON = s('<path d="M7 31 24 9l17 22z" fill="#f2dfae"/><path d
 export const CAIRN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16l-2.5-5h-11zM7.5 14.5h9L15 10H9zM10 8.5h4L12 4z"/></svg>';
 
 const COAT: Record<BreedId, [string, string, string]> = {
-  classic: ['#c07e2e', '#1f4fa8', '#e9e2d2'], runner: ['#c4552a', '#2f7a4a', '#f4d35e'], belly: ['#6c7480', '#8f1d2c', '#b8bec6'], widdershins: ['#e2d3ac', '#6a2f8f', '#e9e2d2'], drookit: ['#6a9ca0', '#f2c21e', '#d9a010'],
+  classic: ['#c07e2e', '#1f4fa8', '#e9e2d2'], runner: ['#c4552a', '#2f7a4a', '#f4d35e'], belly: ['#6c7480', '#8f1d2c', '#b8bec6'], widdershins: ['#e2d3ac', '#6a2f8f', '#e9e2d2'], drookit: ['#6a9ca0', '#f2c21e', '#d9a010'], ceilidh: ['#c4667e', '#12695a', '#f4d35e'],
 };
 /** Each haggis from the front. His right is on your left, so that is where the common one's short legs are. */
 export function portrait(b: BreedId, { gold, feather }: { gold: boolean; feather: boolean }): string {

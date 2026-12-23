@@ -3,7 +3,7 @@ import type { BreedId, CardKey } from './data.ts';
 import type { Sim } from './sim.ts';
 import type { PlaceId } from './terrain.ts';
 
-export type DeedId = 'cairn' | 'six' | 'tilt' | 'roll' | 'bus' | 'cailleach' | 'dreich' | 'great' | 'stones' | 'worm' | 'streak' | 'late';
+export type DeedId = 'cairn' | 'six' | 'tilt' | 'roll' | 'bus' | 'cailleach' | 'dreich' | 'great' | 'stones' | 'worm' | 'streak' | 'late' | 'reel';
 export interface Deed {
   id: DeedId;
   name: string;
@@ -29,6 +29,7 @@ export const DEEDS: readonly Deed[] = [
   { id: 'cailleach', name: 'Send the Cailleach home', gives: 'The Drookit Strand, and dreich days', place: 'strand', done: (s) => +(won(s) && s.beat === 'cailleach') },
   { id: 'worm', name: 'See off the Stoor Worm', gives: 'Drookit Haggis', breed: 'drookit', done: (s) => +(won(s) && s.beat === 'worm') },
   { id: 'streak', name: 'Bowl over 30 folk in one go', gives: 'A feather for every bonnet', done: (s) => part(s.stats.streak, 30) },
+  { id: 'reel', name: 'Dance a full reel: all six hills, one after another', gives: 'Ceilidh Haggis', breed: 'ceilidh', done: (s) => (s.stats.reels ? 1 : part(s.stats.reel, 6)) },
   { id: 'late', name: 'Win, stay out, and win again', gives: 'A tartan scarf for everybody', done: (s) => part(s.beaten, 2) },
   { id: 'dreich', name: 'Win on a dreich day', gives: 'A golden toorie for every bonnet', done: (s) => +(won(s) && s.dreich) },
 ];

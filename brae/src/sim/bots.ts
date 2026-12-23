@@ -81,7 +81,7 @@ export function think(sim: Sim, kind: BotKind): Input {
     const crone = sim.boss?.kind === 'cailleach' ? sim.boss : null;
     sim.hills.forEach((h, i) => {
       const d = Math.hypot(h.x - sim.x, h.z - sim.z) - h.r;
-      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 && (crone || sim.heat[i] === 0) ? 60 : 0) +
+      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 || sim.reel.hills.includes(i) ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 && (crone || sim.heat[i] === 0) ? 60 : 0) +
         (crone ? Math.max(0, Math.hypot(h.x - crone.x, h.z - crone.z) - h.r - 9) * 2 : 0);
       if (s < score) { score = s; best = i; }
     });

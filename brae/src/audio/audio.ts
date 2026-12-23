@@ -87,13 +87,13 @@ const hz = (semi: number): number => 293.66 * Math.pow(2, semi / 12);
 /** Trouble brings the minor with it. */
 const dark = (n: number): number => ({ 4: 3, 9: 8, 16: 15 })[n] ?? n;
 
-export interface Mood { stride: number; crowd: number; boss: boolean; quiet: boolean; place: PlaceId; who: BossKind | null; wind: number }
+export interface Mood { stride: number; crowd: number; boss: boolean; quiet: boolean; reel: number; place: PlaceId; who: BossKind | null; wind: number }
 
 export class Sound {
   private ctx: AudioContext | null = null;
   private music!: GainNode;
   private fx!: GainNode;
-  private layers!: Record<'drone' | 'harp' | 'drum' | 'whistle', GainNode>;
+  private layers!: Record<'drone' | 'harp' | 'drum' | 'whistle' | 'fiddle', GainNode>;
   private drones: OscillatorNode[] = [];
   private noise!: AudioBuffer;
   private howl!: { gain: GainNode; tone: BiquadFilterNode };
@@ -104,7 +104,7 @@ export class Sound {
   private readonly told = new Map<GainNode, number>();
   private last = new Map<string, number>();
   private pitch = 0;
-  private mood: Mood = { stride: 0, crowd: 0, boss: false, quiet: true, place: 'brae', who: null, wind: 0 };
+  private mood: Mood = { stride: 0, crowd: 0, boss: false, quiet: true, reel: 0, place: 'brae', who: null, wind: 0 };
   private vol = { music: 0.7, fx: 0.8 };
 
   /** Browsers only allow sound after a tap or a key, so this is called from one. */
@@ -149,7 +149,7 @@ export class Sound {
       if (wet) g.connect(gain(wet, echo));
       return g;
     };
-    this.layers = { drone: layer(0), harp: layer(0.5), drum: layer(0.08), whistle: layer(0.45) };
+    this.layers = { drone: layer(0), harp: layer(0.5), drum: layer(0.08), whistle: layer(0.45), fiddle: layer(0.3) };
     const low = ctx.createBiquadFilter();
     low.frequency.value = 420;
     low.Q.value = 1.2;
@@ -214,6 +214,8 @@ export class Sound {
     to(this.layers.harp, m.quiet ? 0.5 : 0.42 + heat * 0.2);
     to(this.layers.drum, m.quiet ? 0 : Math.min(1, 0.15 + heat * 1.1));
     to(this.layers.whistle, m.quiet ? 0 : Math.max(0, Math.min(1, (heat - 0.42) * 2.4)));
+    // One more hill, one more in the band.
+    to(this.layers.fiddle, m.quiet || m.reel < 2 ? 0 : 0.4 + m.reel * 0.12);
     // Wind up in the corrie. At the shore it is waves, in and out.
     const wash = 0.5 + 0.5 * Math.sin(now * 0.8);
     to(this.howl.gain, winter || m.wind > 0.02 ? (m.quiet ? 0.05 : 0.07 + m.wind * 0.42) : shore ? 0.03 + wash * 0.1 : 0);
@@ -221,7 +223,7 @@ export class Sound {
     if (this.next < now - 0.3) this.next = now + 0.05;
     while (this.next < now + 0.14) {
       this.quaver(this.next, this.beat++);
-      this.next += (m.boss ? 0.148 : 0.178 - m.stride * 0.012) * (winter ? 1.1 : shore ? 1.04 : 1);
+      this.next += (m.boss ? 0.148 : 0.178 - m.stride * 0.012 - Math.max(0, m.reel - 1) * 0.004) * (winter ? 1.1 : shore ? 1.04 : 1);
     }
   }
 
@@ -241,10 +243,13 @@ export class Sound {
       let len = 1;
       while (i + len < 6 && tune[bar]![i + len] === _) len++;
       if (!quiet) this.whistle(t, hz(lead + 12), len * 0.17);
+      if (!quiet && this.mood.reel > 1) this.fiddle(t, hz(lead), len * 0.17);
       if (quiet && Math.floor(n / 96) % 2 === 1) this.pluck(t, hz(lead), 0.18, 0.9);
     }
     const hit = [1, 0, 0.35, 0.7, 0.2, 0.5][i]!;
     if (hit && !quiet) this.drum(t, hit, i === 0);
+    // Four hills in and folk start clapping.
+    if (!quiet && this.mood.reel > 3 && i % 3 === 0) for (const d of [0, 0.012]) this.hiss(t + d, 0.05, 0.16, 1500, this.layers.fiddle, 1.4);
   }
   private env(t: number, peak: number, len: number, to: AudioNode, attack = 0.004): GainNode {
     const g = this.ctx!.createGain();
@@ -286,6 +291,13 @@ export class Sound {
     o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
     this.osc('triangle', t, f * 2, len + 0.08, this.env(t, 0.014, len, this.layers.whistle, 0.02));
     this.hiss(t, 0.05, 0.02, f * 2, this.layers.whistle, 3);
+  }
+  private fiddle(t: number, f: number, len: number): void {
+    const tone = this.ctx!.createBiquadFilter();
+    tone.frequency.value = 2400;
+    tone.connect(this.env(t, 0.075, len + 0.04, this.layers.fiddle, 0.03));
+    this.osc('sawtooth', t, f, len + 0.06, tone);
+    this.osc('sawtooth', t, f * 1.004, len + 0.06, tone);
   }
   private drum(t: number, v: number, deep: boolean): void {
     this.osc('sine', t, deep ? 128 : 172, 0.16, this.env(t, v * 0.5, 0.17, this.layers.drum), deep ? 58 : 96);
@@ -560,6 +572,17 @@ export class Sound {
       case 'meet':
         // One note each, coming together.
         (e.whole ? [7, 12, 16, 24] : [7, 12]).forEach((n, i) => this.osc('triangle', t + i * 0.06, hz(n + 12), 0.3, this.env(t + i * 0.06, 0.14, 0.35, o)));
+        break;
+      case 'reel':
+        for (let i = 0; i < e.n; i++) this.osc('triangle', t + 0.1 + i * 0.07, hz([0, 4, 7, 12, 16, 19][i]! + 12), 0.3, this.env(t + 0.1 + i * 0.07, 0.15, 0.35, o));
+        // Heeyeuch!
+        this.squeak(t + 0.1 + e.n * 0.07, 620 * r, 1250 * r, 0.24, e.full ? 0.24 : 0.12);
+        if (!e.full) break;
+        this.osc('sine', t, 74, 1.2, this.env(t, 0.7, 1.2, o), 30);
+        [0, 4, 7, 12, 16].forEach((n) => this.osc('sawtooth', t + 0.55, hz(n), 1.3, this.env(t + 0.55, 0.05, 1.4, o, 0.04)));
+        break;
+      case 'reelend':
+        [7, 2].forEach((n, i) => this.osc('triangle', t + i * 0.13, hz(n + 5), 0.3, this.env(t + i * 0.13, 0.08, 0.3, o)));
         break;
       case 'streak':
         for (let i = 0; i < Math.min(8, 2 + e.n / 6); i++) this.osc('triangle', t + i * 0.055, hz([0, 2, 4, 7, 9, 12, 14, 16][i]! + 12), 0.16, this.env(t + i * 0.055, 0.12, 0.18, o));

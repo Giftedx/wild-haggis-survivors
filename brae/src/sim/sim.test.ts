@@ -97,6 +97,68 @@ describe('cairns', () => {
   });
 });
 
+describe('a reel', () => {
+  /** Sets him down on the next hill as if he had just got there, and sends him round. */
+  const hop = (sim: Sim, hill: number): SimEvent[] => {
+    const h = sim.hills[hill]!;
+    sim.x = sim.px = h.x;
+    sim.z = sim.pz = h.z + h.r * 0.62;
+    const laps = sim.stats.laps;
+    const seen: SimEvent[] = [];
+    for (let i = 0; i < 20 && sim.stats.laps === laps; i++) seen.push(...alone(sim, 1, (s) => circle(s, hill)));
+    return seen;
+  };
+  const blast = (sim: Sim, hill: number): number => {
+    const { laps } = sim.stats;
+    const h = sim.hills[hill]!;
+    sim.x = sim.px = h.x;
+    sim.z = sim.pz = h.z + h.r * 0.62;
+    while (sim.stats.laps === laps) alone(sim, 1 / 60, (s) => circle(s, hill));
+    return sim.waves.find((w) => w.kind === 'lap')!.damage / sim.might;
+  };
+  it('makes each new hill’s blast bigger, and all six set off the lot and pay a card', () => {
+    const sim = onHill(0);
+    const one = blast(sim, 0);
+    sim.heat.fill(0);
+    expect(blast(sim, 1)).toBeGreaterThan(one * 1.15);
+    const cards = [...sim.weapons.values(), ...sim.passives.values()].reduce((a, b) => a + b, 0);
+    let last: SimEvent[] = [];
+    for (const i of [2, 3, 4, 5]) { sim.waves.length = 0; last = hop(sim, i); }
+    expect(last).toContainEqual(expect.objectContaining({ t: 'reel', n: 6, full: true }));
+    expect(sim.stats).toMatchObject({ reel: 6, reels: 1 });
+    expect(sim.reel.hills).toEqual([]);
+    alone(sim, 0.1, () => ({ x: 0, z: 0, leap: false }));
+    expect([...sim.weapons.values(), ...sim.passives.values()].reduce((a, b) => a + b, 0)).toBeGreaterThan(cards);
+  });
+  it('counts each hill once', () => {
+    const sim = onHill(0);
+    hop(sim, 0);
+    hop(sim, 0);
+    expect(sim.reel.hills).toEqual([0]);
+  });
+  it('is over when he falls, or takes too long about it', () => {
+    const fell = onHill(0);
+    hop(fell, 0);
+    hop(fell, 1);
+    expect(alone(fell, 3, (s) => backwards(s, 1))).toContainEqual({ t: 'reelend', n: 2 });
+    const slow = onHill(0);
+    hop(slow, 0);
+    expect(slow.reel.hills).toHaveLength(1);
+    alone(slow, 12, () => ({ x: 0, z: 0, leap: false }));
+    expect(slow.reel.hills).toHaveLength(0);
+  });
+  it('waits for him while he is going well on a new hill', () => {
+    const sim = onHill(0);
+    hop(sim, 0);
+    sim.x = sim.px = sim.hills[1]!.x;
+    sim.z = sim.pz = sim.hills[1]!.z + sim.hills[1]!.r * 0.62;
+    alone(sim, 1, (s) => circle(s, 1));
+    const left = sim.reel.t;
+    alone(sim, 1, (s) => circle(s, 1));
+    expect(sim.reel.t).toBeCloseTo(left, 1);
+  });
+});
+
 describe('leaping', () => {
   it('clears a crowd that would otherwise hurt', () => {
     const run = (leap: boolean): number => {

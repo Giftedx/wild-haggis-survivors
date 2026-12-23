@@ -6,7 +6,7 @@
 import { bossGap, bossSpot, hitBoss, newBoss, stepBoss, thaw } from './bosses.ts';
 import type { Boss } from './bosses.ts';
 import {
-  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, MERCY, oatsFor, PAIR, PASSIVE_MAX, PIE, PIECE, sting, STREAK, TICK, TIDE,
+  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, MERCY, oatsFor, PAIR, PASSIVE_MAX, PIE, PIECE, REEL, sting, STREAK, TICK, TIDE,
   toughness, WARDEN, WEAPON_MAX, WEAPON_SLOTS, WIND,
 } from './data.ts';
 import type { BargainKey, Breed, BreedId, CardKey, ChiefKind, EnemyKind, PassiveKey, TwistKey, WeaponKey } from './data.ts';
@@ -147,6 +147,8 @@ export type SimEvent =
   | { t: 'tidein' | 'tideout' | 'rage' | 'stayout' | 'gift' }
   | { t: 'chief' | 'chiefdown'; kind: ChiefKind; x: number; z: number }
   | { t: 'streak'; n: number }
+  | { t: 'reel'; n: number; full: boolean; x: number; z: number }
+  | { t: 'reelend'; n: number }
   | { t: 'meet'; x: number; z: number; whole: boolean }
   | { t: 'moment'; key: Moment };
 export type Moment = 'midges' | 'party' | 'coos' | 'crows' | 'skiers' | 'gulls' | 'partans';
@@ -211,6 +213,8 @@ export class Sim implements Runner {
   lapLast = 0;
   readonly lit: boolean[];
   readonly heat: number[];
+  /** The hills he has been round without stopping, in order, and how long he has to find his feet on another. */
+  readonly reel: { hills: number[]; t: number; from: number } = { hills: [], t: 0, from: 1 };
   /** Has he had all six going at once yet? */
   moorWith = false;
   /** Whoever is on their way to put a fire out, and which one. */
@@ -272,7 +276,7 @@ export class Sim implements Runner {
   /** Which way it is blowing, and how hard, right now. */
   wind = { x: 0, z: 0, mode: 'calm' as 'calm' | 'warn' | 'blow', t: WIND.first as number, angle: 0 };
 
-  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, tumbled: 0, beached: 0, best: 0, streak: 0, pies: 0, bargains: 0, greats: 0, meets: 0, damage: {} as Record<string, number> };
+  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, tumbled: 0, beached: 0, best: 0, streak: 0, pies: 0, bargains: 0, greats: 0, meets: 0, reel: 0, reels: 0, damage: {} as Record<string, number> };
 
   private nextId = 1;
   private due = 0;
@@ -540,6 +544,7 @@ export class Sim implements Runner {
       this.tether();
       this.meet(dt);
     }
+    this.stepReel(dt);
     this.index();
     this.stepEnemies(dt);
     stepBoss(this, dt);
@@ -742,6 +747,7 @@ export class Sim implements Runner {
     this.tumble = HAGGIS.tumbleTime;
     this.grace = HAGGIS.tumbleTime + 0.3;
     this.stats.tumbles++;
+    this.endReel();
     this.events.push({ t: 'tumble', x: this.x, z: this.z, v: 1 });
   }
 
@@ -785,13 +791,18 @@ export class Sim implements Runner {
     const first = !this.lit[i];
     const cold = this.heat[i] === 0;
     const stale = this.heat[i]! > 6.5;
+    const { hills } = this.reel;
+    const next = !hills.includes(i);
+    if (next) hills.push(i);
+    // He has to keep it going for it to be worth any more.
+    const links = next ? hills.length - 1 : 0;
     this.stats.laps++;
     this.lit[i] = true;
     this.heat[i] = 12;
     this.stride = Math.min(1, this.stride + 0.35);
     this.waves.push({
-      x: hill.x, z: hill.z, r: 1, max: hill.r + 11, speed: 34,
-      damage: (cold ? 40 : 18) * (1 + this.level * 0.07) * this.might, push: 15, kind: 'lap', stale,
+      x: hill.x, z: hill.z, r: 1, max: hill.r + 11 + REEL.wide * links, speed: 34,
+      damage: (cold ? 40 : 18) * (1 + this.level * 0.07) * (1 + REEL.more * links) * this.might, push: 15, kind: 'lap', stale,
     });
     this.heal(first ? 22 : cold ? 7 : 2);
     if (first) {
@@ -810,6 +821,40 @@ export class Sim implements Runner {
       this.heal(this.maxHp);
       this.events.push({ t: 'allcairns' });
     }
+    if (next) this.linkReel(hill);
+  }
+
+  /** One more hill on the reel. The last one sets them all off. */
+  private linkReel(at: Hill): void {
+    const { reel } = this;
+    const n = reel.hills.length;
+    const full = n === this.hills.length;
+    const gap = Math.min(...this.hills.map((h, i) => (reel.hills.includes(i) ? Infinity : Math.hypot(h.x - at.x, h.z - at.z) - h.r - at.r)));
+    reel.t = reel.from = (REEL.time + Math.max(0, full ? 0 : gap) / REEL.pace) * Math.max(this.breed.reel, this.pal?.breed.reel ?? 0);
+    this.stats.reel = Math.max(this.stats.reel, n);
+    if (n > 1) this.events.push({ t: 'reel', n, full, x: at.x, z: at.z });
+    if (!full) return;
+    reel.hills.length = 0;
+    this.stats.reels++;
+    this.gifts++;
+    this.heal(REEL.heals);
+    for (const h of this.hills) {
+      if (h !== at) this.waves.push({ x: h.x, z: h.z, r: 1, max: h.r + 16, speed: 30, damage: REEL.blast * (1 + this.level * 0.07) * this.might, push: 15, kind: 'lap', stale: true });
+    }
+  }
+  private endReel(): void {
+    const { hills } = this.reel;
+    if (hills.length > 1) this.events.push({ t: 'reelend', n: hills.length });
+    hills.length = 0;
+  }
+  /** Running the right way round a new hill keeps the reel going. Anywhere else, the clock's against him. */
+  private stepReel(dt: number): void {
+    const { reel, pal } = this;
+    if (reel.hills.length === 0) return;
+    const holds = (r: Runner): boolean => r.hill >= 0 && r.fit > 0.4 && !reel.hills.includes(r.hill);
+    if (holds(this) || (pal && holds(pal))) return;
+    reel.t -= dt;
+    if (reel.t <= 0) this.endReel();
   }
 
   // --- the crowd ---------------------------------------------------------

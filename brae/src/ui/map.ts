@@ -99,6 +99,23 @@ export class MiniMap {
       if (g.globalAlpha > 0) g.drawImage(get('strand in', TIDE.high), 0, 0);
       g.globalAlpha = 1;
     } else g.drawImage(get(sim.place.id, null), 0, 0);
+    // The reel so far is a ribbon from hill to hill, and wherever it could go next is waiting.
+    const { hills } = sim.reel;
+    if (hills.length && !sim.over) {
+      g.strokeStyle = '#d3124f';
+      g.lineWidth = 6;
+      g.lineJoin = g.lineCap = 'round';
+      g.beginPath();
+      for (const i of hills) g.lineTo(at(sim.hills[i]!.x), at(sim.hills[i]!.z));
+      g.stroke();
+      g.lineWidth = 3.5;
+      sim.hills.forEach((h, i) => {
+        if (hills.includes(i)) return;
+        g.beginPath();
+        g.arc(at(h.x), at(h.z), 20 + 3 * Math.sin(time * 5), 0, 7);
+        g.stroke();
+      });
+    }
     sim.hills.forEach((h, i) => {
       const x = at(h.x);
       const y = at(h.z);

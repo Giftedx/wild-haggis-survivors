@@ -275,7 +275,7 @@ export function sting(t: number): number {
 }
 export const CROWD_MAX = 300;
 
-export type BreedId = 'classic' | 'runner' | 'belly' | 'widdershins' | 'drookit';
+export type BreedId = 'classic' | 'runner' | 'belly' | 'widdershins' | 'drookit' | 'ceilidh';
 export interface Breed {
   id: BreedId;
   name: string;
@@ -294,27 +294,33 @@ export interface Breed {
   leaps: number;
   /** Water is no bother. */
   webbed: boolean;
+  /** How many times as long he has to get to the next hill of a reel. */
+  reel: number;
 }
 export const BREEDS: Record<BreedId, Breed> = {
   classic: {
     id: 'classic', name: 'Common Haggis', line: 'Good at everything, best at stew. Avoids stew.',
-    hp: 100, speed: 1, side: 1, gain: 1, fade: 1, ramAt: 0.86, tumble: 1, weapon: 'thistle', leaps: 1, webbed: false,
+    hp: 100, speed: 1, side: 1, gain: 1, fade: 1, ramAt: 0.86, tumble: 1, weapon: 'thistle', leaps: 1, webbed: false, reel: 1,
   },
   runner: {
     id: 'runner', name: 'Moor Runner', line: 'All legs. Keeps its stride on the flat, but one good dunt and it’s over.',
-    hp: 70, speed: 1.1, side: 1, gain: 1.15, fade: 0.35, ramAt: 0.86, tumble: 1, weapon: 'claymore', leaps: 1, webbed: false,
+    hp: 70, speed: 1.1, side: 1, gain: 1.15, fade: 0.35, ramAt: 0.86, tumble: 1, weapon: 'claymore', leaps: 1, webbed: false, reel: 1,
   },
   belly: {
     id: 'belly', name: 'Iron Belly', line: 'Slow to start and hard to stop. Does its best work rolling downhill.',
-    hp: 150, speed: 0.9, side: 1, gain: 0.85, fade: 1, ramAt: 0.7, tumble: 2.6, weapon: 'caber', leaps: 1, webbed: false,
+    hp: 150, speed: 0.9, side: 1, gain: 0.85, fade: 1, ramAt: 0.7, tumble: 2.6, weapon: 'caber', leaps: 1, webbed: false, reel: 1,
   },
   widdershins: {
     id: 'widdershins', name: 'Widdershins', line: 'Short legs on the left. Everything goes the ither wey.',
-    hp: 100, speed: 1.03, side: -1, gain: 1.1, fade: 0.9, ramAt: 0.84, tumble: 1.2, weapon: 'shinty', leaps: 1, webbed: false,
+    hp: 100, speed: 1.03, side: -1, gain: 1.1, fade: 0.9, ramAt: 0.84, tumble: 1.2, weapon: 'shinty', leaps: 1, webbed: false, reel: 1,
   },
   drookit: {
     id: 'drookit', name: 'Drookit Haggis', line: 'Webbed feet and a fishy smell. Water’s no bother, and it can leap again off thin air.',
-    hp: 90, speed: 1, side: 1, gain: 1, fade: 0.8, ramAt: 0.86, tumble: 1, weapon: 'pipes', leaps: 2, webbed: true,
+    hp: 90, speed: 1, side: 1, gain: 1, fade: 0.8, ramAt: 0.86, tumble: 1, weapon: 'pipes', leaps: 2, webbed: true, reel: 1,
+  },
+  ceilidh: {
+    id: 'ceilidh', name: 'Ceilidh Haggis', line: 'First up and last to sit down. It has all the time in the world between hills, but it bruises like a peach.',
+    hp: 80, speed: 1.05, side: 1, gain: 1.1, fade: 0.8, ramAt: 0.86, tumble: 1, weapon: 'whisky', leaps: 1, webbed: false, reel: 1.7,
   },
 };
 export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
@@ -348,6 +354,13 @@ export type ChiefKind = 'coo' | 'snowman' | 'partan';
 
 /** Staying out after you have won: how long till the next one turns up, and how much worse it all is for each you have beaten. `worst` and `wrath` are the most a crowd's and a boss's blows can grow. */
 export const LATE = { every: 100, worse: 0.75, tough: 0.8, sting: 0.7, worst: 3, wrath: 2.2 } as const;
+
+/**
+ * The reel: once round one hill, then straight on to another. Each hill counts once, and all six is a full reel.
+ * He has `time` seconds to get his feet on a new hill, and one more for every `pace` metres to the nearest. Each one adds `more` to the blast and `wide` metres to its reach.
+ * `blast` is what every cairn does together at the end of a full one, and `heals` is what it does for him.
+ */
+export const REEL = { time: 4.5, pace: 6, more: 0.2, wide: 1.2, blast: 55, heals: 30 } as const;
 
 /** Bowl over this many in one go and folk will talk. */
 export const STREAK = 12;

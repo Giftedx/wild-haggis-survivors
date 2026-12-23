@@ -75,6 +75,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .stride.pal.full .track i { background: linear-gradient(90deg, #35a8ff, #c4ecff); }
 .stride.pal.full p { color: #9fe0ff; }
 .stride.pal.bad .track i { background: #ff6a5a; }
+/* The hills danced so far, and how long there is to reach the next. */
+.reel { position: absolute; bottom: calc(76px + var(--b)); left: 50%; transform: translateX(-50%); padding: 4px 14px 11px; border-radius: 12px; background: var(--plate); }
+.reel p { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; font: 400 calc(18px * var(--k))/1.2 var(--display); }
+.reel em { display: flex; gap: 5px; }
+.reel u { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(246, 238, 219, .6); }
+.reel u.on { background: #ff6a96; box-shadow: none; }
+.reel i { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 4px; border-radius: 2px; background: #ff6a96; transform-origin: 0 50%; }
+.reel.late i { background: var(--paper); }
+#ui.pair .reel { bottom: calc(26px + var(--b)); }
+.touch .reel { left: calc(20px + var(--l)); transform: none; bottom: calc(84px + var(--b)); }
+#ui.pair.touch .reel { left: 50%; transform: translateX(-50%); }
 .say { position: absolute; top: max(158px, 18%); left: 50%; transform: translateX(-50%); width: min(640px, 88vw); text-align: center; font: 400 calc(clamp(20px, 2.7vw, 29px) * var(--k))/1.45 var(--display); text-wrap: balance; opacity: 0; transition: opacity .25s; }
 .say span { padding: .1em .55em .16em; border-radius: .4em; background: var(--plate); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .say.on { opacity: 1; }

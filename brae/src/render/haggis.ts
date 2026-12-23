@@ -22,6 +22,7 @@ const LOOKS: Record<BreedId, Look> = {
   belly: { shape: [1.26, 1.14, 1.12], root: 0x454a58, tip: 0x8b95a4, tip2: 0xc4ccd6, lid: 0x464c58, leg: 0x2c2e36, hat: 0x8f1d2c, band: 0xb8bec6, long: 0.8, short: 0.36 },
   widdershins: { shape: [1, 1, 1], root: 0x5c4a34, tip: 0xd9c79c, tip2: 0xfff3d6, lid: 0xa08a62, leg: 0x6a5238, hat: 0x6a2f8f, band: 0xe9e2d2, long: 0.92, short: 0.42 },
   drookit: { shape: [0.98, 0.94, 1.1], root: 0x26414b, tip: 0x5590a0, tip2: 0x9cc4bc, lid: 0x35565e, leg: 0x2a3c40, hat: 0xf2c21e, band: 0xd9a010, long: 0.9, short: 0.42, feet: 0xf08a2c },
+  ceilidh: { shape: [0.98, 1.0, 1.04], root: 0x4a1c34, tip: 0xb0506c, tip2: 0xf2b27c, lid: 0x7a3048, leg: 0x33222c, hat: 0x12695a, band: 0xf4d35e, long: 0.96, short: 0.42 },
 };
 /** Kilt hose, pulled up over all four, so you can see from up here which legs are the short ones. */
 const HOSE = 0xf3ead2;
