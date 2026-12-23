@@ -29,7 +29,7 @@ const only = process.argv[2];
 const [part, parts] = /^\d+\/\d+$/.test(only) ? only.split('/').map(Number) : [];
 let nth = 0;
 /** One thing to try, in a clean browser. `f` gives back true if it went as it should. */
-async function check(what, f, { headers = {}, saved = {}, before = null, title = '.title', size = [640, 400] } = {}) {
+async function check(what, f, { headers = {}, saved = {}, before = null, title = '.title', size = [640, 400], hash = '' } = {}) {
   if (parts ? nth++ % parts !== part - 1 : only && !what.includes(only)) return;
   extra = headers;
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
@@ -44,7 +44,7 @@ async function check(what, f, { headers = {}, saved = {}, before = null, title =
   page.on('pageerror', (e) => errors.push(e.message));
   let ok = false;
   try {
-    await page.goto(url);
+    await page.goto(url + hash);
     await page.waitForSelector(title, { state: 'attached' });
     if (title === '.title') await page.waitForFunction(() => window.brae);
     await page.waitForTimeout(500);
@@ -95,6 +95,28 @@ await check('letting go of Space after the cards come up does not take one', asy
   await page.keyboard.press('Space');
   await page.waitForTimeout(100);
   return await state(page) !== 'offer' || await page.evaluate(() => brae.sim.level > 2);
+});
+await check('an arrow held down since before the cards came up leaves them be', async (page) => {
+  await run(page);
+  await page.keyboard.down('ArrowRight');
+  await page.evaluate(() => { brae.sim.oats = 7; });
+  await page.waitForFunction(() => brae.state === 'offer');
+  const on = () => page.evaluate(() => [...document.querySelectorAll('.card')].indexOf(document.activeElement));
+  const seen = [];
+  for (let i = 0; i < 4; i++) { await page.keyboard.down('ArrowRight'); seen.push(await on()); }
+  await page.keyboard.up('ArrowRight');
+  // Pressed on purpose, it moves along one.
+  await page.keyboard.press('ArrowRight');
+  return seen.every((n) => n === 0) && await on() === 1;
+});
+await check('one long press of 1 takes one card, though there are two lots to pick from', async (page) => {
+  await run(page);
+  await page.evaluate(() => { brae.sim.oats = 30; });
+  await page.waitForFunction(() => brae.state === 'offer');
+  await page.waitForTimeout(450);
+  for (let i = 0; i < 16; i++) { await page.keyboard.down('1'); await page.waitForTimeout(40); }
+  await page.keyboard.up('1');
+  return page.evaluate(() => brae.state === 'offer' && brae.sim.level === 3);
 });
 await check('the right mouse button leaps while the left one steers', async (page) => {
   await run(page);
@@ -158,6 +180,34 @@ await check('left alone on the sheet for today’s run, he stays on today’s mo
   await page.waitForFunction(() => brae.sim.time < 100);
   return page.evaluate(() => brae.sim.place.id === window.moor);
 }, { saved: { settings: { open: true } } });
+await check('the sheet for today’s run, left open past midnight, gives him the new day’s', async (page) => {
+  await page.click('text=Today’s run');
+  const day = () => page.textContent('.today .hint');
+  const was = await day();
+  await page.evaluate(() => { const Was = Date; window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(Was.now() + 864e5); } }; });
+  await page.waitForTimeout(400);
+  await page.click('.today .btn');
+  await page.waitForTimeout(400);
+  if (await state(page) !== 'title' || await day() === was) return false;
+  await page.click('.today .btn');
+  await page.waitForFunction(() => brae.state === 'play');
+  return true;
+}, { saved: { settings: { open: true } } });
+// Twenty-five minutes, of which the ghost has the first twenty.
+const long = Buffer.alloc(16 + 4800);
+long.set([1, 0, 0, 0, 0, 1]);
+long.writeUInt32BE(7, 6);
+long.writeUInt16BE(25 * 60 * 20, 10);
+await check('a ghost that runs out before its run does is not said to have gone down', async (page) => {
+  await page.click('text=Take it on');
+  await page.waitForFunction(() => brae.state === 'play' && brae.view.rival);
+  const said = async (time) => {
+    await page.evaluate((t) => { brae.sim.hp = brae.sim.maxHp = 1e9; brae.sim.time = t; }, time);
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); if ((await page.textContent('.say')).includes('went down')) return true; }
+    return false;
+  };
+  return !(await said(1210)) && await said(1501);
+}, { title: '.today', hash: `&dare=${long.toString('base64url')}` });
 for (const detail of ['0', '2']) {
   await check(`the picture comes back after the graphics card goes away, at detail ${detail}`, async (page) => {
     await run(page);
