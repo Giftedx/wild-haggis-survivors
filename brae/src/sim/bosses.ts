@@ -117,11 +117,13 @@ export function stepBoss(sim: Sim, dt: number): void {
     b.flash = Math.max(0, b.flash - dt);
     b.cut = Math.max(0, b.cut - dt);
     b.t -= dt;
-    const [step, touch] = { bus: [stepBus, touchBus], cailleach: [stepCailleach, touchCailleach], worm: [stepWorm, touchWorm] }[b.kind];
+    const step = { bus: stepBus, cailleach: stepCailleach, worm: stepWorm }[b.kind];
+    const touch = { bus: touchBus, cailleach: touchCailleach, worm: touchWorm }[b.kind];
+    const facing = b.heading;
     // It goes for whichever of them is nearer.
     if (sim.closer(b.x, b.z) === sim) step(sim, b, dt);
     else sim.asPal(() => step(sim, b, dt));
-    sim.each(() => { if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) touch(sim, b, dt); });
+    sim.each(() => { if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) touch(sim, b, dt, facing); });
   }
   stepFrost(sim, dt);
 }
@@ -196,15 +198,16 @@ function stepBus(sim: Sim, b: Boss, dt: number): void {
     });
   }
 }
-function touchBus(sim: Sim, b: Boss, dt: number): void {
+/** `facing` is which way it pointed before it moved. With `px` and `pz` that says which side of it he was on. */
+function touchBus(sim: Sim, b: Boss, dt: number, facing: number): void {
   if (!barge(sim, b, b.mode === 'beached') && Math.abs(b.speed) > 5 && sim.grace <= 0 && !(sim.airborne && sim.y > b.y + 2.6)) {
     sim.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8) * sim.wrath);
     sim.grace = Math.max(sim.grace, 0.9);
   }
   // Solid either way.
-  const hx = Math.cos(b.heading);
-  const hz = Math.sin(b.heading);
-  const side = (b.x - sim.x) * -hz + (b.z - sim.z) * hx > 0 ? -1 : 1;
+  const hx = Math.cos(facing);
+  const hz = Math.sin(facing);
+  const side = (b.px - sim.x) * -hz + (b.pz - sim.z) * hx > 0 ? -1 : 1;
   const slip = Math.abs(b.speed) * 0.7 + 5;
   sim.x += -hz * side * slip * dt;
   sim.z += hx * side * slip * dt;
