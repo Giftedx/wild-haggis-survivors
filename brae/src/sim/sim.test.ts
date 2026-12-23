@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { circle, pick, playRun, think } from './bots.ts';
 import type { BotKind } from './bots.ts';
 import { bossGap } from './bosses.ts';
-import { BOSS_AT, BREED_IDS, BREEDS, BUS, CAILLEACH, CARDS, CARD_KEYS, FIRE_MIGHT, GREAT, PASSIVE_MAX, PIE, STONES, TICK, TWIST_KEYS, WARDEN, WEAPON_MAX, WEAPON_SLOTS } from './data.ts';
+import { BOSS_AT, BREED_IDS, BREEDS, BUS, CAILLEACH, CARDS, CARD_KEYS, CHIEF, FIRE_MIGHT, GREAT, LATE, PASSIVE_MAX, PIE, STONES, TICK, TIDE, TWIST_KEYS, WARDEN, WEAPON_MAX, WEAPON_SLOTS, WORM } from './data.ts';
 import type { WeaponKey } from './data.ts';
 import { daily, dayOf } from './daily.ts';
 import { Sim } from './sim.ts';
@@ -211,6 +211,169 @@ describe('the Cailleach', () => {
     };
     expect(run(false)).toBeGreaterThan(0);
     expect(run(true)).toBe(0);
+  });
+});
+
+const still = (): Input => ({ x: 0, z: 0, leap: false });
+
+describe('the tide', () => {
+  it('comes in on its own and goes out when you go round a hill', () => {
+    const sim = onHill(1, { place: 'strand' });
+    const h = sim.hills[1]!;
+    const seen = alone(sim, TIDE.first + TIDE.turn + 1, still);
+    expect(seen.filter((e) => e.t === 'tidein')).toHaveLength(1);
+    expect(sim.tide.y).toBe(TIDE.high);
+    sim.x = sim.px = h.x;
+    sim.z = sim.pz = h.z + h.r * 0.62;
+    const lap = alone(sim, 10, (s) => circle(s, 1));
+    expect(lap.some((e) => e.t === 'tideout')).toBe(true);
+    expect(sim.tide.y).toBeLessThan(TIDE.high);
+  });
+  it('slows everybody who wades but the Drookit Haggis', () => {
+    const run = (breed: 'classic' | 'drookit'): number => {
+      const sim = new Sim(1, { place: 'strand', breed });
+      sim.tide = { mode: 'in', t: 99, y: TIDE.high };
+      sim.x = sim.px = 0;
+      sim.z = sim.pz = 0;
+      for (let i = 0; i < 6.28 * 10 && !sim.wet(sim.x, sim.z); i++) { sim.x = Math.cos(i / 5) * i * 0.5; sim.z = Math.sin(i / 5) * i * 0.5; }
+      expect(sim.wet(sim.x, sim.z)).toBe(true);
+      const [x, z] = [sim.x, sim.z];
+      alone(sim, 0.8, () => ({ x: 1, z: 0, leap: false }));
+      return Math.hypot(sim.x - x, sim.z - z);
+    };
+    expect(run('drookit')).toBeGreaterThan(run('classic') * 1.1);
+  });
+  it('is only at the shore', () => {
+    for (const place of ['brae', 'corrie'] as const) {
+      const sim = new Sim(1, { place });
+      expect(alone(sim, 60, still).some((e) => e.t === 'tidein')).toBe(false);
+    }
+  });
+});
+
+describe('the Stoor Worm', () => {
+  const meet = (): Sim => {
+    const sim = new Sim(5, { place: 'strand' });
+    sim.time = BOSS_AT;
+    sim.weapons.clear();
+    sim.maxHp = sim.hp = 1e6;
+    sim.step(still());
+    return sim;
+  };
+  it('is hard to hurt till the tide leaves it on the sand', () => {
+    const sim = meet();
+    alone(sim, TIDE.turn + 1, still);
+    const b = sim.boss!;
+    expect(b.kind).toBe('worm');
+    expect(sim.tide.y).toBeGreaterThan(0);
+    const loss = (): number => { const was = b.hp; sim.hitBoss(100, 'test'); return was - b.hp; };
+    const wet = loss();
+    const h = sim.hills[0]!;
+    sim.x = sim.px = h.x;
+    sim.z = sim.pz = h.z + h.r * 0.62;
+    const seen = alone(sim, 9, (s) => circle(s, 0));
+    expect(seen.some((e) => e.t === 'beached')).toBe(true);
+    b.mode = 'beached';
+    expect(loss()).toBeGreaterThan(wet * 3);
+  });
+  it('gets its water back in the end', () => {
+    const sim = meet();
+    alone(sim, 5, still);
+    sim.tide.mode = 'going';
+    alone(sim, 4, still);
+    expect(sim.boss!.mode).toBe('beached');
+    alone(sim, TIDE.dry + TIDE.turn + 2, still);
+    expect(sim.boss!.mode).not.toBe('beached');
+  });
+  it('keeps every hump on the moor', () => {
+    const sim = meet();
+    alone(sim, 25, (s) => circle(s, 2));
+    expect(sim.boss!.humps).toHaveLength(WORM.humps);
+    for (const h of sim.boss!.humps) expect(Math.hypot(h.x, h.z)).toBeLessThan(95);
+  });
+});
+
+describe('the big one half way through', () => {
+  it('turns up on every moor, and gives a card for nothing when it goes', () => {
+    for (const place of PLACE_IDS) {
+      const sim = new Sim(6, { place });
+      sim.time = CHIEF.at;
+      sim.weapons.clear();
+      sim.maxHp = sim.hp = 1e6;
+      sim.step(still());
+      expect(sim.events.some((e) => e.t === 'chief')).toBe(true);
+      const { who, max } = sim.chief!;
+      expect(who.hp).toBe(max);
+      const level = sim.level;
+      sim.hit(who, 1e6, 0, 0, 'test');
+      const seen: SimEvent[] = [];
+      for (let i = 0; i < 240 && !sim.offer; i++) { sim.step(still()); seen.push(...sim.events.splice(0)); }
+      expect(sim.chief).toBeNull();
+      expect(seen.some((e) => e.t === 'gift')).toBe(true);
+      expect(sim.free).toBe(true);
+      expect(sim.offer!.length).toBeGreaterThan(0);
+      sim.choose(sim.offer![0]!);
+      expect(sim.offer).toBeNull();
+      expect(sim.level).toBe(level);
+    }
+  });
+});
+
+describe('going on', () => {
+  it('makes every boss lose the rag at half health, once', () => {
+    for (const place of PLACE_IDS) {
+      const sim = new Sim(7, { place });
+      sim.time = BOSS_AT;
+      sim.step(still());
+      const b = sim.boss!;
+      b.hp = b.maxHp * 0.501;
+      sim.events.length = 0;
+      for (let i = 0; i < 5; i++) sim.hitBoss(100, 'test');
+      expect(sim.events.filter((e) => e.t === 'rage')).toHaveLength(1);
+      expect(b.raged).toBe(true);
+    }
+  });
+  it('lets you stay out after a win, for somebody worse', () => {
+    const sim = new Sim(8);
+    sim.stayOut();
+    expect(sim.dawn).toBe(0);
+    sim.time = BOSS_AT;
+    sim.step(still());
+    const first = sim.boss!.maxHp;
+    sim.boss!.hp = 1;
+    sim.hitBoss(1e6, 'test');
+    expect(sim.over).toBe('won');
+    expect(sim.next).toBe('cailleach');
+    sim.stayOut();
+    expect(sim.over).toBe('');
+    expect(sim.boss).toBeNull();
+    expect(sim.bossAt - sim.time).toBeCloseTo(LATE.every);
+    sim.time = sim.bossAt;
+    sim.step(still());
+    expect(sim.boss!.kind).toBe('cailleach');
+    expect(sim.boss!.maxHp).toBeCloseTo(CAILLEACH.hp * (1 + LATE.worse));
+    expect(first).toBe(BUS.hp);
+  });
+  it('halves the hurt when it is gentle', () => {
+    const run = (gentle: boolean): number => {
+      const sim = new Sim(3);
+      sim.gentle = gentle;
+      sim.weapons.clear();
+      for (let i = 0; i < 6; i++) sim.spawn('tourist', sim.x + 1, sim.z - 1 + i * 0.3);
+      for (let i = 0; i < 20; i++) sim.step(still());
+      return sim.stats.taken;
+    };
+    expect(run(false)).toBeGreaterThan(0);
+    expect(run(true)).toBeCloseTo(run(false) / 2);
+  });
+  it('gives the Drookit Haggis a second leap in the air, and nobody else', () => {
+    const leaps = (breed: 'classic' | 'drookit'): number => {
+      const sim = new Sim(1, { breed });
+      let up = false;
+      return alone(sim, 0.7, () => ({ x: 0, z: 0, leap: (up = !up) })).filter((e) => e.t === 'leap').length;
+    };
+    expect(leaps('classic')).toBe(1);
+    expect(leaps('drookit')).toBe(2);
   });
 });
 

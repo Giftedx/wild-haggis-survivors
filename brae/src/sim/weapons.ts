@@ -161,7 +161,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
     b.vz -= g.gradZ(b.x, b.z) * 9 * dt;
     b.x += (b.vx + sim.wind.x) * dt;
     b.z += (b.vz + sim.wind.z) * dt;
-    b.y += (g.height(b.x, b.z) + 0.55 - b.y) * Math.min(1, 12 * dt);
+    b.y += (sim.floor(b.x, b.z) + 0.55 - b.y) * Math.min(1, 12 * dt);
     b.life -= dt;
     let struck = -1;
     sim.near(b.x, b.z, 0.45, (e) => {
@@ -190,7 +190,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
     if (p.seek && (sim.ticks + i) % 5 === 0) seek(sim, p);
     p.x += p.vx * dt;
     p.z += p.vz * dt;
-    p.y += (g.height(p.x, p.z) + 0.9 - p.y) * Math.min(1, 10 * dt);
+    p.y += (sim.floor(p.x, p.z) + 0.9 - p.y) * Math.min(1, 10 * dt);
     p.life -= dt;
     let struck = -2;
     sim.near(p.x, p.z, 0.35, (e) => {
@@ -218,7 +218,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
     c.vz -= g.gradZ(c.x, c.z) * 15 * dt;
     c.x += c.vx * dt;
     c.z += c.vz * dt;
-    c.y = g.height(c.x, c.z);
+    c.y = sim.floor(c.x, c.z);
     c.life -= dt;
     const sp = Math.hypot(c.vx, c.vz);
     c.spin += sp * 0.75 * dt;
@@ -261,7 +261,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
 function dart(sim: Sim, x: number, z: number, a: number, level: number, splits: number, seen: number, damage?: number): void {
   if (sim.darts.length > 160) return;
   sim.darts.push({
-    x, y: sim.ground.height(x, z) + 0.9, z, vx: Math.cos(a) * 21, vz: Math.sin(a) * 21, life: damage ? 0.45 : 0.85,
+    x, y: sim.floor(x, z) + 0.9, z, vx: Math.cos(a) * 21, vz: Math.sin(a) * 21, life: damage ? 0.45 : 0.85,
     damage: damage ?? by(level, 9.5, 9.5, 15, 15, 17) * sim.might, splits, seen, seek: (sim.weapons.get('thistle') ?? 0) >= GREAT,
   });
 }

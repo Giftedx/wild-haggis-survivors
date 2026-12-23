@@ -6,12 +6,14 @@ import type { EnemyKind } from '../sim/data.ts';
 import { send } from './fx.ts';
 import { shared } from './glsl.ts';
 
-/** Everyone with legs that isn't you. */
-export type Body = EnemyKind | 'collie';
-const BODIES: readonly Body[] = [...ENEMY_KINDS, 'collie'];
+/** Everyone with legs that isn't you. The last three live here, and want no part of it. */
+export type Body = EnemyKind | 'collie' | 'sheep' | 'hare' | 'puffin';
+const BODIES: readonly Body[] = [...ENEMY_KINDS, 'collie', 'sheep', 'hare', 'puffin'];
+/** No two in a row alike: folk come in this many sorts, by hat. */
+const SORTS = 4;
 
-/** Part of a model. `limb` = [pivot height, pivot depth, swing, phase]; a swing below zero flaps like a wing. `tint` parts take the instance's coat colour. */
-interface Part { geo: THREE.BufferGeometry; color: number; limb?: [number, number, number, number]; tint?: boolean }
+/** Part of a model. `limb` = [pivot height, pivot depth, swing, phase]; a swing below zero flaps like a wing. `tint` parts take the instance's coat colour. `only` is for one sort of person. */
+interface Part { geo: THREE.BufferGeometry; color: number; limb?: [number, number, number, number]; tint?: boolean; only?: number }
 
 function build(parts: Part[]): THREE.BufferGeometry {
   const out = parts.map((p) => {
@@ -21,12 +23,15 @@ function build(parts: Part[]): THREE.BufferGeometry {
     const c = new THREE.Color(p.color);
     const col = new Float32Array(n * 4);
     const limb = new Float32Array(n * 4);
+    const who = new Float32Array(n).fill(p.only ?? -1);
     for (let i = 0; i < n; i++) {
-      col.set([c.r, c.g, c.b, p.tint ? 1 : 0], i * 4);
+      // Half way between painted and tinted is skin, which comes in every shade.
+      col.set([c.r, c.g, c.b, p.tint ? 1 : p.color === SKIN ? 0.5 : 0], i * 4);
       limb.set(p.limb ?? [0, 0, 0, 0], i * 4);
     }
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 4));
     g.setAttribute('aLimb', new THREE.BufferAttribute(limb, 4));
+    g.setAttribute('aWho', new THREE.BufferAttribute(who, 1));
     return g;
   });
   return mergeGeometries(out)!;
@@ -62,8 +67,25 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     ...arm(-1, 0xffffff, true), ...arm(1, 0xffffff, true),
     { geo: ball(0.25, 0, 1.56, 0.04), color: SKIN },
     { geo: ball(0.07, 0, 1.54, 0.29, 1, 1, 1, 5), color: 0xe0805f },
-    { geo: tube(0.4, 0.42, 0.05, 0, 1.68, 0.03, 10), color: 0xf6efdc },
-    { geo: tube(0.22, 0.27, 0.2, 0, 1.78, 0.03, 10), color: 0xf6efdc },
+    // A bucket hat.
+    { geo: tube(0.4, 0.42, 0.05, 0, 1.68, 0.03, 10), color: 0xf6efdc, only: 0 },
+    { geo: tube(0.22, 0.27, 0.2, 0, 1.78, 0.03, 10), color: 0xf6efdc, only: 0 },
+    // A tartan bunnet with the ginger hair sewn in, from the shop.
+    { geo: ball(0.31, 0, 1.6, -0.03, 1.1, 0.9, 1), color: 0xe8701c, only: 1 },
+    { geo: ball(0.36, 0, 1.79, 0.02, 1, 0.42, 1), color: 0xc42828, only: 1 },
+    { geo: tube(0.365, 0.365, 0.045, 0, 1.79, 0.02, 10), color: 0x1f5a3a, only: 1 },
+    { geo: ball(0.09, 0, 1.96, 0.02, 1, 1, 1, 5), color: 0xffe08a, only: 1 },
+    // Sunglasses, a high bun, and a phone on a stick.
+    { geo: ball(0.28, 0, 1.63, -0.03, 1, 0.95, 1), color: 0x5a3420, only: 2 },
+    { geo: ball(0.15, 0, 1.93, -0.1, 1, 1, 1, 6), color: 0x5a3420, only: 2 },
+    { geo: box(0.4, 0.11, 0.08, 0, 1.6, 0.27), color: 0x1c1d26, only: 2 },
+    { geo: tube(0.02, 0.02, 1.15, 0, 0, 0, 4).rotateX(0.6).translate(0.4, 1.35, 0.55), color: 0x3a3a3a, only: 2 },
+    { geo: box(0.2, 0.34, 0.04, 0.4, 1.9, 0.92), color: 0x1c1d26, only: 2 },
+    { geo: box(0.16, 0.28, 0.02, 0.4, 1.9, 0.89), color: 0xaee6ff, only: 2 },
+    // A baseball cap, and a head of white hair under it.
+    { geo: ball(0.28, 0, 1.58, -0.05, 1, 0.9, 1), color: 0xeceae4, only: 3 },
+    { geo: ball(0.27, 0, 1.68, 0.02, 1, 0.8, 1), color: 0x2f5fc8, only: 3 },
+    { geo: box(0.32, 0.04, 0.3, 0, 1.68, 0.32), color: 0x2f5fc8, only: 3 },
     { geo: box(0.34, 0.22, 0.14, 0, 1.06, 0.42), color: 0x23262e },
     { geo: tube(0.09, 0.1, 0.14, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, 1.06, 0.53), color: 0x86c6e8 },
     { geo: box(0.44, 0.52, 0.24, 0, 1.05, -0.38), color: 0x2f5f8f },
@@ -141,9 +163,15 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     ...[-1, 1].map((k): Part => ({ geo: tube(0.022, 0.022, 1.15, 0, 0, 0, 5).rotateX(0.25).translate(k * 0.44, 0.5, 0.22), color: 0xd8dde4, limb: [1.15, 0, 0.6, k > 0 ? Math.PI : 0] })),
     { geo: ball(0.25, 0, 1.57, 0.04), color: 0xf2a08c },
     { geo: ball(0.075, 0, 1.55, 0.3, 1, 1, 1, 5), color: 0xe05a4a },
-    { geo: ball(0.28, 0, 1.68, 0.0, 1, 0.8, 1), color: 0x2f6f8f },
-    { geo: tube(0.29, 0.29, 0.1, 0, 1.65, 0.0, 10), color: 0xf6efdc },
-    { geo: ball(0.11, 0, 1.96, 0, 1, 1, 1, 6), color: 0xffffff },
+    // A bobble hat, a hood, a beard and bunnet, or a head torch.
+    { geo: ball(0.28, 0, 1.68, 0.0, 1, 0.8, 1), color: 0x2f6f8f, only: 0 },
+    { geo: tube(0.29, 0.29, 0.1, 0, 1.65, 0.0, 10), color: 0xf6efdc, only: 0 },
+    { geo: ball(0.11, 0, 1.96, 0, 1, 1, 1, 6), color: 0xffffff, only: 0 },
+    { geo: ball(0.33, 0, 1.6, -0.05, 1, 1.08, 1), color: 0xffffff, tint: true, only: 1 },
+    { geo: ball(0.24, 0, 1.44, 0.14, 1, 0.9, 0.8), color: 0xd8772c, only: 2 },
+    { geo: ball(0.33, 0, 1.75, 0.03, 1.08, 0.4, 1.12), color: 0x4a5a40, only: 2 },
+    { geo: ball(0.28, 0, 1.68, -0.03, 1, 0.85, 1), color: 0xc41350, only: 3 },
+    { geo: box(0.16, 0.11, 0.08, 0, 1.74, 0.26), color: 0xfff2b0, only: 3 },
     { geo: box(0.54, 0.74, 0.32, 0, 1.12, -0.42), color: 0x2a5a4a },
     { geo: tube(0.12, 0.12, 0.66, 0, 0, 0, 8).rotateZ(Math.PI / 2).translate(0, 1.56, -0.42), color: 0xe08a3c },
   ]),
@@ -197,6 +225,126 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     { geo: tube(0.03, 0.04, 0.6, 0, 0, 0, 4).rotateZ(1.1).translate(0.72, 0.1, 0), color: 0x5a3a26 },
     { geo: new THREE.ConeGeometry(0.07, 0.34, 6).rotateX(Math.PI / 2).translate(0, 0.02, 0.74), color: 0xff8a24 },
   ]),
+  // Straight out of the sea, and not dressed for a fight.
+  bather: () => build([
+    ...legs(SKIN, SKIN, 0.13),
+    { geo: tube(0.3, 0.36, 0.3, 0, 0.68, 0), color: 0xffffff, tint: true },
+    { geo: ball(0.36, 0, 1.02, 0.03, 1, 1.05, 0.92), color: SKIN },
+    ...arm(-1, SKIN, false, 0.8), ...arm(1, SKIN, false, 0.8),
+    { geo: ball(0.25, 0, 1.54, 0.03), color: SKIN },
+    { geo: ball(0.07, 0, 1.52, 0.28, 1, 1, 1, 5), color: 0xe0805f },
+    // A rubber ring and a swimming cap.
+    { geo: new THREE.TorusGeometry(0.47, 0.15, 7, 14).rotateX(Math.PI / 2).translate(0, 0.86, 0), color: 0xffd23c, only: 0 },
+    ...[0, 1, 2].map((k): Part => ({ geo: ball(0.155, Math.cos(k * 2.1) * 0.47, 0.87, Math.sin(k * 2.1) * 0.47, 1, 1.08, 1, 6), color: 0xe23b3b, only: 0 })),
+    { geo: ball(0.27, 0, 1.61, 0, 1, 0.92, 1), color: 0x2f8fd8, only: 0 },
+    // A mask and a snorkel.
+    { geo: ball(0.27, 0, 1.6, -0.03, 1, 0.9, 1), color: 0x3a2418, only: 1 },
+    { geo: box(0.38, 0.19, 0.12, 0, 1.6, 0.24), color: 0x1c1d26, only: 1 },
+    { geo: box(0.31, 0.12, 0.03, 0, 1.6, 0.31), color: 0x9fe4ff, only: 1 },
+    { geo: tube(0.04, 0.04, 0.62, 0.27, 1.76, 0.12, 5), color: 0xff8a24, only: 1 },
+    // A big straw hat, and a towel.
+    { geo: tube(0.5, 0.54, 0.045, 0, 1.69, 0.02, 12), color: 0xe8c878, only: 2 },
+    { geo: ball(0.26, 0, 1.72, 0.02, 1, 0.8, 1), color: 0xe8c878, only: 2 },
+    { geo: tube(0.27, 0.27, 0.07, 0, 1.73, 0.02, 10), color: 0xc41350, only: 2 },
+    { geo: tube(0.36, 0.48, 0.5, 0, 1.12, -0.05), color: 0x4ac0b0, only: 2 },
+    // A hanky with four knots, and an ice cream.
+    { geo: ball(0.26, 0, 1.64, 0.01, 1, 0.75, 1), color: 0xffffff, only: 3 },
+    ...[0, 1, 2, 3].map((k): Part => ({ geo: ball(0.065, Math.cos(k * 1.57 + 0.78) * 0.25, 1.68, Math.sin(k * 1.57 + 0.78) * 0.25, 1, 1, 1, 5), color: 0xffffff, only: 3 })),
+    { geo: new THREE.ConeGeometry(0.1, 0.32, 7).rotateX(Math.PI).translate(0.44, 0.86, 0.3), color: 0xd9a050, only: 3 },
+    { geo: ball(0.14, 0.44, 1.08, 0.3, 1, 1.15, 1, 7), color: 0xffe8f0, only: 3 },
+  ]),
+  // Always with somebody's chip.
+  gull: () => build([
+    { geo: ball(0.27, 0, 1.5, 0, 0.9, 0.85, 1.6, 8), color: 0xf8f8f4 },
+    { geo: ball(0.2, 0, 1.66, 0.46, 1, 1, 1.05, 8), color: 0xffffff },
+    { geo: new THREE.ConeGeometry(0.08, 0.36, 5).rotateX(Math.PI / 2).translate(0, 1.62, 0.78), color: 0xffb61e },
+    { geo: box(0.44, 0.07, 0.07, 0.02, 1.58, 0.86), color: 0xf2c85a },
+    ...[-1, 1].map((k): Part => ({ geo: ball(0.045, k * 0.14, 1.73, 0.57, 1, 1, 1, 5), color: 0x14141a })),
+    { geo: new THREE.ConeGeometry(0.26, 0.6, 4).rotateX(Math.PI / 2).scale(1, 0.12, 1).translate(0, 1.5, -0.55), color: 0xffffff },
+    ...[-1, 1].map((k): Part => ({ geo: tube(0.03, 0.03, 0.4, k * 0.1, 1.2, -0.1, 4), color: 0xffb0a0 })),
+    ...[-1, 1].flatMap((k): Part[] => [
+      { geo: new THREE.ConeGeometry(0.36, 1.5, 5).rotateZ(-k * Math.PI / 2).scale(1, 0.09, 1).rotateY(k * 0.22).translate(k * 0.84, 1.57, -0.02), color: 0xaab6c4, limb: [1.56, 0, -0.7, 0] },
+      { geo: new THREE.ConeGeometry(0.17, 0.5, 4).rotateZ(-k * Math.PI / 2).scale(1, 0.12, 1).rotateY(k * 0.3).translate(k * 1.42, 1.58, -0.14), color: 0x22222a, limb: [1.56, 0, -0.72, 0] },
+    ]),
+  ]),
+  jet: () => build([
+    { geo: ball(0.5, 0, 0.42, 0.0, 0.95, 0.62, 2.1, 10), color: 0xffffff, tint: true },
+    { geo: box(0.94, 0.1, 1.8, 0, 0.42, -0.1), color: 0xf6f4ee },
+    { geo: new THREE.ConeGeometry(0.42, 0.9, 6).rotateX(Math.PI / 2).scale(1, 0.6, 1).translate(0, 0.5, 1.25), color: 0xffffff, tint: true },
+    { geo: box(0.36, 0.3, 1.0, 0, 0.8, -0.35), color: 0x23262e },
+    { geo: tube(0.05, 0.05, 0.9, 0, 0, 0, 5).rotateZ(Math.PI / 2).translate(0, 1.12, 0.5), color: 0x23262e },
+    { geo: box(0.2, 0.42, 0.16, 0, 0.9, 0.55), color: 0xf6f4ee },
+    { geo: tube(0.28, 0.33, 0.62, 0, 0, 0).rotateX(0.22).translate(0, 1.36, -0.2), color: 0xff7a24 },
+    { geo: tube(0.29, 0.31, 0.08, 0, 0, 0).rotateX(0.22).translate(0, 1.36, -0.2), color: 0xfff2b0 },
+    ...[-1, 1].flatMap((k): Part[] => [
+      { geo: tube(0.08, 0.09, 0.75, 0, 0, 0, 6).rotateX(1.15).translate(k * 0.36, 1.36, 0.16), color: SKIN },
+      { geo: tube(0.13, 0.12, 0.7, 0, 0, 0, 6).rotateX(0.9).translate(k * 0.36, 0.86, 0.02), color: 0x23262e },
+    ]),
+    { geo: ball(0.25, 0, 1.86, -0.08), color: SKIN },
+    { geo: ball(0.28, 0, 1.93, -0.12, 1, 0.9, 1), color: 0xffe06a, only: 0 },
+    { geo: ball(0.28, 0, 1.95, -0.1, 1.02, 0.85, 1.05), color: 0xe23b3b, only: 1 },
+    { geo: ball(0.28, 0, 1.93, -0.12, 1, 0.9, 1), color: 0x3a2418, only: 2 },
+    { geo: ball(0.28, 0, 1.95, -0.1, 1.02, 0.85, 1.05), color: 0x2fae8c, only: 3 },
+    { geo: box(0.38, 0.12, 0.1, 0, 1.89, 0.15), color: 0x1c1d26 },
+  ]),
+  // Comes at you sideways, the only way it knows.
+  partan: () => {
+    const p: Part[] = [
+      { geo: ball(0.95, 0, 0.78, 0, 1.0, 0.5, 1.3, 14), color: 0xffffff, tint: true },
+      { geo: ball(0.8, -0.05, 0.6, 0, 1.0, 0.45, 1.3, 10), color: 0xf0d2a0 },
+      { geo: box(0.3, 0.07, 0.6, 0.86, 0.72, 0), color: 0x3a1a16 },
+    ];
+    for (let i = -2; i <= 2; i++) p.push({ geo: ball(0.16, 0.35 - Math.abs(i) * 0.1, 1.16 - Math.abs(i) * 0.07, i * 0.42, 1, 0.5, 1, 6), color: 0xffffff, tint: true });
+    for (const s of [-1, 1]) {
+      p.push({ geo: tube(0.05, 0.06, 0.42, 0.78, 1.18, s * 0.26, 5), color: 0xf0d2a0 });
+      p.push({ geo: ball(0.15, 0.8, 1.45, s * 0.26, 1, 1, 1, 8), color: 0xffffff });
+      p.push({ geo: ball(0.085, 0.91, 1.47, s * 0.26, 1, 1, 1, 6), color: 0x14141a });
+      for (let k = 0; k < 4; k++) {
+        const limb: [number, number, number, number] = [0.7, s * 0.9, 0.34, k * 1.7 + (s > 0 ? 0 : 0.9)];
+        p.push({ geo: tube(0.09, 0.1, 0.85, 0, 0, 0, 5).rotateX(s * 1.05).translate(0.5 - k * 0.38, 0.86, s * 1.5), color: 0xffffff, tint: true, limb });
+        p.push({ geo: new THREE.ConeGeometry(0.09, 0.95, 5).rotateX(Math.PI - s * 0.18).translate(0.5 - k * 0.38, 0.5, s * 1.95), color: 0x5a2018, limb });
+      }
+      // Claws up. He means it.
+      const nip: [number, number, number, number] = [0.9, s * 0.8, 0.13, s > 0 ? 0 : 2];
+      p.push({ geo: tube(0.13, 0.16, 0.9, 0, 0, 0, 6).rotateZ(-1.0).translate(1.0, 0.98, s * 0.9), color: 0xffffff, tint: true, limb: nip });
+      p.push({ geo: ball(0.36, 1.45, 1.42, s * 0.92, 0.75, 1.2, 0.7, 8), color: 0xffffff, tint: true, limb: nip });
+      p.push({ geo: new THREE.ConeGeometry(0.17, 0.75, 5).rotateZ(0.3).translate(1.33, 1.98, s * 0.92), color: 0x2c1614, limb: nip });
+      p.push({ geo: new THREE.ConeGeometry(0.14, 0.62, 5).rotateZ(-0.35).translate(1.68, 1.9, s * 0.92), color: 0x2c1614, limb: nip });
+    }
+    return build(p).rotateY(-0.7);
+  },
+  sheep: () => {
+    const p: Part[] = [];
+    for (const [x, z, ph] of [[-0.2, 0.34, 0], [0.2, 0.34, 3.1], [-0.2, -0.36, 3.1], [0.2, -0.36, 0]] as const) p.push({ geo: tube(0.07, 0.06, 0.5, x, 0.25, z, 5), color: 0x2b2830, limb: [0.5, z, 0.7, ph] });
+    p.push({ geo: ball(0.5, 0, 0.78, 0, 0.86, 0.82, 1.2, 10), color: 0xf6f0e2 });
+    for (let i = 0; i < 10; i++) p.push({ geo: ball(0.22, Math.cos(i * 2.4) * 0.33, 0.9 + Math.sin(i * 1.7) * 0.2, -0.45 + i * 0.1, 1, 1, 1, 6), color: i % 2 ? 0xfffaf0 : 0xe8dfcc });
+    p.push({ geo: ball(0.2, 0, 0.98, 0.7, 0.8, 1, 1.35, 8), color: 0x2b2830, limb: [0.9, 0.5, 0.12, 0] }, { geo: ball(0.2, 0, 1.12, 0.55, 1, 0.7, 0.8, 6), color: 0xfffaf0 });
+    for (const s of [-1, 1]) p.push({ geo: ball(0.09, s * 0.22, 1.04, 0.62, 1.5, 0.5, 0.7, 5), color: 0x2b2830 });
+    p.push({ geo: ball(0.24, 0.05, 1.06, -0.3, 1, 0.5, 0.9, 6), color: 0xffffff, tint: true });
+    return build(p);
+  },
+  hare: () => build([
+    { geo: ball(0.3, 0, 0.36, -0.08, 0.8, 0.9, 1.35, 8), color: 0xfafcff },
+    { geo: ball(0.18, 0, 0.62, 0.32, 0.85, 1, 1.1, 7), color: 0xfafcff },
+    ...[-1, 1].flatMap((k): Part[] => [
+      { geo: ball(0.07, k * 0.08, 0.98, 0.2, 0.7, 3.4, 0.7, 6), color: 0xf0f2f6 }, { geo: ball(0.05, k * 0.08, 1.2, 0.2, 0.8, 1, 0.8, 5), color: 0x23232b },
+      { geo: ball(0.11, k * 0.17, 0.14, -0.25, 0.8, 0.8, 2, 6), color: 0xf0f2f6, limb: [0.3, -0.2, 0.7, 0] }, { geo: tube(0.05, 0.05, 0.34, k * 0.1, 0.17, 0.26, 5), color: 0xf0f2f6, limb: [0.34, 0.26, 0.7, 1.6] },
+      { geo: ball(0.03, k * 0.13, 0.68, 0.42, 1, 1, 1, 4), color: 0x14141a },
+    ]),
+    { geo: ball(0.11, 0, 0.44, -0.48, 1, 1, 1, 6), color: 0xffffff },
+  ]),
+  puffin: () => build([
+    { geo: ball(0.26, 0, 0.46, 0, 0.95, 1.3, 0.95, 9), color: 0x1f1f28 },
+    { geo: ball(0.24, 0, 0.42, 0.07, 0.85, 1.2, 0.95, 8), color: 0xfaf8f2 },
+    { geo: ball(0.19, 0, 0.86, 0.02, 1, 1, 1, 8), color: 0x1f1f28 },
+    ...[-1, 1].flatMap((k): Part[] => [
+      { geo: ball(0.12, k * 0.09, 0.86, 0.08, 0.9, 1, 1, 7), color: 0xf0eee8 }, { geo: ball(0.03, k * 0.16, 0.9, 0.16, 1, 1, 1, 4), color: 0x14141a },
+      { geo: ball(0.2, k * 0.25, 0.5, -0.02, 0.3, 1.2, 0.8, 6), color: 0x1f1f28, limb: [0.7, 0, -0.5, 0] },
+      { geo: box(0.13, 0.05, 0.2, k * 0.1, 0.04, 0.08), color: 0xff7a24, limb: [0.2, 0, 0.8, k > 0 ? 0 : 3.1] },
+    ]),
+    { geo: new THREE.ConeGeometry(0.13, 0.3, 6).rotateX(Math.PI / 2).scale(0.55, 1.25, 1).translate(0, 0.84, 0.3), color: 0xff6a24 },
+    { geo: ball(0.09, 0, 0.84, 0.19, 0.7, 1.5, 0.5, 6), color: 0x5a6a80 },
+  ]),
   collie: () => {
     const p: Part[] = [];
     for (const [x, z, ph] of [[-0.15, 0.4, 0], [0.15, 0.4, 0.5], [-0.15, -0.42, 2.6], [0.15, -0.42, 3.1]] as const) {
@@ -232,8 +380,16 @@ const COATS: Record<Body, number[]> = {
   snowman: [0xc41350, 0x1f6f4a, 0x1f4fa8],
   snowball: [0xffffff],
   collie: [0xe23b3b, 0x2f8fd8, 0xffc840],
+  bather: [0xe23b3b, 0x2f8fd8, 0xffb020, 0xd84a94, 0x22a08c],
+  gull: [0xffffff],
+  jet: [0xe23b6b, 0x2f8fd8, 0x8ad020, 0xffa020],
+  partan: [0xb8482a, 0xa03a2c, 0xc8602e],
+  sheep: [0xe23b3b, 0x2f8fd8, 0x35a87c, 0xe23b3b],
+  hare: [0xffffff],
+  puffin: [0xffffff],
 };
 
+const SHADES = [0, 0.08, 0.5, 0, 0.2, 0.85, 0.04, 0.32, 0, 0.62, 0.12];
 const CAP = 360;
 export class Folk {
   readonly root = new THREE.Group();
@@ -249,7 +405,7 @@ export class Folk {
       s.uniforms.uRim = shared.uRim;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec4 aCol; attribute vec4 aLimb; attribute vec2 iFx; attribute vec3 iTint; varying vec3 vC; varying float vF;`)
+          attribute vec4 aCol; attribute vec4 aLimb; attribute float aWho; attribute vec4 iFx; attribute vec3 iTint; varying vec3 vC; varying float vF;`)
         .replace('#include <beginnormal_vertex>', /* glsl */ `
           float sw = sin(iFx.x + aLimb.w) * aLimb.z; float cs = cos(sw), sn = sin(sw);
           mat2 R = mat2(cs, sn, -sn, cs);
@@ -260,7 +416,10 @@ export class Folk {
           vec3 transformed = position;
           if (flap) { transformed.y -= aLimb.x; transformed.xy = R * transformed.xy; transformed.y += aLimb.x; }
           else transformed.yz = R * (transformed.yz - aLimb.xy) + aLimb.xy;
-          vC = aCol.rgb * mix(vec3(1.0), iTint, aCol.a); vF = iFx.y;`);
+          // Somebody else's hat.
+          if (aWho >= 0.0 && aWho != iFx.z) transformed = vec3(0.0);
+          vec3 tone = aCol.a > 0.4 && aCol.a < 0.6 ? mix(vec3(1.0), vec3(0.3, 0.2, 0.15), iFx.w) : mix(vec3(1.0), iTint, aCol.a);
+          vC = aCol.rgb * tone; vF = iFx.y;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vF; uniform vec3 uRim;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vC;')
@@ -270,13 +429,13 @@ export class Folk {
     };
     for (const k of BODIES) {
       const geo = MODELS[k]();
-      const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
       const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
       geo.setAttribute('iFx', fx);
       geo.setAttribute('iTint', tint);
       const mesh = new THREE.InstancedMesh(geo, mat, CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.castShadow = k !== 'midge';
+      mesh.castShadow = k !== 'midge' && k !== 'puffin';
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
       this.mesh[k] = mesh;
@@ -307,7 +466,9 @@ export class Folk {
     m[o + 4] = sa * sb * tall; m[o + 5] = cb * tall; m[o + 6] = ca * sb * tall; m[o + 7] = 0;
     m[o + 8] = sa * cb * wide; m[o + 9] = -sb * wide; m[o + 10] = ca * cb * wide; m[o + 11] = 0;
     m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
-    this.fx[kind].setXY(i, phase, flash);
+    // Their number settles which hat and whose skin.
+    const luck = (id * 7919) % 101;
+    this.fx[kind].setXYZW(i, phase, flash, luck % SORTS, SHADES[luck % SHADES.length]!);
     const c = this.coats[kind][id % this.coats[kind].length]!;
     this.tint[kind].setXYZ(i, c.r, c.g, c.b);
   }

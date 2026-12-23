@@ -34,16 +34,17 @@ export const PIECE_ICON = s('<path d="M7 31 24 9l17 22z" fill="#f2dfae"/><path d
 export const CAIRN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16l-2.5-5h-11zM7.5 14.5h9L15 10H9zM10 8.5h4L12 4z"/></svg>';
 
 const COAT: Record<BreedId, [string, string, string]> = {
-  classic: ['#c07e2e', '#1f4fa8', '#e9e2d2'], runner: ['#c4552a', '#2f7a4a', '#f4d35e'], belly: ['#6c7480', '#8f1d2c', '#b8bec6'], widdershins: ['#e2d3ac', '#6a2f8f', '#e9e2d2'],
+  classic: ['#c07e2e', '#1f4fa8', '#e9e2d2'], runner: ['#c4552a', '#2f7a4a', '#f4d35e'], belly: ['#6c7480', '#8f1d2c', '#b8bec6'], widdershins: ['#e2d3ac', '#6a2f8f', '#e9e2d2'], drookit: ['#6a9ca0', '#f2c21e', '#d9a010'],
 };
 /** Each haggis from the front. His right is on your left, so that is where the common one's short legs are. */
-export function portrait(b: BreedId, gold: boolean): string {
+export function portrait(b: BreedId, { gold, feather }: { gold: boolean; feather: boolean }): string {
   const [fur, hat, band] = COAT[b];
   const [rx, ry] = b === 'belly' ? [19, 14] : b === 'runner' ? [13, 11] : [16, 12.5];
   const flip = b === 'widdershins' ? ' transform="matrix(-1 0 0 1 48 0)"' : '';
   const down = b === 'runner' ? 46 : 44;
-  return `<svg viewBox="0 0 48 48" aria-hidden="true" stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><g${flip}><path d="M16 34v4M32 32v${down - 34}" stroke-width="5"/><ellipse cx="24" cy="27" rx="${rx}" ry="${ry}" fill="${fur}"/><path d="M12 16c4 3 20 3 24-1" stroke="${band}" stroke-width="4"/><ellipse cx="24" cy="11.5" rx="14.5" ry="5.6" fill="${hat}" transform="rotate(-5 24 11.5)"/><circle cx="24" cy="5" r="3.4" fill="${gold ? '#ffc030' : '#e8283f'}"/></g><circle cx="18.5" cy="23" r="4.6" fill="#fff"/><circle cx="29.5" cy="23" r="4.6" fill="#fff"/><path d="M19.3 23.6h.1M28.7 23.6h.1" stroke-width="4.6"/><ellipse cx="24" cy="30.5" rx="4" ry="2.8" fill="#e8927c"/></svg>`;
+  return `<svg viewBox="0 0 48 48" aria-hidden="true" stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><g${flip}><path d="M16 34v4M32 32v${down - 34}" stroke-width="5"/><ellipse cx="24" cy="27" rx="${rx}" ry="${ry}" fill="${fur}"/><path d="M12 16c4 3 20 3 24-1" stroke="${band}" stroke-width="4"/><ellipse cx="24" cy="11.5" rx="14.5" ry="5.6" fill="${hat}" transform="rotate(-5 24 11.5)"/>${feather ? '<path d="M35 10c3-1 7-5 7-9-5 1-8 4-9 8z" fill="#8a4a1e" stroke-width="1.6"/>' : ''}${b === 'drookit' ? '<path d="M12 45h8M28 45h8" stroke="#f08a2c" stroke-width="4"/>' : ''}<circle cx="24" cy="5" r="3.4" fill="${gold ? '#ffc030' : '#e8283f'}"/></g><circle cx="18.5" cy="23" r="4.6" fill="#fff"/><circle cx="29.5" cy="23" r="4.6" fill="#fff"/><path d="M19.3 23.6h.1M28.7 23.6h.1" stroke-width="4.6"/><ellipse cx="24" cy="30.5" rx="4" ry="2.8" fill="#e8927c"/></svg>`;
 }
 export const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h2v11H5V10zm2.5 0h5V7.5a2.5 2.5 0 0 0-5 0z" fill-rule="evenodd"/></svg>';
 export const TICK_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 5 5 9-12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+export const WORM_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5c3-3 8-2 8 2 0 3-2 4-2 7h2c0-6 7-6 7 0h2c0-3 1-4 3-5v9H2v-3h3c0-4 2-5 2-7-1 1-3 1-5 0zm3 .2v1.6h1.6V5.2z" fill-rule="evenodd"/><path d="M1 20h22v2H1z"/></svg>';
 export const CRONE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c4 0 6 3 6 7 0 2-1 3-1 4l3 9H4l3-9c0-1-1-2-1-4 0-4 2-7 6-7zm0 4c-2 0-3 1.5-3 3.5S10.5 13 12 13s3-1.5 3-3.5S14 6 12 6zm0 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z" fill-rule="evenodd"/></svg>';

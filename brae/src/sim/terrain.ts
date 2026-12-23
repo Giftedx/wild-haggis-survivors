@@ -27,7 +27,8 @@ export interface Obstacle {
 export const WORLD_R = 90;
 export const WATER_Y = -0.7;
 
-export type PlaceId = 'brae' | 'corrie';
+export type PlaceId = 'brae' | 'corrie' | 'strand';
+export type BossKind = 'bus' | 'cailleach' | 'worm';
 export interface Place {
   id: PlaceId;
   name: string;
@@ -42,7 +43,9 @@ export interface Place {
   obstacles: readonly Obstacle[];
   /** Snow, wind, and a loch frozen hard enough to run on. */
   winter: boolean;
-  boss: 'bus' | 'cailleach';
+  /** Sand, and a sea that comes in over it. */
+  tidal: boolean;
+  boss: BossKind;
 }
 
 const at = (kind: Obstacle['kind'], r: number, spots: readonly (readonly [number, number])[]): Obstacle[] => spots.map(([x, z]) => ({ x, z, r, kind }));
@@ -79,6 +82,7 @@ export const PLACES: Record<PlaceId, Place> = {
       ]),
     ],
     winter: false,
+    tidal: false,
     boss: 'bus',
   },
   corrie: {
@@ -106,7 +110,36 @@ export const PLACES: Record<PlaceId, Place> = {
       ]),
     ],
     winter: true,
+    tidal: false,
     boss: 'cailleach',
+  },
+  strand: {
+    id: 'strand',
+    name: 'The Drookit Strand',
+    line: 'Six wee islands when the tide’s in. Something big comes in with it.',
+    hills: [
+      { name: 'The Limpet', x: 0, z: -16, r: 16.5, h: 7, a: 2.0, b: 0.7 },
+      { name: 'The Muckle Skerry', x: 47, z: -29, r: 24, h: 11.6, a: 0.6, b: 3.1 },
+      { name: "Selkie's Knowe", x: -47, z: -25, r: 20, h: 9.2, a: 4.0, b: 2.2 },
+      { name: 'Puffin Law', x: 41, z: 28, r: 19.5, h: 9, a: 1.3, b: 5.4 },
+      { name: 'The Auld Salt', x: -8, z: 54, r: 18.5, h: 8, a: 5.2, b: 1.0 },
+      { name: 'Ben Buckie', x: -56, z: 31, r: 20.5, h: 9.8, a: 3.1, b: 4.4 },
+    ],
+    loch: { x: -20, z: 16, r: 12 },
+    croft: { x: 16, z: -58, angle: -0.3 },
+    stones: { x: 26, z: 66 },
+    start: { x: 0, z: 4 },
+    obstacles: [
+      ...at('croft', 4.4, [[16, -58]]),
+      ...ring(26, 66),
+      ...at('pine', 0.7, [
+        [30, -62], [35, -66], [5, -66], [-1, -62], [-30, -58], [-36, -62], [70, 0], [75, 5], [73, -7],
+        [-78, -4], [-75, 5], [-34, 70], [-40, 66], [-29, 75], [60, 56], [55, 62], [66, 50],
+      ]),
+    ],
+    winter: false,
+    tidal: true,
+    boss: 'worm',
   },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];

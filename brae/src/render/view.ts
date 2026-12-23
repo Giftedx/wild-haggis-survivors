@@ -1,24 +1,27 @@
 /** Reads the rules' state and draws it. Nothing in here can change how a run goes. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOSS_AT, BUS, CAILLEACH, WARDEN } from '../sim/data.ts';
+import { BUS, CAILLEACH, WARDEN } from '../sim/data.ts';
 import type { EnemyKind } from '../sim/data.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACES, terrain } from '../sim/terrain.ts';
-import type { PlaceId, Terrain } from '../sim/terrain.ts';
+import type { BossKind, PlaceId, Terrain } from '../sim/terrain.ts';
 import { doorstep } from '../sim/visits.ts';
 import { claymoreShape } from '../sim/weapons.ts';
 import { CoachModel } from './coach.ts';
+import { Critters } from './critters.ts';
 import { CroneModel } from './crone.ts';
 import { Folk } from './folk.ts';
 import { Particles, Swarm } from './fx.ts';
 import { shared } from './glsl.ts';
 import { HaggisModel } from './haggis.ts';
+import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
 import { paintedGeometry, World } from './world.ts';
+import { WormModel } from './worm.ts';
 
 export type Detail = 0 | 1 | 2;
-interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number }
+interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number; size: number }
 
 const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0, broom: 0xffd98a } as const;
 /** Slow enough to stay under three blinks a second. */
@@ -29,6 +32,7 @@ const ENOUGH: Record<Detail, number> = { 2: 3.7e6, 1: 1.7e6, 0: 0.9e6 };
 const GAIT: Record<EnemyKind, [number, number, number]> = {
   tourist: [9, 0.1, 1.12], guide: [9, 0.1, 1.12], midge: [21, 0, 1.15], hunter: [9, 0.1, 1.12], coo: [5.5, 0.05, 1.12],
   walker: [8, 0.1, 1.14], crow: [13, 0, 1.05], skier: [3, 0, 1.15], snowman: [6, 0.16, 1.1], snowball: [0, 0, 1.1],
+  bather: [9, 0.1, 1.14], gull: [11, 0, 1.15], jet: [5, 0.06, 1.1], partan: [11, 0.05, 1],
 };
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -43,6 +47,8 @@ export class View {
   private readonly haggis = new HaggisModel();
   private readonly coach = new CoachModel();
   private readonly crone = new CroneModel();
+  private readonly worm = new WormModel();
+  private beasts: Critters;
   /** How far the wind has carried things. */
   private readonly blow = new THREE.Vector2();
   private gust = 0;
@@ -88,6 +94,7 @@ export class View {
     this.world = new World(PLACES[place], this.renderer);
     this.ground = terrain(PLACES[place]);
     this.worlds.set(place, this.world);
+    this.beasts = new Critters(PLACES[place], this.ground);
     // Everything else is sent again by itself. The baked maps have to be drawn again.
     canvas.addEventListener('webglcontextrestored', () => { for (const w of this.worlds.values()) w.bake(); });
     this.scene.fog = this.world.fog;
@@ -140,7 +147,7 @@ export class View {
       }),
     );
     this.scene.add(
-      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.glow.points, this.dust.points, this.arc,
+      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.worm.root, this.glow.points, this.dust.points, this.arc,
       ...Object.values(this.swarms).map((s) => s.mesh),
     );
     this.post = new Post(this.renderer);
@@ -153,9 +160,9 @@ export class View {
     await this.build(d);
   }
   /** A boss brings lamps, and every lit shader has to be built again to allow for them. Do it early, or the game stops dead as they arrive. */
-  async warmBoss(): Promise<void> {
-    const boss = this.world.place.winter ? this.crone.root : this.coach.root;
-    const what = `${this.world.place.id} ${this.detail >= 1}`;
+  async warmBoss(kind: BossKind = this.world.place.boss): Promise<void> {
+    const boss = { bus: this.coach, cailleach: this.crone, worm: this.worm }[kind].root;
+    const what = `${kind} ${this.world.place.id} ${this.detail >= 1}`;
     if (this.met.has(what)) return;
     this.met.add(what);
     const was = boss.visible;
@@ -167,7 +174,7 @@ export class View {
   private async build(d: Detail): Promise<void> {
     const { renderer, scene } = this;
     // No sense in building a boss who isn't here.
-    const away = [this.coach.root, this.crone.root].filter((o) => !o.visible);
+    const away = [this.coach.root, this.crone.root, this.worm.root].filter((o) => !o.visible);
     scene.remove(...away);
     renderer.setRenderTarget(d >= 1 ? this.post.frame : null);
     const built = renderer.compileAsync(scene, this.camera);
@@ -181,7 +188,7 @@ export class View {
     this.calm = on;
     this.post.strength = on ? 0.3 : 0.4;
     this.glow.gain.value = on ? 0.9 : 1.8;
-    this.coach.dazzle = this.crone.dazzle = on ? 0.35 : 1;
+    this.coach.dazzle = this.crone.dazzle = this.worm.dazzle = on ? 0.35 : 1;
   }
 
   /** `scale` draws fewer pixels than that detail usually would. `capped` stops it filling a huge screen dot for dot. */
@@ -207,11 +214,12 @@ export class View {
   }
 
   /** Puts the right moor under him and the right coat on him. */
-  setRun(sim: Sim, gold: boolean): void {
+  setRun(sim: Sim, finery: Finery): void {
     const { place } = sim;
     shared.uWinter.value = place.winter ? 1 : 0;
+    shared.uTidal.value = place.tidal ? 1 : 0;
     shared.uSide.value = sim.breed.side;
-    this.haggis.dress(sim.breed.id, sim.breed.side, gold);
+    this.haggis.dress(sim.breed.id, sim.breed.side, finery);
     if (this.world.place !== place) {
       let w = this.worlds.get(place.id);
       if (!w) {
@@ -224,6 +232,7 @@ export class View {
       this.world = w;
       this.ground = terrain(place);
       this.scene.fog = w.fog;
+      this.beasts = new Critters(place, this.ground);
     }
     this.newRun();
   }
@@ -239,19 +248,22 @@ export class View {
     const { glow, dust } = this;
     const g = this.ground;
     const snow = sim.place.winter;
-    const dirt = snow ? [0xf4f8fc, 0xd4e0ee] : [0xb59a6a, 0x8c7448];
+    const wet = sim.wet(sim.x, sim.z) && !snow;
+    const dirt = snow ? [0xf4f8fc, 0xd4e0ee] : wet ? [0xeaf6f8, 0xb8dce4] : [0xb59a6a, 0x8c7448];
+    /** The ground, or the water over it. */
+    const top = (x: number, z: number): number => Math.max(g.height(x, z), sim.tide.y);
     switch (e.t) {
       case 'kill': {
-        const big = e.kind === 'coo' || e.kind === 'snowman';
-        const n = big ? 14 : e.kind === 'midge' ? 3 : 5;
+        const big = e.kind === 'coo' || e.kind === 'snowman' || e.kind === 'partan';
+        const n = e.big ? 50 : big ? 14 : e.kind === 'midge' ? 3 : 5;
         dust.burst(n, e.x, e.y + 0.7, e.z, 3, 3, 6, 0.6, big ? 1.3 : 0.7, snow ? dirt : [0xe8dcc0, 0xc7b490]);
         glow.burst(e.kind === 'midge' ? 2 : 4, e.x, e.y + 0.9, e.z, 5, 5, 12, 0.4, 0.4, [0xffd070, 0xffffff]);
         // Snow just bursts.
         if (this.flung.length < 90 && e.kind !== 'snowman' && e.kind !== 'snowball') {
           const sp = Math.hypot(e.vx, e.vz);
           this.flung.push({
-            kind: e.kind, id: (e.x * 31) & 7, x: e.x, y: e.y, z: e.z, vx: e.vx * 0.8, vz: e.vz * 0.8,
-            vy: e.kind === 'coo' ? 5 : 5 + Math.min(7, sp * 0.45), h: e.heading, spin: 0, rate: 6 + Math.random() * 8, life: e.kind === 'midge' ? 0.35 : 1.25,
+            kind: e.kind, id: e.id, size: e.big ? 1.75 : 1, x: e.x, y: e.y, z: e.z, vx: e.vx * 0.8, vz: e.vz * 0.8,
+            vy: e.kind === 'coo' || e.kind === 'partan' ? (e.big ? 9 : 5) : 5 + Math.min(7, sp * 0.45), h: e.heading, spin: 0, rate: 6 + Math.random() * 8, life: e.kind === 'midge' ? 0.35 : e.big ? 2.4 : 1.25,
           });
         }
         break;
@@ -292,7 +304,7 @@ export class View {
         this.kick(e.v > 1 ? 0.4 : 0.1);
         break;
       case 'smash':
-        glow.burst(26, e.x, g.height(e.x, e.z) + 0.4, e.z, 7, 6, 14, 0.6, 0.8, [0xff8020, 0xffd060, 0x6ab0ff]);
+        glow.burst(26, e.x, top(e.x, e.z) + 0.4, e.z, 7, 6, 14, 0.6, 0.8, [0xff8020, 0xffd060, 0x6ab0ff]);
         break;
       case 'level':
         glow.burst(36, sim.x, sim.y + 0.6, sim.z, 5, 11, 12, 1, 0.8, [0xffe080, 0xfff6d0]);
@@ -341,7 +353,7 @@ export class View {
         this.kick(0.6);
         break;
       case 'hailhit': {
-        const y = g.height(e.x, e.z);
+        const y = top(e.x, e.z);
         glow.burst(9, e.x, y + 0.3, e.z, 8, 7, 18, 0.45, 0.6, [0xbfeaff, 0xffffff]);
         dust.burst(7, e.x, y + 0.2, e.z, 5, 3, 5, 0.6, 1.4, [0xf4f8fc]);
         this.kick(0.1);
@@ -350,10 +362,31 @@ export class View {
       case 'bark':
         glow.burst(3, e.x, g.height(e.x, e.z) + 0.8, e.z, 5, 4, 10, 0.3, 0.45, [0xffffff, 0xffe0a0]);
         break;
+      case 'chiefdown':
+        glow.burst(130, e.x, top(e.x, e.z) + 1.5, e.z, 12, 15, 13, 1.4, 1.1, [0xffd060, 0xfff6d0, 0xff8a40]);
+        this.kick(0.8);
+        break;
+      case 'chief':
+        this.kick(0.5);
+        break;
+      case 'streak':
+        glow.burst(Math.min(90, 20 + e.n * 2), sim.x, sim.y + 1, sim.z, 9, 10, 12, 1, 0.7, [0xffe080, 0xffffff, 0xff9a40]);
+        break;
+      case 'rage':
+        if (sim.boss) glow.burst(90, sim.boss.x, sim.boss.y + 2.5, sim.boss.z, 15, 8, 9, 1, 1.2, [0xff5030, 0xffa040]);
+        this.kick(0.9);
+        break;
+      case 'tidein':
+        this.kick(0.25);
+        break;
+      case 'stayout':
+        this.fresh = true;
+        this.wreck = 0;
+        break;
       case 'win':
         if (sim.boss) {
           const { x, y, z, kind } = sim.boss;
-          const cold = kind === 'cailleach';
+          const cold = kind !== 'bus';
           glow.burst(220, x, y + 2, z, 18, 20, 16, 1.7, 1.6, cold ? [0x9fe4ff, 0xffffff, 0xffd9a0, 0x6ab0ff] : [0xffa030, 0xffe080, 0xffffff, 0xff5030]);
           dust.burst(60, x, y + 1.5, z, 9, 8, 3, 2.2, 4, cold ? [0xffffff, 0xcfe4f6] : [0x4a4038, 0x7a6a58]);
         }
@@ -375,7 +408,7 @@ export class View {
     const z = lerp(sim.pz, sim.z, alpha);
 
     // Dusk falls over four minutes; the bus comes at night; winning brings the morning.
-    const want = scene === 'title' ? (sim.place.winter ? 0.12 : 0.62) : sim.over === 'won' ? 4 : Math.min(3, (sim.time / BOSS_AT) * 2.55 + (sim.boss ? 0.45 : 0));
+    const want = scene === 'title' ? (sim.place.winter ? 0.12 : sim.place.tidal ? 0.3 : 0.62) : sim.over === 'won' ? 4 : Math.min(3, ((sim.time - sim.dawn) / (sim.bossAt - sim.dawn)) * 2.55 + (sim.boss ? 0.45 : 0));
     this.mood = this.fresh || scene === 'title' ? want : this.mood + Math.sign(want - this.mood) * Math.min(Math.abs(want - this.mood), dt * 0.4);
     this.world.setMood(this.mood);
     this.aim(sim, x, y, z, dt, scene);
@@ -397,6 +430,15 @@ export class View {
     this.coach.update(bus, alpha, dt, t, bus ? Math.cos(bus.heading) * g.gradX(bus.x, bus.z) + Math.sin(bus.heading) * g.gradZ(bus.x, bus.z) : 0, this.wreck);
     const crone = b?.kind === 'cailleach' ? b : null;
     this.crone.update(crone, alpha, dt, t, this.wreck);
+    const worm = b?.kind === 'worm' ? b : null;
+    this.worm.update(worm, alpha, dt, t, sim.tide.y, (px, pz) => g.height(px, pz), this.wreck);
+    if (worm && dt > 0 && !sim.over && worm.mode !== 'beached') {
+      // Spray off the bow, and off every hump.
+      const fast = worm.mode === 'charge' ? 4 : 1;
+      for (let i = 0; i < fast; i++) this.dust.add(worm.x + (Math.random() - 0.5) * 2, sim.tide.y + 0.2, worm.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6, 3 + fast * 1.4, (Math.random() - 0.5) * 6, 11, 0.7, 0.8, 0xe4f4f6);
+      const h = worm.humps[(Math.random() * worm.humps.length) | 0]!;
+      this.dust.add(h.x, sim.tide.y + 0.1, h.z, (Math.random() - 0.5) * 3, 1.6, (Math.random() - 0.5) * 3, 6, 0.6, 0.8, 0xe4f4f6);
+    }
     if (crone && dt > 0 && !sim.over) {
       const { tip } = this.crone;
       const warm = crone.thaw > 0;
@@ -407,6 +449,10 @@ export class View {
 
     // --- light on the ground
     shared.uTime.value = t;
+    shared.uSea.value = sim.tide.y;
+    this.world.live(t, sim.pie <= 0, sim.tide.y);
+    const { lum } = this.world.croft;
+    if (dt > 0 && Math.random() < dt * 9 && this.seen(lum.x, lum.y, lum.z, 6)) this.dust.add(lum.x, lum.y, lum.z, 0.5 + Math.random() * 0.5, 1.7, -0.3, -0.35, 3.2, 1.0, 0xd8d2cc);
     shared.uPlay.value.set(x, y, z, sim.stride);
     if (sim.hill >= 0) this.lastHill = sim.hill;
     const h = sim.hills[this.lastHill]!;
@@ -432,7 +478,7 @@ export class View {
         const d = Math.sqrt(Math.random()) * f.r * 0.85;
         const fx = f.x + Math.cos(a) * d;
         const fz = f.z + Math.sin(a) * d;
-        this.glow.add(fx, g.height(fx, fz) + 0.2, fz, 0, 2.6, 0, -1.5, 0.55, 1.25, Math.random() < 0.3 ? 0x5a9cff : 0xff8424);
+        this.glow.add(fx, Math.max(g.height(fx, fz), sim.tide.y) + 0.2, fz, 0, 2.6, 0, -1.5, 0.55, 1.25, Math.random() < 0.3 ? 0x5a9cff : 0xff8424);
       }
     }
     for (const v of shared.uRings.value) v.w = 0;
@@ -520,7 +566,13 @@ export class View {
       const d = Math.hypot(b.x - x, b.z - z);
       if (d < 40) { fx += (b.x - x) * 0.16; fz += (b.z - z) * 0.16; far *= 1.14; }
     }
-    if (sim.over === 'won' && b) { fx = lerp(x, b.x, 0.5); fz = lerp(z, b.z, 0.5); far *= 0.85; }
+    if (sim.over === 'won' && b) {
+      // Both of them if they fit, but always him.
+      const k = Math.min(0.5, 6 / (Math.hypot(b.x - x, b.z - z) || 1));
+      fx = lerp(x, b.x, k);
+      fz = lerp(z, b.z, k);
+      far *= 0.85;
+    }
     if (sim.over === 'dead') far *= 0.62;
     this.focus.x += (fx - this.focus.x) * k;
     this.focus.z += (fz - this.focus.z) * k;
@@ -543,8 +595,11 @@ export class View {
   private trail(sim: Sim, x: number, y: number, z: number, dt: number): void {
     if (dt <= 0 || sim.airborne || sim.over) return;
     const speed = Math.hypot(sim.vx, sim.vz);
-    if (sim.y < -0.75 && !sim.place.winter) {
-      if (speed > 2 && Math.random() < 0.6) this.dust.add(x, -0.6, z, (Math.random() - 0.5) * 3, 3.5, (Math.random() - 0.5) * 3, 10, 0.5, 0.45, 0xd8ecf5);
+    if (sim.wet(x, z) && !sim.place.winter) {
+      const sea = sim.tide.y + 0.1;
+      // Fast enough and he throws up a proper wake.
+      if (speed > 9) for (const k of [-1, 1]) this.dust.add(x, sea, z, -sim.vz * 0.3 * k - sim.vx * 0.1, 3.2, sim.vx * 0.3 * k - sim.vz * 0.1, 11, 0.6, 0.6, 0xeaf6f8);
+      if (speed > 2 && Math.random() < 0.6) this.dust.add(x, sea, z, (Math.random() - 0.5) * 3, 3.5, (Math.random() - 0.5) * 3, 10, 0.5, 0.45, 0xd8ecf5);
       return;
     }
     if (speed > 4 && Math.random() < 0.3 + sim.stride * 0.4) {
@@ -566,15 +621,18 @@ export class View {
     const f = this.folk;
     const g = this.ground;
     f.begin();
+    this.beasts.draw(f, sim.x, sim.z, sim.stride, dt, (x, y, z, r) => this.seen(x, y, z, r));
     for (const e of sim.enemies) {
       const x = lerp(e.px, e.x, a);
       const y = lerp(e.py, e.y, a);
       const z = lerp(e.pz, e.z, a);
       if (!this.seen(x, y, z, e.kind === 'midge' ? 2.5 : 6)) continue;
-      const [beat, lift, size] = GAIT[e.kind];
-      const pace = beat * (e.mode === 'charge' ? 2.4 : e.mode === 'aim' ? 0 : e.hurry > 0 ? 1.4 : 1);
+      const [beat, lift, usual] = GAIT[e.kind];
+      const size = usual * e.big;
+      const pace = (beat / Math.sqrt(e.big)) * (e.mode === 'charge' ? 2.4 : e.mode === 'aim' ? 0 : e.hurry > 0 ? 1.4 : 1);
       const ph = sim.time * pace + e.phase;
-      const flash = e.flash > 0 ? (this.calm ? 0.2 : 0.6) : e.mode === 'aim' ? (this.calm ? 0.35 : 0.25 + 0.25 * Math.sin(sim.time * BLINK)) : 0;
+      // Something that size would light up the whole hill.
+      const flash = e.flash > 0 ? (this.calm ? 0.2 : 0.6) / (e.big * e.big) : e.mode === 'aim' ? (this.calm ? 0.35 : 0.25 + 0.25 * Math.sin(sim.time * BLINK)) : 0;
       if (e.kind === 'snowball') {
         f.put(e.kind, e.id, x, y + 0.6, z, e.heading, 0, flash, size, sim.time * e.pace * 1.5 + e.phase);
         if (dt > 0 && Math.random() < 0.1) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);
@@ -587,13 +645,20 @@ export class View {
         if (dt > 0 && e.pace > 5 && Math.random() < 0.25) this.dust.add(x, y + 0.2, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 5, 0.6, 0.9, 0xf4f8fc);
         continue;
       }
-      if (e.kind === 'crow') {
+      if (e.kind === 'jet') {
+        const wet = sim.wet(x, z);
+        const bump = wet ? Math.sin(ph * 1.7) * 0.07 : 0;
+        f.put(e.kind, e.id, x, y + (wet ? 0.12 : 0) + bump, z, e.heading, ph, flash, size, wet ? -Math.min(0.22, e.pace * 0.02) + bump : 0, e.flash > 0 ? 0.6 : 0);
+        if (dt > 0 && wet && e.pace > 5 && Math.random() < 0.5) this.dust.add(x - Math.cos(e.heading) * 1.4, sim.tide.y + 0.1, z - Math.sin(e.heading) * 1.4, (Math.random() - 0.5) * 3, 3.4, (Math.random() - 0.5) * 3, 10, 0.55, 0.7, 0xeaf6f8);
+        continue;
+      }
+      if (e.kind === 'crow' || e.kind === 'gull') {
         const swoop = e.mode === 'charge' ? Math.sin(Math.min(1, e.t / 0.95) * Math.PI) : 0;
         f.put(e.kind, e.id, x, y + 1.3 - swoop * 1.7 + Math.sin(ph * 0.3) * 0.2, z, e.heading, e.mode === 'charge' ? 0.6 : ph, flash, size, swoop * 0.35);
         continue;
       }
       const bob = e.kind === 'midge' ? 0.35 + Math.sin(ph * 0.3) * 0.25 : Math.abs(Math.sin(ph)) * lift;
-      const lean = e.mode === 'charge' ? 0.12 : e.mode === 'aim' && e.kind === 'coo' ? 0.16 + Math.sin(sim.time * 34) * 0.03 : 0;
+      const lean = e.mode === 'charge' ? 0.12 : e.mode === 'aim' && (e.kind === 'coo' || e.kind === 'partan') ? 0.16 + Math.sin(sim.time * 34) * 0.03 : 0;
       f.put(e.kind, e.id, x, y + bob, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
     }
     sim.dogs.forEach((o, i) => {
@@ -613,14 +678,15 @@ export class View {
       c.y += c.vy * dt;
       c.z += c.vz * dt;
       c.spin -= c.rate * dt;
-      const floor = g.height(c.x, c.z);
+      const floor = Math.max(g.height(c.x, c.z), sim.tide.y - 0.3);
       if (c.y < floor) {
+        if (floor > g.height(c.x, c.z) && !sim.place.winter && c.vy < -3) this.dust.burst(6, c.x, sim.tide.y + 0.1, c.z, 3, 6, 12, 0.6, 0.8, [0xeaf6f8, 0xc4e4ea]);
         c.y = floor;
         c.vy = Math.abs(c.vy) * 0.42;
         c.vx = c.vx * 0.7 - g.gradX(c.x, c.z) * 5;
         c.vz = c.vz * 0.7 - g.gradZ(c.x, c.z) * 5;
       }
-      f.put(c.kind, c.id, c.x, c.y + 0.4, c.z, c.h, c.spin * 3, 0, 1.1 * Math.min(1, c.life * 3.5), c.spin);
+      f.put(c.kind, c.id, c.x, c.y + 0.4, c.z, c.h, c.spin * 3, 0, 1.1 * c.size * Math.min(1, c.life * 3.5), c.spin);
       this.flung[n++] = c;
     }
     this.flung.length = n;
@@ -642,7 +708,7 @@ export class View {
       const k = (b.t + ahead) / b.time;
       const bx = lerp(b.x0, b.x1, k);
       const bz = lerp(b.z0, b.z1, k);
-      const by = lerp(b.y0, g.height(b.x1, b.z1), k) + Math.sin(k * Math.PI) * 4;
+      const by = lerp(b.y0, sim.floor(b.x1, b.z1), k) + Math.sin(k * Math.PI) * 4;
       s.bottle.put(bx, by, bz, t * 13, 0, t * 5, 1.3);
       this.glow.add(bx, by, bz, 0, 0, 0, 0, 0.25, 0.7, 0xff9a30);
     }
@@ -650,7 +716,7 @@ export class View {
       const ox = o.x + o.vx * ahead;
       const oz = o.z + o.vz * ahead;
       if (!this.seen(ox, g.height(ox, oz), oz, 2)) continue;
-      const oy = Math.max(g.height(ox, oz), -0.7) + 0.42 + Math.sin(t * 3 + o.x) * 0.1 + Math.max(0, 0.4 - o.t) * 3;
+      const oy = Math.max(g.height(ox, oz), sim.tide.y - 0.15) + 0.42 + Math.sin(t * 3 + o.x) * 0.1 + Math.max(0, 0.4 - o.t) * 3;
       if (o.food) s.food.put(ox, oy + 0.1, oz, 0.3, t * 2, 0, 1.15);
       else s.oat.put(ox, oy, oz, 0, t * 2.4 + o.z, 0.35, 0.15 + Math.min(0.24, o.value * 0.032));
     }
@@ -660,7 +726,7 @@ export class View {
     }
     for (const m of sim.marks) {
       const up = Math.max(0, m.t - ahead);
-      if (up < 0.8) s.hail.put(m.x + up * 4, g.height(m.x, m.z) + up * 30, m.z - up * 3, 0, m.x, 0.13, 1.2);
+      if (up < 0.8) s.hail.put(m.x + up * 4, sim.floor(m.x, m.z) + up * 30, m.z - up * 3, 0, m.x, 0.13, 1.2);
     }
     for (const n of sim.nets) s.net.put(n.x + n.vx * ahead, n.y, n.z + n.vz * ahead, t * 9, t * 12, 0, 1.15);
     if (sim.pie <= 0) {
@@ -690,10 +756,28 @@ export class View {
     for (const k of Object.values(s)) k.end();
   }
 
+  /** Where a spot on the moor is in the window, or null if it's out of sight. */
+  where(x: number, y: number, z: number): { x: number; y: number } | null {
+    const p = tmp.set(x, y, z).project(this.camera);
+    return Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.92 || p.z > 1 ? null : { x: ((p.x + 1) / 2) * this.w, y: ((1 - p.y) / 2) * this.h };
+  }
+
+  /** Copies the picture just drawn, cut to the shape of a postcard. Has to be called straight after `draw`. */
+  snap(wide: number, tall: number): HTMLCanvasElement {
+    const from = this.renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = wide;
+    c.height = tall;
+    const k = Math.min(from.width / wide, from.height / tall);
+    c.getContext('2d')!.drawImage(from, (from.width - wide * k) / 2, (from.height - tall * k) / 2, wide * k, tall * k, 0, 0, wide, tall);
+    return c;
+  }
+
   /** Where the boss is on screen, for the arrow at the edge. */
   bossOnScreen(sim: Sim): { x: number; y: number; hidden: boolean } | null {
-    if (!sim.boss) return null;
-    const p = tmp.set(sim.boss.x, sim.boss.y + 2, sim.boss.z).project(this.camera);
+    const who = sim.boss ?? sim.chief?.who;
+    if (!who) return null;
+    const p = tmp.set(who.x, who.y + 2, who.z).project(this.camera);
     const pad = BUS.halfLength * 0.02;
     return { x: p.x, y: p.y, hidden: Math.abs(p.x) > 1 + pad || Math.abs(p.y) > 1 + pad };
   }

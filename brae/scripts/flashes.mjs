@@ -1,6 +1,6 @@
 /**
  * Watches the built game play itself, frame by frame, and looks for flashing.
- *   npm run build && npm run flashes                     both moors, with "Reduce flashing" on
+ *   npm run build && npm run flashes                     every moor, with "Reduce flashing" on
  *   node scripts/flashes.mjs corrie 225 12 full          one moor, from 225s, for 12s, with it off
  * The rule is WCAG's general flash: more than three light-dark-light swings in a second, each of a tenth of full
  * brightness or more, over a quarter of any patch 341 by 256 pixels on a
@@ -107,7 +107,7 @@ async function watch(where) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${where}: at most ${worst.swings} swings in a second (limit 6)${worst.swings ? ` at ${worst.t.toFixed(0)}s` : ''}; most of a patch to turn at once ${(most * 100).toFixed(0)}% (25% makes a swing); watched ${(seen.out.length / FPS).toFixed(0)}s, took ${(seen.took / 1000).toFixed(0)}s`);
   return ok;
 }
-const results = await Promise.all((place ? [place] : ['brae', 'corrie']).map(watch));
+const results = await Promise.all((place ? [place] : ['brae', 'corrie', 'strand']).map(watch));
 await browser.close();
 await server.close();
 process.exit(results.every(Boolean) ? 0 : 1);

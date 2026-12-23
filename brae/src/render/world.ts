@@ -52,19 +52,21 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
       .replace('#include <common>', '#include <common>\nattribute float aSlope; varying vec3 vW; varying float vSlope;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vSlope = aSlope;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter, uTidal, uSea;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
       .replace('#include <color_fragment>', /* glsl */ `
         diffuseColor.rgb = moorAt(vW.xz).rgb;
+        // The sand stays wet a while after the sea has been over it.
+        if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), smoothstep(uSea + 0.5, uSea + 0.05, vW.y) * smoothstep(1.3, 0.8, vW.y));
         // Contour lines, as on the map.
         float hl = vW.y, fw = max(fwidth(hl), 1e-4);
         float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
         float bold = 1.0 - smoothstep(0.8, 2.2, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
         float show = smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
         diffuseColor.rgb = mix(diffuseColor.rgb, uWinter > 0.5 ? ${lin(0x5f86b4)} : ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += paint(vW, vSlope);')
+      .replace('#include <emissivemap_fragment>', 'if (vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
         float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*0.3);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.1 : 0.3));
         #include <fog_fragment>`);
   };
   const tiles = new THREE.Group();
@@ -142,7 +144,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         struct PointLight { vec3 position; vec3 color; float distance; float decay; };
         uniform PointLight pointLights[NUM_POINT_LIGHTS];
       #endif
-      attribute float aTip; uniform vec2 uFocus; uniform vec4 uPlots[${plots.length}]; uniform int uPer; uniform float uWinter; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vCol;
+      attribute float aTip; uniform vec2 uFocus; uniform vec4 uPlots[${plots.length}]; uniform int uPer; uniform float uWinter, uTidal; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vCol;
       #if NUM_DIR_LIGHT_SHADOWS > 0
         struct DirectionalLightShadow { float shadowIntensity; float shadowBias; float shadowNormalBias; float shadowRadius; vec2 shadowMapSize; };
         uniform DirectionalLightShadow directionalLightShadows[NUM_DIR_LIGHT_SHADOWS];
@@ -171,7 +173,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         float slope = length(vec2(dx, dz)) * 2.0;
         float heath = uWinter > 0.5 ? 0.0 : moor.a;
         float size = (0.62 + luck.z*0.75) * mix(0.75, 1.25, cloudy(gp*0.23 + 2.0));
-        size *= smoothstep(-0.62, -0.3, root.y) * (1.0 - smoothstep(0.62, 0.85, slope));
+        size *= (uTidal > 0.5 ? smoothstep(0.8, 1.35, root.y) * 1.12 : smoothstep(-0.62, -0.3, root.y)) * (1.0 - smoothstep(0.62, 0.85, slope));
         if (uWinter > 0.5) size *= 0.25 + 0.95*moor.a * step(-0.6, root.y);
         vec2 ed = abs(gp - uFocus) / ${(PATCH / 2).toFixed(1)};
         size *= smoothstep(1.0, 0.86, max(ed.x, ed.y));
@@ -189,6 +191,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
 
         vec3 base = moor.rgb;
         vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, luck.z), heath*0.8);
+        if (uTidal > 0.5) top = mix(base*1.4 + ${lin(0x2c3010)}, ${lin(0xd8cf94)}, luck.z*luck.z*0.7);
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
 
         // It takes the light of the ground it grows from, or it would stand out against it.
@@ -231,14 +234,14 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
 }
 
 function water(place: Place): THREE.Mesh {
-  const { loch } = place;
+  const { loch, tidal } = place;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...shared, uSky: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() } },
+    uniforms: { ...shared, uSky: { value: new THREE.Color() }, uSunny: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFar: { value: new THREE.Vector2(40, 125) }, uHeight: { value: heightTexture(place) }, uMoor: { value: null }, uCloudy: { value: cloudy } },
     transparent: true,
-    vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix*vec4(position,1.0)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.0); }',
+    vertexShader: 'varying vec3 vW; varying float vD; void main(){ vW = (modelMatrix*vec4(position,1.0)).xyz; vec4 mv = viewMatrix*vec4(vW,1.0); vD = -mv.z; gl_Position = projectionMatrix*mv; }',
     fragmentShader: /* glsl */ `
-      varying vec3 vW; uniform float uTime; uniform vec3 uSky; uniform vec3 uFogC; uniform vec3 uRim; uniform vec4 uPlay; uniform float uWinter; uniform vec4 uGust;
-      ${NOISE}
+      varying vec3 vW; varying float vD; uniform vec3 uSky; uniform vec3 uSunny; uniform vec3 uFogC; uniform vec2 uFar; uniform vec3 uRim; uniform float uWinter;
+      ${NOISE}\n${HEIGHT}\n${LOOKUP}\n${PAINT}
       // Distance to the nearest crack: the seams between scattered points.
       float crack(vec2 p){
         vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0;
@@ -263,19 +266,42 @@ function water(place: Place): THREE.Mesh {
           ${GRADE}
           return;
         }
-        float r = fbm(p*0.7 + vec2(uTime*0.12, uTime*0.07)) + 0.5*fbm(p*2.1 - vec2(uTime*0.2, 0.0));
-        float bands = smoothstep(0.62, 0.95, vnoise(p*vec2(1.1, 3.4) + vec2(uTime*0.5, r*3.0))) * smoothstep(0.35, 0.8, r);
-        vec3 c = mix(${lin(0x16303f)}, uSky, 0.35 + 0.35*r);
-        c += uRim * bands * 0.42;
+        float deep = vW.y - groundAt(p);
+        // Two swells crossing. Where they meet there is a glint, and at the edge they push the foam about.
+        float a = cloudy(p*0.8 + vec2(uTime*0.42, uTime*0.16)), b = cloudy(p*1.15 - vec2(uTime*0.25, uTime*0.36) + 7.0);
+        float swell = a + b - 1.0;
+        float body = smoothstep(0.0, 1.5, deep);
+        vec3 c = mix(${lin(0x5aa89c)}, ${lin(0x14445a)}, body) * (0.35 + 0.65*dot(uSunny, vec3(0.33)));
+        c = mix(c, uSky, 0.16 + 0.12*body + swell*0.2);
+        // Fine bright threads where the two are level, broken up so they twinkle.
+        float glint = smoothstep(0.05, 0.0, abs(a - b)) * smoothstep(0.46, 0.66, cloudy(p*vec2(1.3, 2.9) + vec2(uTime*0.5, 0.0)));
+        c += uRim * glint * (0.12 + 0.3*body) + uSky * smoothstep(0.1, 0.3, swell) * 0.06;
+        // How far off the edge is. Over flat sand the same inch of water goes a long way.
+        vec2 fall = vec2(groundAt(p + vec2(0.7, 0.0)), groundAt(p + vec2(0.0, 0.7))) - groundAt(p);
+        float out1 = deep / max(length(fall)/0.7, 0.05);
+        // Foam: a lacy line at the edge, and another on its way in.
+        float reach = out1*0.17 + swell*0.32;
+        float lace = cloudy(p*3.1 + vec2(0.0, uTime*0.2));
+        float foam = smoothstep(0.17, 0.03, reach) * smoothstep(0.32, 0.56, lace + 0.12);
+        float come = fract(deep*1.5 + uTime*0.16 + a*0.35);
+        foam += smoothstep(0.86, 0.97, come) * smoothstep(1.0, 0.985, come) * smoothstep(0.75, 0.1, deep) * smoothstep(3.2, 1.2, out1) * smoothstep(0.42, 0.62, lace) * 0.7;
         float d = length(p - uPlay.xz);
-        c += uRim * 0.35 * smoothstep(0.09, 0.0, abs(fract(d*0.7 - uTime*1.6) - 0.5) - 0.02) * smoothstep(4.5, 0.6, d) * step(uPlay.y, -0.6);
-        gl_FragColor = vec4(c, 0.86);
+        float wade = step(uPlay.y, vW.y - 0.08);
+        foam += wade * smoothstep(4.2, 0.7, d) * smoothstep(0.1, 0.0, abs(fract(d*0.75 - uTime*1.5) - 0.5) - 0.03) * 0.7;
+        c = mix(c, (uSky*0.35 + uSunny*0.35 + 0.32) * vec3(0.98, 1.0, 0.98), clamp(foam, 0.0, 0.9));
+        float alpha = clamp(mix(0.4, 0.93, smoothstep(0.0, 0.95, deep)) + foam*0.6, 0.0, 1.0);
+        vec3 lit = min(paint(vW, 0.0), vec3(1.6));
+        c += lit * 0.75;
+        c = mix(c, uFogC, smoothstep(uFar.x, uFar.y, vD));
+        gl_FragColor = vec4(c, clamp(alpha + dot(lit, vec3(0.3)), 0.0, 1.0));
         ${GRADE}
       }`,
   });
-  const m = new THREE.Mesh(new THREE.CircleGeometry(loch.r + (place.winter ? 0 : 3), 48).rotateX(-Math.PI / 2), mat);
+  const geo = tidal ? new THREE.CircleGeometry(118, 64) : new THREE.CircleGeometry(loch.r + (place.winter ? 0 : 3), 48);
+  const m = new THREE.Mesh(geo.rotateX(-Math.PI / 2), mat);
   if (place.winter) m.scale.set(1, 1, 1 / 1.15);
-  m.position.set(loch.x, WATER_Y + (place.winter ? 0.02 : 0), loch.z);
+  m.position.set(tidal ? 0 : loch.x, WATER_Y + (place.winter ? 0.02 : 0), tidal ? 0 : loch.z);
+  m.renderOrder = 4;
   return m;
 }
 
@@ -326,27 +352,43 @@ function wobbleRock(r: number, seed: number, sy = 1): THREE.BufferGeometry {
   return g;
 }
 
+/** Paints every face of a rock, and gives the ones that face the sky another colour: moss, snow, or the sun on pine needles. */
+function capped(geo: THREE.BufferGeometry, hex: number, cap: number, from = 0.45): THREE.BufferGeometry {
+  const g = paintedGeometry(geo, hex);
+  const p = g.attributes.position!;
+  const col = g.attributes.color!;
+  const c = new THREE.Color(cap);
+  const [u, v, w] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < p.count; i += 3) {
+    u.fromBufferAttribute(p, i);
+    v.fromBufferAttribute(p, i + 1).sub(u);
+    w.fromBufferAttribute(p, i + 2).sub(u);
+    if (v.cross(w).normalize().y > from) for (let k = 0; k < 3; k++) col.setXYZ(i + k, c.r, c.g, c.b);
+  }
+  return g;
+}
+
 function standing(place: Place): THREE.Mesh {
   const g = terrain(place);
-  const snow = place.winter;
+  const { winter: snow, tidal } = place;
   const parts: THREE.BufferGeometry[] = [];
   for (const [i, o] of place.obstacles.entries()) {
     const y = g.height(o.x, o.z);
     if (o.kind === 'stone') {
       const h = 3 + (i % 3) * 0.7;
       const s = wobbleRock(0.85, i, 1).scale(0.95, h / 1.5, 0.55).rotateY(i * 1.7).rotateZ(((i % 3) - 1) * 0.07);
-      parts.push(paintedGeometry(s.translate(o.x, y + h * 0.42, o.z), i % 2 ? 0x8c8a86 : 0x7c7d80));
+      parts.push(capped(s.translate(o.x, y + h * 0.42, o.z), snow ? 0xb4bac8 : i % 2 ? 0xaaa69e : 0x9b9ba0, snow ? 0xf2f6fa : 0x8f9a58, 0.5));
     } else if (o.kind === 'pine') {
       const h = 6.5 + ((i * 7) % 5) * 0.7;
       const lean = ((i * 13) % 7) / 7 - 0.4;
-      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0).rotateZ(lean * 0.12).translate(o.x, y - 0.2, o.z), 0x8a4f35));
-      for (let k = 0; k < 5; k++) {
+      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0).rotateZ(lean * 0.12).translate(o.x, y - 0.2, o.z), snow ? 0xb88468 : 0xa8653f));
+      for (let k = 0; k < 6; k++) {
         const a = k * 2.4 + i;
-        const rr = 1.5 - k * 0.16;
+        const rr = 1.55 - k * 0.16;
         parts.push(
-          paintedGeometry(
-            wobbleRock(rr, i + k, 0.42).translate(o.x + Math.cos(a) * 0.9 - lean * h * 0.1, y + h * (0.62 + k * 0.1), o.z + Math.sin(a) * 0.9),
-            snow ? (k % 2 ? 0x3c5650 : 0xe8eef4) : k % 2 ? 0x2f4a33 : 0x3b5a38,
+          capped(
+            wobbleRock(rr, i + k, 0.42).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95),
+            snow ? (k % 2 ? 0x6f9088 : 0x7d9c8c) : k % 2 ? 0x47704a : 0x567e4a, snow ? 0xf0f5fa : k % 2 ? 0x6f8c48 : 0x86a052, snow ? 0.3 : 0.55,
           ),
         );
       }
@@ -360,44 +402,122 @@ function standing(place: Place): THREE.Mesh {
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
     const y = g.height(x, z);
+    const big = rnd();
+    const dark = rnd() < 0.5;
     if (y < -1.1) continue;
-    const r = 0.18 + rnd() ** 3 * 0.75;
-    parts.push(paintedGeometry(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), rnd() < 0.5 ? 0x8a857c : 0x6f6c69));
+    const r = 0.18 + big ** 3 * 0.75;
+    if (tidal && y < 0.9) {
+      // On the sand: starfish, driftwood, and rocks with weed on.
+      const kind = i % 4;
+      if (kind === 0) {
+        const star = Array.from({ length: 5 }, (_, k) => new THREE.ConeGeometry(0.11, 0.42, 4).scale(1, 1, 0.5).translate(0, 0.19, 0).rotateX(Math.PI / 2).rotateY((k / 5) * 6.283));
+        parts.push(paintedGeometry(mergeGeometries(star)!.rotateY(i).translate(x, y + 0.06, z), dark ? 0xe0683a : 0xb8486a));
+      } else if (kind === 1) parts.push(paintedGeometry(new THREE.CylinderGeometry(0.06, 0.1, 1.1 + big, 5).rotateZ(1.5).rotateY(i).translate(x, y + 0.1, z), 0xb7a58c));
+      else parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.12, z), dark ? 0x6d6a66 : 0x5c5a5a, 0x5f7034, 0.6));
+      continue;
+    }
+    parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), dark ? 0x8a857c : 0x74706c, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7));
   }
   const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   m.castShadow = m.receiveShadow = true;
   return m;
 }
 
-function croft(place: Place): THREE.Group {
+/** A but-and-ben: thick white walls, thatch held down with rope and stones, and somebody at the door. */
+export interface Croft { root: THREE.Group; arm: THREE.Mesh; gran: THREE.Group; lum: THREE.Vector3; lamp: THREE.Group | null }
+function croft(place: Place): Croft {
   const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number): THREE.BufferGeometry =>
     paintedGeometry(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
-  const roof = new THREE.CylinderGeometry(0.01, 2.75, 2.1, 4, 1).rotateY(Math.PI / 4).scale(1.75, 1, 1.02).translate(0, 3.3, 0);
+  /** A long roof shape: half as wide as `w`, from `y` up to `y + h`, `l` long. */
+  const ridge = (w: number, h: number, l: number, y: number, c: number, cap: number): THREE.BufferGeometry => {
+    const s = new THREE.Shape([new THREE.Vector2(-w, 0), new THREE.Vector2(-w * 0.94, -0.24), new THREE.Vector2(w * 0.94, -0.24), new THREE.Vector2(w, 0), new THREE.Vector2(w * 0.55, h * 0.62), new THREE.Vector2(0, h), new THREE.Vector2(-w * 0.55, h * 0.62)]);
+    return capped(new THREE.ExtrudeGeometry(s, { depth: l, bevelEnabled: false }).translate(0, 0, -l / 2).rotateY(Math.PI / 2).translate(0, y, 0), c, cap, 0.86);
+  };
+  const thatch = place.winter ? 0xe4ebf2 : 0x9a8048;
   const parts = [
-    box(6.2, 2.5, 3.6, 0, 1.1, 0, 0xe9e2d2),
-    paintedGeometry(roof, place.winter ? 0xeaf0f6 : 0x7c6a45),
-    box(0.7, 1.7, 0.7, -2.6, 4, 0, 0xcfc6b4),
-    box(0.7, 1.4, 0.7, 2.6, 3.9, 0, 0xcfc6b4),
-    box(0.95, 1.8, 0.12, 0, 0.85, 1.83, 0xb3224a),
-    box(0.3, 0.3, 3, 4.4, 0.4, 0.6, 0x6a4a30),
+    box(6.4, 2.5, 3.5, 0, 1.0, 0, 0xf0e9da),
+    box(6.6, 0.5, 3.7, 0, 0.05, 0, 0x8a857c),
+    ridge(1.72, 1.55, 6.0, 2.2, 0xe4dccb, 0xe4dccb),
+    ridge(2.25, 1.75, 6.9, 2.3, thatch, place.winter ? 0xfafcff : 0xb89a58),
+    box(0.8, 1.1, 0.8, -2.5, 4.35, 0, 0xcfc6b4),
+    box(0.95, 0.18, 0.95, -2.5, 4.92, 0, 0x8a857c),
+    box(0.8, 0.9, 0.8, 2.5, 4.25, 0, 0xcfc6b4),
+    box(1.15, 1.95, 0.12, 0, 0.88, 1.76, 0x8f8a80),
+    box(0.92, 1.75, 0.16, 0, 0.8, 1.79, 0xb3224a),
+    box(0.08, 0.08, 0.1, 0.32, 0.8, 1.9, 0xffc840),
+    box(1.7, 0.14, 0.9, 0, 0.02, 2.3, 0x9a948a),
   ];
-  for (let i = 0; i < 14; i++) parts.push(paintedGeometry(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), 0x86827a));
-  const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  for (const x of [-1.95, 1.95]) parts.push(box(1.1, 1.05, 0.1, x, 1.3, 1.75, 0x6a4a30), box(1.2, 0.12, 0.3, x, 0.74, 1.84, 0x8f8a80));
+  for (const k of [0, 1, 2, 3]) {
+    const x = -2.4 + k * 1.6;
+    // Rope over the thatch, with a stone on the end of it.
+    for (const s of [-1, 1]) {
+      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 4).rotateX(s * 0.88).translate(x, 3.42, s * 1.3), 0x5a4a34));
+      parts.push(paintedGeometry(wobbleRock(0.17, k, 1).translate(x, 2.25, s * 2.24), 0x86827a));
+    }
+  }
+  // Peats stacked for the winter, and a dyke round the front.
+  for (let i = 0; i < 18; i++) parts.push(box(0.5, 0.2, 0.34, 3.75 + (i % 3) * 0.1, 0.1 + Math.floor(i / 6) * 0.21, -1.1 + (i % 6) * 0.38, i % 2 ? 0x3a2818 : 0x4a2e18));
+  for (let i = 0; i < 14; i++) if (i !== 6 && i !== 7) parts.push(capped(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), 0x86827a, place.winter ? 0xf4f8fc : 0x8a9350, 0.6));
+  if (place.tidal) {
+    for (let i = 0; i < 4; i++) parts.push(paintedGeometry(new THREE.CylinderGeometry(1.2 - i * 0.12, 1.32 - i * 0.12, 2.1, 12).translate(-2.2, 1 + i * 2.1, -2.9), i % 2 ? 0xc42a34 : 0xf6f2e8));
+    parts.push(paintedGeometry(new THREE.CylinderGeometry(1.15, 1.0, 0.25, 12).translate(-2.2, 8.5, -2.9), 0x2b2830), paintedGeometry(new THREE.ConeGeometry(0.95, 0.9, 10).translate(-2.2, 10.15, -2.9), 0xc42a34));
+    for (let i = 0; i < 3; i++) parts.push(paintedGeometry(new THREE.TorusGeometry(0.34, 0.05, 5, 10).rotateY(1.5).translate(3.4 + i * 0.32, 0.35, 1.9), i % 2 ? 0xe08a24 : 0x2f6f8f));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts)!, mat);
   m.castShadow = m.receiveShadow = true;
   g.add(m);
-  const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc36b).multiplyScalar(2.2) });
-  for (const x of [-1.9, 1.9]) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.8), lit);
-    w.position.set(x, 1.35, 1.82);
-    g.add(w);
-  }
+  const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc36b).multiplyScalar(1.9) });
+  const panes = new THREE.Mesh(mergeGeometries([-1.95, 1.95].flatMap((x) => [-0.23, 0.23].flatMap((a) => [-0.21, 0.21].map((b) => new THREE.PlaneGeometry(0.38, 0.35).translate(x + a, 1.32 + b, 1.82)))))!, lit);
+  g.add(panes);
   const lamp = new THREE.PointLight(0xffa850, 30, 14, 1.8);
   lamp.position.set(0, 2, 4);
   g.add(lamp);
+
+  // Gran. Wee, round, and not to be argued with.
+  const gran = new THREE.Group();
+  const round = (r: number, x: number, y: number, z: number, c: number, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry => paintedGeometry(new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).translate(x, y, z), c);
+  const her = new THREE.Mesh(mergeGeometries([
+    paintedGeometry(new THREE.CylinderGeometry(0.34, 0.6, 1.0, 12).translate(0, 0.55, 0), 0x6a3a72),
+    paintedGeometry(new THREE.BoxGeometry(0.62, 0.72, 0.1).translate(0, 0.52, 0.5), 0xf4f0e4),
+    round(0.42, 0, 1.15, 0, 0x8a5aa0, 1.05, 0.85, 0.9), round(0.29, 0, 1.62, 0.04, 0xf2b89a),
+    round(0.32, 0, 1.75, -0.07, 0xe8e6ea, 1.05, 0.85, 1), round(0.17, 0, 2.03, -0.12, 0xe8e6ea),
+    round(0.07, 0, 1.6, 0.32, 0xe08a70), round(0.045, -0.1, 1.67, 0.29, 0x2b2028), round(0.045, 0.1, 1.67, 0.29, 0x2b2028),
+    paintedGeometry(new THREE.TorusGeometry(0.3, 0.07, 5, 12).rotateX(1.5).translate(0, 1.4, 0.03), 0xc4283c),
+    paintedGeometry(new THREE.CylinderGeometry(0.09, 0.11, 0.6, 6).rotateZ(0.25).translate(0.48, 0.98, 0.1), 0x8a5aa0),
+  ])!, mat);
+  // In her other hand, the broom.
+  const arm = new THREE.Mesh(mergeGeometries([
+    paintedGeometry(new THREE.CylinderGeometry(0.09, 0.11, 0.62, 6).translate(0, 0.28, 0), 0x8a5aa0), round(0.1, 0, 0.62, 0, 0xf2b89a),
+    paintedGeometry(new THREE.CylinderGeometry(0.03, 0.03, 1.7, 5).translate(0, 0.9, 0.05), 0x8a5a30), paintedGeometry(new THREE.ConeGeometry(0.24, 0.5, 7).rotateX(Math.PI).translate(0, 1.9, 0.05), 0xd9b25c),
+  ])!, mat);
+  arm.position.set(-0.4, 1.2, 0.05);
+  her.castShadow = arm.castShadow = true;
+  gran.add(her, arm);
+  gran.position.set(-1.25, 0.05, 2.75);
+  gran.scale.setScalar(1.15);
+  g.add(gran);
+
+  let beam: THREE.Group | null = null;
+  if (place.tidal) {
+    beam = new THREE.Group();
+    beam.position.set(-2.2, 9.2, -2.9);
+    beam.add(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.9, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe2a0).multiplyScalar(1.6) })));
+    const ray = new THREE.Mesh(new THREE.ConeGeometry(4.2, 46, 18, 1, true).translate(0, -23, 0).rotateZ(Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying float vT; varying vec3 vN; varying vec3 vV; void main(){ vT = uv.y; vec4 m = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m; }',
+      fragmentShader: 'varying float vT; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); gl_FragColor = vec4(vec3(1.0, 0.92, 0.7) * e * vT * vT * 0.16, 1.0); }',
+    }));
+    ray.renderOrder = 6;
+    beam.add(ray);
+    g.add(beam);
+  }
   g.position.set(place.croft.x, terrain(place).height(place.croft.x, place.croft.z), place.croft.z);
   g.rotation.y = place.croft.angle;
-  return g;
+  g.updateMatrixWorld();
+  return { root: g, arm, gran, lum: g.localToWorld(new THREE.Vector3(-2.5, 5.1, 0)), lamp: beam };
 }
 
 export interface Cairn { flame: THREE.Mesh; beam: THREE.Mesh; top: THREE.Vector3 }
@@ -408,30 +528,61 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
     vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = uv.y; vec4 m = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m; }',
     fragmentShader: 'varying float vH; varying vec3 vN; varying vec3 vV; uniform float uTime; void main(){ float e = pow(abs(dot(normalize(vN), normalize(vV))), 3.0); float a = pow(1.0 - vH, 2.0) * (0.8 + 0.2*sin(uTime*2.0 - vH*9.0)); gl_FragColor = vec4(vec3(1.0, 0.66, 0.28)*a*e*0.55, 1.0); }',
   });
+  // Tongues that climb and tear, brightest where you look straight into them.
+  const fire = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime },
+    vertexShader: /* glsl */ `
+      uniform float uTime; varying float vH; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main(){
+        float h = position.y / 2.0, an = atan(position.z, position.x), off = modelMatrix[3].x;
+        vec3 p = position;
+        float lick = sin(an*3.0 + uTime*5.0 - h*7.0 + off)*0.5 + sin(an*5.0 - uTime*7.0 - h*5.0)*0.35;
+        p.xz *= 1.0 + lick*0.5*h;
+        p.x += sin(uTime*4.1 + h*5.0 + off)*0.2*h*h; p.z += cos(uTime*3.3 + h*4.0)*0.2*h*h;
+        p.y *= 1.0 + 0.22*sin(an*2.0 + uTime*6.0)*h;
+        vP = position; vH = h; vec4 m = modelViewMatrix*vec4(p, 1.0); vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; varying float vH; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      ${NOISE}
+      void main(){
+        float an = atan(vP.z, vP.x);
+        float n = vnoise(vec2(an*2.2, vH*3.2 - uTime*2.6)) * 0.65 + vnoise(vec2(an*4.6 + 3.0, vH*6.0 - uTime*4.2)) * 0.35;
+        float body = smoothstep(vH*0.95 - 0.12, vH*0.95 + 0.2, n + 0.18);
+        float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.3);
+        float heat = body * face * (1.0 - vH*0.55);
+        vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.52, 0.1), smoothstep(0.1, 0.5, heat));
+        c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.42, 0.85, heat));
+        gl_FragColor = vec4(c * heat * 1.7, 1.0);
+      }`,
+  });
+  const shape = new THREE.LatheGeometry([[0.02, 0], [0.42, 0.12], [0.6, 0.45], [0.52, 0.9], [0.3, 1.4], [0.02, 2]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
   return place.hills.map((h, i) => {
     const y = terrain(place).height(h.x, h.z);
     const parts: THREE.BufferGeometry[] = [];
     let at = 0;
-    for (let k = 0; k < 6; k++) {
-      const r = 1.05 - k * 0.15;
-      const n = k < 4 ? 5 - k : 1;
+    // Flat stones, laid by hand, each a bit off the one below.
+    for (let k = 0; k < 9; k++) {
+      const r = 1.18 - k * 0.095;
+      const tall = 0.26 + ((k * 5 + i) % 3) * 0.045;
+      const n = k < 3 ? 4 - k : 1;
       for (let j = 0; j < n; j++) {
-        const a = (j / n) * 6.283 + k;
-        const d = n > 1 ? r * 0.62 : 0;
-        parts.push(paintedGeometry(wobbleRock(r * 0.62, i * 9 + k * 3 + j, 0.62).translate(Math.cos(a) * d, at + 0.2, Math.sin(a) * d), (j + k) % 2 ? 0xa09a8e : 0x827d76));
+        const a = (j / n) * 6.283 + k * 1.3 + i;
+        const d = n > 1 ? r * 0.52 : 0.09;
+        const stone = wobbleRock(1, i * 9 + k * 3 + j, 1).scale(n > 1 ? r * 0.66 : r, tall * 0.62, (n > 1 ? r * 0.6 : r) * 0.86).rotateY(a * 2).rotateZ(Math.sin(k * 2 + j + i) * 0.07);
+        parts.push(capped(stone.translate(Math.cos(a) * d, at + tall * 0.45, Math.sin(a) * d), (place.winter ? [0xc4c8d4, 0xb2b8c6, 0xd0ccd0] : [0xb4ad9e, 0x9c958c, 0xaa9c8c])[(j + k + i) % 3]!, place.winter ? 0xeef3f8 : k < 3 ? 0x98a060 : 0xb4ada0, 0.75));
       }
-      at += 0.44 - k * 0.02;
+      at += tall;
     }
     const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     m.position.set(h.x, y, h.z);
     m.castShadow = m.receiveShadow = true;
     root.add(m);
-    const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.5, 1.7, 7, 4).translate(0, 0.8, 0),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a30).multiplyScalar(2.4), transparent: true, opacity: 0.9 }),
-    );
-    flame.position.set(h.x, y + at, h.z);
+    const flame = new THREE.Mesh(shape, fire);
+    flame.position.set(h.x, y + at - 0.1, h.z);
     flame.visible = false;
+    flame.renderOrder = 6;
     root.add(flame);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 26, 24, 1, true).translate(0, 13, 0), beamMat);
     beam.position.set(h.x, y + at - 0.3, h.z);
@@ -444,8 +595,8 @@ interface Mood { sun: number; power: number; dir: [number, number, number]; high
 const MOODS: readonly Mood[] = [
   { sun: 0xffc27a, power: 4.1, dir: [-0.8, 0.62, 0.42], high: 0xa9b8e0, low: 0x6a5a3a, fill: 1.55, fog: 0xe7b58c, top: 0x6f93c4, rim: 0xffd39a, mist: 0xf0c6a4, night: 0 },
   { sun: 0xff8f52, power: 3.9, dir: [-0.88, 0.4, 0.3], high: 0x9a8fd0, low: 0x7a5660, fill: 2.0, fog: 0xd08a80, top: 0x4d5a9c, rim: 0xffb070, mist: 0xdf9d96, night: 0.05 },
-  { sun: 0xe8748a, power: 2.6, dir: [-0.8, 0.36, 0.1], high: 0x7f86d8, low: 0x5a4c6c, fill: 2.2, fog: 0x7d5f8f, top: 0x2b3170, rim: 0xff9db0, mist: 0x9a78a6, night: 0.45 },
-  { sun: 0xaac4ff, power: 2.5, dir: [0.45, 0.8, -0.35], high: 0x6f8be0, low: 0x33405c, fill: 1.8, fog: 0x34456f, top: 0x0f1a42, rim: 0xb9d2ff, mist: 0x5d78a8, night: 1 },
+  { sun: 0xe8748a, power: 2.6, dir: [-0.8, 0.36, 0.1], high: 0x9296d4, low: 0x64566c, fill: 2.5, fog: 0x86689a, top: 0x2b3170, rim: 0xff9db0, mist: 0x9a78a6, night: 0.45 },
+  { sun: 0xbccfff, power: 2.8, dir: [0.45, 0.8, -0.35], high: 0x8aa0e0, low: 0x46506a, fill: 2.1, fog: 0x3c4d78, top: 0x0f1a42, rim: 0xb9d2ff, mist: 0x5d78a8, night: 1 },
   { sun: 0xffd9a0, power: 4.4, dir: [0.85, 0.5, 0.3], high: 0xbcd0f2, low: 0x7a6a50, fill: 1.8, fog: 0xf4cfae, top: 0x7fb0dc, rim: 0xffe6b8, mist: 0xffdcc0, night: 0 },
 ];
 /** Up in the corrie it starts pale, pinks, and goes blue. */
@@ -455,6 +606,15 @@ const COLD: readonly Mood[] = [
   { sun: 0xb58cd0, power: 1.7, dir: [-0.7, 0.42, 0.1], high: 0x6f80d2, low: 0x4c5a86, fill: 1.55, fog: 0x5c66a2, top: 0x222c6c, rim: 0xd0b4ff, mist: 0x8a94c8, night: 0.65 },
   { sun: 0xa8d0ff, power: 1.6, dir: [0.45, 0.8, -0.35], high: 0x5c84dc, low: 0x33507c, fill: 1.35, fog: 0x263a6a, top: 0x0a1440, rim: 0xb4e4ff, mist: 0x5a7cb4, night: 1.5 },
   { sun: 0xffe0b0, power: 3.4, dir: [0.85, 0.5, 0.3], high: 0xa8c6f4, low: 0x8c94a4, fill: 1.5, fog: 0xf2d9c4, top: 0x74a8dc, rim: 0xfff0cc, mist: 0xfbe8dc, night: 0 },
+];
+
+/** Down at the shore the light is clean, then peach, and then the moon is on the water. */
+const SHORE: readonly Mood[] = [
+  { sun: 0xfff0d0, power: 3.7, dir: [-0.7, 0.72, 0.42], high: 0xa9cbea, low: 0x8f8668, fill: 1.6, fog: 0xc4dde6, top: 0x4a95cc, rim: 0xfff2d0, mist: 0xe6f0f0, night: 0 },
+  { sun: 0xffbe84, power: 3.6, dir: [-0.88, 0.42, 0.3], high: 0xa3aede, low: 0x8a7068, fill: 1.8, fog: 0xf0bfa0, top: 0x5a86c0, rim: 0xffd6a0, mist: 0xf4d0b8, night: 0 },
+  { sun: 0xf08c94, power: 2.7, dir: [-0.8, 0.36, 0.1], high: 0x8f9ad8, low: 0x6a5e74, fill: 2.2, fog: 0xa47c9c, top: 0x35458c, rim: 0xffb0b0, mist: 0xc09ab4, night: 0.4 },
+  { sun: 0xc4dcff, power: 2.7, dir: [0.45, 0.8, -0.35], high: 0x7fa6e4, low: 0x40546e, fill: 1.9, fog: 0x35557e, top: 0x0e2350, rim: 0xcfe6ff, mist: 0x6a8cb4, night: 1.1 },
+  { sun: 0xffe2b0, power: 4.0, dir: [0.85, 0.5, 0.3], high: 0xb4d4f2, low: 0x8f866c, fill: 1.6, fog: 0xf0dcc4, top: 0x68aedc, rim: 0xfff0cc, mist: 0xfaeadc, night: 0 },
 ];
 
 /** Falling snow: a box of flakes that goes wherever you do. */
@@ -497,6 +657,7 @@ export class World {
   private readonly fill = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   private readonly dome = sky();
   private readonly loch: THREE.Mesh;
+  readonly croft: Croft;
   private readonly grass: Grass;
   private readonly map: MoorMap;
   private readonly renderer: THREE.WebGLRenderer;
@@ -515,7 +676,8 @@ export class World {
     this.loch = water(place);
     this.snow = place.winter ? snowfall(1500) : null;
     if (this.snow) this.root.add(this.snow);
-    this.root.add(land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), croft(place), this.fill, this.sun, this.sun.target, ...this.fires);
+    this.croft = croft(place);
+    this.root.add(land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), this.croft.root, this.fill, this.sun, this.sun.target, ...this.fires);
     this.cairns = cairns(place, this.root);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
@@ -539,12 +701,12 @@ export class World {
 
   /** Has to be done again if the graphics card forgets everything. */
   bake(): void {
-    this.map.draw(this.renderer, this.place.winter);
+    this.map.draw(this.renderer, this.place.winter, this.place.tidal);
   }
 
   /** `mood` runs 0 (golden hour) to 3 (night), and 4 is the morning after. */
   setMood(mood: number): void {
-    const all = this.place.winter ? COLD : MOODS;
+    const all = this.place.winter ? COLD : this.place.tidal ? SHORE : MOODS;
     const i = Math.min(all.length - 2, Math.floor(mood));
     const a = all[i]!;
     const b = all[i + 1]!;
@@ -567,6 +729,8 @@ export class World {
     u.uNight!.value = a.night + (b.night - a.night) * f;
     const w = (this.loch.material as THREE.ShaderMaterial).uniforms;
     (w.uSky!.value as THREE.Color).copy(u.uTop!.value as THREE.Color).lerp(this.fog.color, 0.5);
+    (w.uFogC!.value as THREE.Color).copy(this.fog.color);
+    (w.uSunny!.value as THREE.Color).copy(this.fill.color).multiplyScalar(this.fill.intensity * 0.3).add(tmp.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.1));
   }
 
   /** `blow` is how far the wind has carried things so far. */
@@ -612,14 +776,23 @@ export class World {
     mesh.visible = n > 0;
   }
 
+  /** `ready` is whether there is a pie out, `sea` where the water stands. */
+  live(time: number, ready: boolean, sea: number): void {
+    if (this.place.tidal) this.loch.position.y = sea;
+    const { arm, gran, lamp } = this.croft;
+    arm.rotation.z = ready ? 0.35 + Math.sin(time * 5) * 0.5 : 0.12;
+    gran.position.y = 0.05 + (ready ? Math.abs(Math.sin(time * 5)) * 0.08 : 0);
+    gran.rotation.y = Math.sin(time * 0.7) * 0.25;
+    if (lamp) lamp.rotation.y = time * 0.4;
+  }
+
   burn(lit: readonly boolean[], heat: readonly number[], time: number, x: number, z: number): void {
     const hot: { d: number; i: number }[] = [];
     this.cairns.forEach((c, i) => {
       const k = lit[i] ? 0.55 + Math.min(1, heat[i]! / 6) * 0.9 : 0;
       c.flame.visible = k > 0;
       c.beam.visible = !lit[i];
-      c.flame.scale.set(k * (0.9 + 0.15 * Math.sin(time * 17 + i)), k * (1 + 0.2 * Math.sin(time * 11 + i * 2)), k);
-      c.flame.rotation.y = time * 3;
+      c.flame.scale.set(k * 1.25, k * (1.25 + 0.12 * Math.sin(time * 5 + i * 2)), k * 1.25);
       if (lit[i]) hot.push({ d: Math.hypot(c.top.x - x, c.top.z - z), i });
     });
     hot.sort((a, b) => a.d - b.d);

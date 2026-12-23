@@ -29,8 +29,8 @@ export const HAGGIS = {
   hurtGrace: 0.7,
 } as const;
 
-export type EnemyKind = 'tourist' | 'guide' | 'midge' | 'hunter' | 'coo' | 'walker' | 'crow' | 'skier' | 'snowman' | 'snowball';
-export const ENEMY_KINDS: readonly EnemyKind[] = ['tourist', 'guide', 'midge', 'hunter', 'coo', 'walker', 'crow', 'skier', 'snowman', 'snowball'];
+export type EnemyKind = 'tourist' | 'guide' | 'midge' | 'hunter' | 'coo' | 'walker' | 'crow' | 'skier' | 'snowman' | 'snowball' | 'bather' | 'gull' | 'jet' | 'partan';
+export const ENEMY_KINDS: readonly EnemyKind[] = ['tourist', 'guide', 'midge', 'hunter', 'coo', 'walker', 'crow', 'skier', 'snowman', 'snowball', 'bather', 'gull', 'jet', 'partan'];
 
 export interface EnemyDef {
   hp: number;
@@ -54,6 +54,10 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   skier: { hp: 20, speed: 6, damage: 11, radius: 0.65, oats: 3, heft: 0.15, flies: false },
   snowman: { hp: 170, speed: 2.4, damage: 17, radius: 1.15, oats: 6, heft: 0.8, flies: false },
   snowball: { hp: 14, speed: 5, damage: 9, radius: 0.7, oats: 1, heft: 0.1, flies: false },
+  bather: { hp: 11, speed: 3.8, damage: 8, radius: 0.62, oats: 1, heft: 0, flies: false },
+  gull: { hp: 7, speed: 6.6, damage: 7, radius: 0.5, oats: 1, heft: 0, flies: true },
+  jet: { hp: 26, speed: 6, damage: 12, radius: 0.85, oats: 3, heft: 0.2, flies: false },
+  partan: { hp: 120, speed: 3.1, damage: 18, radius: 1.3, oats: 8, heft: 0.8, flies: false },
 };
 
 export const BUS = {
@@ -92,6 +96,30 @@ export const CAILLEACH = {
   thawTime: 5.5,
   kneelTime: 3.2,
 } as const;
+
+/** From Orkney, and as long as the pier. It is no use at all on dry land. */
+export const WORM = {
+  hp: 5200,
+  /** The head, then each of the humps behind it. */
+  head: 1.7,
+  hump: 1.15,
+  humps: 12,
+  gap: 1.75,
+  damage: 18,
+  swim: 10,
+  lunge: 24,
+  aimTime: 1.0,
+  lungeTime: 1.25,
+  /** In the water most things slide off it. */
+  wetDamage: 0.5,
+  dryDamage: 1.8,
+} as const;
+
+/**
+ * The tide. It comes in by itself, and going once round a hill sends it back out.
+ * `low` and `high` are where the water stands. The rest are seconds.
+ */
+export const TIDE = { low: -0.75, high: 0.72, first: 30, out: 27, dry: 8.5, turn: 3.2, stays: 24 } as const;
 
 export const WIND = { first: 26, every: 19, warn: 1.7, blow: 4.2, force: 5.4 } as const;
 
@@ -228,7 +256,7 @@ export function sting(t: number): number {
 }
 export const CROWD_MAX = 300;
 
-export type BreedId = 'classic' | 'runner' | 'belly' | 'widdershins';
+export type BreedId = 'classic' | 'runner' | 'belly' | 'widdershins' | 'drookit';
 export interface Breed {
   id: BreedId;
   name: string;
@@ -243,23 +271,31 @@ export interface Breed {
   ramAt: number;
   tumble: number;
   weapon: WeaponKey;
+  /** Leaps before he has to touch the ground. */
+  leaps: number;
+  /** Water is no bother. */
+  webbed: boolean;
 }
 export const BREEDS: Record<BreedId, Breed> = {
   classic: {
     id: 'classic', name: 'Common Haggis', line: 'Good at everything, best at stew. Avoids stew.',
-    hp: 100, speed: 1, side: 1, gain: 1, fade: 1, ramAt: 0.86, tumble: 1, weapon: 'thistle',
+    hp: 100, speed: 1, side: 1, gain: 1, fade: 1, ramAt: 0.86, tumble: 1, weapon: 'thistle', leaps: 1, webbed: false,
   },
   runner: {
     id: 'runner', name: 'Moor Runner', line: 'All legs. Keeps its stride on the flat, but one good dunt and it’s over.',
-    hp: 70, speed: 1.1, side: 1, gain: 1.15, fade: 0.35, ramAt: 0.86, tumble: 1, weapon: 'claymore',
+    hp: 70, speed: 1.1, side: 1, gain: 1.15, fade: 0.35, ramAt: 0.86, tumble: 1, weapon: 'claymore', leaps: 1, webbed: false,
   },
   belly: {
     id: 'belly', name: 'Iron Belly', line: 'Slow to start and hard to stop. Does its best work rolling downhill.',
-    hp: 150, speed: 0.9, side: 1, gain: 0.85, fade: 1, ramAt: 0.7, tumble: 2.6, weapon: 'caber',
+    hp: 150, speed: 0.9, side: 1, gain: 0.85, fade: 1, ramAt: 0.7, tumble: 2.6, weapon: 'caber', leaps: 1, webbed: false,
   },
   widdershins: {
     id: 'widdershins', name: 'Widdershins', line: 'Short legs on the left. Everything goes the ither wey.',
-    hp: 100, speed: 1.03, side: -1, gain: 1.1, fade: 0.9, ramAt: 0.84, tumble: 1.2, weapon: 'shinty',
+    hp: 100, speed: 1.03, side: -1, gain: 1.1, fade: 0.9, ramAt: 0.84, tumble: 1.2, weapon: 'shinty', leaps: 1, webbed: false,
+  },
+  drookit: {
+    id: 'drookit', name: 'Drookit Haggis', line: 'Webbed feet and a fishy smell. Water’s no bother, and it can leap again off thin air.',
+    hp: 90, speed: 1, side: 1, gain: 1, fade: 0.8, ramAt: 0.86, tumble: 1, weapon: 'pipes', leaps: 2, webbed: true,
   },
 };
 export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
@@ -286,6 +322,16 @@ export const BARGAINS: Record<BargainKey, { name: string; get: string; cost: str
   leave: { name: 'Walk On', get: 'Nothing gained.', cost: 'Nothing owed.' },
 };
 export const HUNT_TIME = 60;
+
+/** The big one, half way through. See it off and you get a card for nothing. */
+export const CHIEF = { at: 150, later: 35, hp: 6, size: 1.75 } as const;
+export type ChiefKind = 'coo' | 'snowman' | 'partan';
+
+/** Staying out after you have won: how long till the next one turns up, and how much worse each is. */
+export const LATE = { every: 100, worse: 0.5 } as const;
+
+/** Bowl over this many in one go and folk will talk. */
+export const STREAK = 12;
 
 /** The piece in your pocket: eaten the first time you are nearly done for. */
 export const PIECE = { at: 0.25, heals: 35 } as const;

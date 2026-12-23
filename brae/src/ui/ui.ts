@@ -1,22 +1,24 @@
-import { BARGAINS, BOSS_AT, BREED_IDS, BREEDS, CARDS, GREAT, HAGGIS, oatsFor, TWISTS } from '../sim/data.ts';
+import { BARGAINS, BREED_IDS, BREEDS, CARDS, GREAT, HAGGIS, oatsFor, TWISTS } from '../sim/data.ts';
 import type { BargainKey, BreedId, CardKey, PassiveKey } from '../sim/data.ts';
 import type { Daily } from '../sim/daily.ts';
 import { deedFor, DEEDS } from '../sim/deeds.ts';
 import type { Deed, DeedId, unlocked } from '../sim/deeds.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
-import type { PlaceId } from '../sim/terrain.ts';
-import { BARGAIN_ICONS, CAIRN, CRONE_ICON, ICONS, LOCK, PIECE_ICON, portrait, TICK_MARK } from './icons.ts';
+import type { BossKind, PlaceId } from '../sim/terrain.ts';
+import { BARGAIN_ICONS, CAIRN, CRONE_ICON, ICONS, LOCK, PIECE_ICON, portrait, TICK_MARK, WORM_ICON } from './icons.ts';
 import { hubUrl, oldUrl } from './hub.ts';
 import { JOBS, KEYS, moveKeys, rebind } from './keys.ts';
 import type { Job, Keys } from './keys.ts';
 import { MiniMap } from './map.ts';
+import { Speech } from './speech.ts';
+import { BLAMED, CHIEFS } from './words.ts';
 
 /** What the next run will be. */
 export interface Choice { breed: BreedId; place: PlaceId; dreich: boolean }
 /** The best of today's goes. */
 export interface Today { day: string; won: boolean; time: number; best: number }
-export interface Settings { sound: number; music: number; shake: boolean; calm: boolean; big: boolean; keys: Keys; detail: 'auto' | '0' | '1' | '2'; open: boolean }
+export interface Settings { sound: number; music: number; shake: boolean; calm: boolean; gentle: boolean; big: boolean; keys: Keys; detail: 'auto' | '0' | '1' | '2'; open: boolean }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -65,6 +67,8 @@ const BUS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v1
 /** Contour rings behind each card's picture. */
 const RINGS = `<svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="#b8672c" stroke-opacity=".45" stroke-width="1.5">${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${100 - 34 - i * 19} ${76 + i * 2}C${100 - 34 - i * 19} ${30 - i * 13} ${100 + 26 + i * 15} ${22 - i * 14} ${100 + 38 + i * 19} ${66 - i * 2}S${70 - i * 13} ${126 + i * 13} ${100 - 34 - i * 19} ${76 + i * 2}Z"/>`).join('')}</svg>`;
 
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h3l-1 12h-2zM12.5 17.5a2 2 0 1 1-.01 4 2 2 0 0 1 .01-4z"/></svg>';
+const STAYED = ['You’d won already. You just didn’t want to go home.', 'Nobody made you stay. We’re awful glad you did.'];
 const LOST = [
   'Flat on your back with your wee legs in the air. We have all had Fridays like it.',
   "They'll have you on a tea towel by Tuesday.",
@@ -73,9 +77,11 @@ const LOST = [
 ];
 const WON = {
   bus: ["The bus is on its side in a bog and the driver's asking for his mammy.", 'Fifty-two seats, one star. The moor is yours.'],
+  worm: ['It’s away back out past the lighthouse, and it’s taken the smell with it.', 'You’ve left it lying on the sand like a dropped sock.'],
   cailleach: ['She says it was a draw. She says she’ll be back in November.', 'The auld yin’s away to her bed. Spring can come now.'],
 };
-const BOSS = {
+const BOSS: Record<BossKind, { name: string; due: string; it: string; won: string; icon: string }> = {
+  worm: { name: 'The Stoor Worm', due: 'Stoor Worm in', it: 'the worm comes', won: 'You beached the worm', icon: WORM_ICON },
   bus: { name: 'McTavish See-It-All Tours', due: 'Bus due in', it: 'the bus comes', won: 'You saw off the bus', icon: BUS_ICON },
   cailleach: { name: 'The Cailleach', due: 'Cailleach in', it: 'the Cailleach comes', won: 'You thawed the winter', icon: CRONE_ICON },
 };
@@ -84,6 +90,10 @@ export class Ui {
   readonly root: HTMLElement;
   private readonly hud = el('div', 'hud');
   private readonly map = new MiniMap();
+  private readonly speech = new Speech();
+  /** Parts of the screen the arrow keeps off. */
+  private busy: DOMRect[] = [];
+  private looked = -9;
   private readonly layer = el('div');
   private readonly p: Record<string, HTMLElement> = {};
   private readonly was = new Map<string, string>();
@@ -134,6 +144,7 @@ export class Ui {
     this.hud.append(leap);
     // The page comes with the title already on it. It goes when the first real sheet opens.
     this.layer.append(...root.children);
+    this.hud.prepend(this.speech.el);
     root.append(this.hud, this.layer);
     this.setTouch(this.touch);
     this.hud.hidden = true;
@@ -160,10 +171,8 @@ export class Ui {
   }
 
   begin(sim: Sim): void {
-    const boss = BOSS[sim.place.boss];
-    this.set('due', 'text', boss.due);
-    this.set('bossname', 'text', boss.name);
-    this.p.arrow!.innerHTML = boss.icon;
+    this.speech.hush();
+    this.looked = -9;
     this.set('note', 'class', 'note');
     this.noteLeft = 0;
     this.hand = sim.breed.side > 0 ? 'right' : 'left';
@@ -189,6 +198,8 @@ export class Ui {
   }
 
   onEvent(e: SimEvent, sim: Sim): void {
+    this.speech.onEvent(e, sim);
+    const boss = sim.boss?.kind;
     const left = sim.lit.filter((l) => !l).length;
     const { hand } = this;
     if (e.t === 'tumble') this.tell(`t${Math.min(2, ++this.wrong)}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
@@ -205,22 +216,34 @@ export class Ui {
     else if (e.t === 'fulltilt') this.tell('tilt', 'Full tilt! Run right through them.', 3, true);
     else if (e.t === 'allcairns') this.tell('all', 'All six lit. The moor’s with you now.', 5, true);
     else if (e.t === 'arrives') {
-      if (sim.place.boss === 'bus') this.tell('bus', 'Here’s the bus. Get a hill between you and it.', 4.5, true);
-      else {
-        this.tell('crone', 'The Cailleach. She’s frozen hard, and she’s come for your fires.', 4.5, true);
+      if (boss === 'bus') this.tell(`bus${sim.beaten}`, 'Here’s the bus. Get a hill between you and it.', 4.5, true);
+      else if (boss === 'worm') {
+        this.tell(`worm${sim.beaten}`, 'The Stoor Worm. In the water it’s quick, and most things slide off it.', 4.5, true);
+        this.tell('worm2', 'Go once round a hill. That turns the tide and leaves it stranded.', 5);
+      } else {
+        this.tell(`crone${sim.beaten}`, 'The Cailleach. She’s frozen hard, and she’s come for your fires.', 4.5, true);
         this.tell('crone2', 'Finish a lap with her near the hill. The blast will thaw her.', 5);
       }
-    } else if (e.t === 'busaim') this.tell('aim', 'It’s lining you up. Stand on a slope and jump clear.', 4);
-    else if (e.t === 'beached') this.tell('beach', 'It’s stuck! It takes double while its wheels are spinning.', 3.6, true);
+    } else if (e.t === 'busaim') this.tell(`aim${boss}`, boss === 'worm' ? 'It’s lining you up. Get out of the water.' : 'It’s lining you up. Stand on a slope and jump clear.', 4);
+    else if (e.t === 'beached') this.tell(`beach${boss === 'worm' ? sim.stats.beached : ''}`, boss === 'worm' ? 'It’s stranded! Get into it before the tide’s back.' : 'It’s stuck! It takes double while its wheels are spinning.', 3.6, true);
     else if (e.t === 'snuffing' && sim.boss) this.tell('snuff', `She’s putting out ${mid(sim.hills[sim.boss.hill]!.name)}. Get round it before she’s done!`, 3.6);
     else if (e.t === 'thaw') this.tell('thaw', 'She’s thawing! Give her everything.', 3.4, true);
-    else if (e.t === 'slam') this.tell('slam', 'Leap the frost!', 2.4, true);
-    else if (e.t === 'hail') this.tell('hail', 'Hail. Keep out of the blue rings.', 3);
+    else if (e.t === 'slam') this.tell(`slam${boss}`, boss === 'worm' ? 'Leap the wave!' : 'Leap the frost!', 2.4, true);
+    else if (e.t === 'hail') this.tell(`hail${boss}`, boss === 'worm' ? 'It spits. Keep out of the blue rings.' : 'Hail. Keep out of the blue rings.', 3);
     else if (e.t === 'gustwarn') this.tell('gust', 'Wind’s getting up. It shoves you less when you’re running well.', 3.8);
+    else if (e.t === 'rage') this.tell(`rage${sim.beaten}`, boss === 'bus' ? 'Half way! The driver’s raging now.' : boss === 'worm' ? 'Half way! Now it’s in a mood.' : 'Half way! She’s lost her patience.', 3.2, true);
+    else if (e.t === 'tidein') {
+      if (boss !== 'worm') this.tell(this.told.has('tide') ? `tide${sim.time | 0}` : 'tide', this.told.has('tide') ? 'Tide’s coming in.' : 'Tide’s coming in! Up a hill, or you’ll be wading.', 3.6);
+    } else if (e.t === 'tideout') {
+      if (sim.stats.laps) this.tell('ebb', 'Every time round sends the tide back out.', 3.6);
+    } else if (e.t === 'chief') this.tell(`chief${sim.beaten}`, CHIEFS[e.kind].comes, 4.6, true);
+    else if (e.t === 'chiefdown') this.tell(`chiefdown${sim.beaten}`, CHIEFS[e.kind].goes, 3.4, true);
+    else if (e.t === 'streak') this.tell(`n${sim.time | 0}`, `${e.n} in one go!${e.n >= 40 ? ' Somebody stop this animal.' : e.n >= 25 ? ' They’ll be talking about that.' : ''}`, 2.2);
+    else if (e.t === 'stayout') this.tell(`out${sim.beaten}`, 'Right then. Another day, more folk, and somebody worse on the way.', 4.6, true);
     else if (e.t === 'moment') {
       this.tell(e.key, {
-        midges: 'Midges! They don’t mind hills.', party: sim.place.winter ? 'A whole hillwalking club, from every side.' : 'A coach party, from every side. Get up to speed.',
-        coos: 'Coos! They can’t charge uphill.', crows: 'Crows. Move when they stop to stare.', skiers: 'Skiers! Fast downhill, hopeless going up.',
+        midges: 'Midges! They don’t mind hills.', party: sim.place.winter ? 'A whole hillwalking club, from every side.' : sim.place.tidal ? 'The whole swimming club, from every side.' : 'A coach party, from every side. Get up to speed.',
+        coos: 'Coos! They can’t charge uphill.', crows: 'Crows. Move when they stop to stare.', skiers: 'Skiers! Fast downhill, hopeless going up.', gulls: 'Gulls. They want your oats, and then you.', partans: 'Partans! Big crabs. They can’t charge uphill.',
       }[e.key], 3.6, true);
     }
   }
@@ -231,7 +254,8 @@ export class Ui {
     this.noteLeft = 5.5;
   }
 
-  frame(sim: Sim, dt: number, time: number, boss: { x: number; y: number; hidden: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null): void {
+  frame(sim: Sim, dt: number, time: number, boss: { x: number; y: number; hidden: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null, where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+    this.speech.frame(sim, dt, where);
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
     this.set('hp', 'transform', f(sim.hp / sim.maxHp));
@@ -240,14 +264,20 @@ export class Ui {
     this.set('lvl', 'text', `Level ${sim.level}`);
     const low = sim.hp / sim.maxHp;
     this.set('edge', 'opacity', (Math.max(0, 0.34 - low) * (1.5 + 0.5 * Math.sin(time * 5)) + (sim.grace > HAGGIS.hurtGrace - 0.2 && sim.tumble <= 0 ? 0.3 : 0)).toFixed(2));
-    this.set('time', 'text', clock(Math.max(0, BOSS_AT - sim.time)));
-    this.set('clock', 'class', sim.time > BOSS_AT - 30 ? 'clock late' : 'clock');
+    this.set('time', 'text', clock(Math.max(0, sim.bossAt - sim.time)));
+    this.set('clock', 'class', sim.time > sim.bossAt - 30 ? 'clock late' : 'clock');
     this.set('clock', 'hidden', sim.boss ? '1' : '');
-    this.set('boss', 'hidden', sim.boss ? '' : '1');
+    this.set('due', 'text', BOSS[sim.next].due);
+    this.set('boss', 'hidden', sim.boss || (sim.chief && !sim.over) ? '' : '1');
+    this.set('bossname', 'text', sim.boss ? BOSS[sim.boss.kind].name : sim.chief ? CHIEFS[sim.chief.kind].name : '');
+    if (!sim.boss && sim.chief) {
+      this.set('bossbar', 'transform', f(sim.chief.who.hp / sim.chief.max));
+      this.set('boss', 'class', 'boss chief');
+    }
     if (sim.boss) {
       const b = sim.boss;
       this.set('bossbar', 'transform', f(b.hp / b.maxHp));
-      this.set('boss', 'class', `boss${b.kind === 'cailleach' && b.thaw <= 0 ? ' cold' : b.thaw > 0 || b.mode === 'beached' ? ' soft' : ''}`);
+      this.set('boss', 'class', `boss${(b.kind === 'cailleach' && b.thaw <= 0) || (b.kind === 'worm' && b.mode !== 'beached') ? ' cold' : b.thaw > 0 || b.mode === 'beached' ? ' soft' : ''}`);
     }
     this.noteLeft -= dt;
     if (this.noteLeft <= 0) this.set('note', 'class', 'note');
@@ -276,8 +306,20 @@ export class Ui {
     }
     this.set('arrow', 'hidden', boss?.hidden && !sim.over ? '' : '1');
     if (boss?.hidden) {
+      const icon = sim.boss ? BOSS[sim.boss.kind].icon : STAR;
+      if (this.was.get('icon') !== icon) { this.was.set('icon', icon); this.p.arrow!.innerHTML = icon; }
       const a = Math.atan2(-boss.y * innerHeight, boss.x * innerWidth);
-      const k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
+      if (time - this.looked > 1 || time < this.looked) {
+        this.looked = time;
+        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .leap, .clock, .boss')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      }
+      let k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
+      // Come in along the same line till it's clear of everything else.
+      const hits = (): boolean => {
+        const [ax, ay] = [innerWidth / 2 + Math.cos(a) * k, innerHeight / 2 + Math.sin(a) * k];
+        return this.busy.some((r) => ax > r.left - 46 && ax < r.right + 46 && ay > r.top - 46 && ay < r.bottom + 46);
+      };
+      for (let i = 0; i < 30 && hits(); i++) k -= 12;
       this.set('arrow', 'left', `${(innerWidth / 2 + Math.cos(a) * k).toFixed(0)}px`);
       this.set('arrow', 'top', `${(innerHeight / 2 + Math.sin(a) * k).toFixed(0)}px`);
       this.set('arrow', '--a', `${a.toFixed(2)}rad`);
@@ -306,6 +348,7 @@ export class Ui {
     if (sim.time > 0.4) this.tell('move', this.touch ? 'Drag anywhere to run. Make for the light on the hill.' : `Run with ${moveKeys(this.keys)}. Make for the light on the hill.`, 4.5);
     if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
+    if (sim.place.tidal && sim.time > 14) this.tell('sand', 'Tide’s out for now. It’ll not stay out.', 3.6);
     if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
     const { stones } = sim.place;
     if (!sim.stones.used && Math.hypot(sim.x - stones.x, sim.z - stones.z) < 19) this.tell('stones', 'Standing stones. Go once round them and see what they want.', 4);
@@ -365,14 +408,14 @@ export class Ui {
     const pick = <K extends BreedId | PlaceId>(to: HTMLElement, k: K, on: boolean, open: boolean, name: string, html: string, go: () => void): void => {
       const b = add(to, k, `${to === faces ? 'face' : 'chip'}${on ? ' on' : ''}${open ? '' : ' shut'}`, html, () => {
         if (open) go();
-        else line.innerHTML = `<strong>${name}.</strong> ${k === 'corrie' ? 'To get here' : 'To meet this one'}: ${deedFor(k)!.name.toLowerCase()}.`;
+        else line.innerHTML = `<strong>${name}.</strong> ${k in PLACES ? 'To get here' : 'To meet this one'}: ${deedFor(k)!.name.toLowerCase()}.`;
       });
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', open ? name : `${name}, locked`);
     };
     for (const k of BREED_IDS) {
       const open = have.breeds.includes(k);
-      pick(faces, k, k === choice.breed, open, BREEDS[k].name, portrait(k, have.gold) + (open ? '' : `<i>${LOCK}</i>`), () => o.onChoose({ ...choice, breed: k }));
+      pick(faces, k, k === choice.breed, open, BREEDS[k].name, portrait(k, have) + (open ? '' : `<i>${LOCK}</i>`), () => o.onChoose({ ...choice, breed: k }));
     }
     const where = el('div', 'where');
     for (const k of PLACE_IDS) {
@@ -408,12 +451,12 @@ export class Ui {
   }
 
   /** Same for everybody till midnight. */
-  today(d: Daily, best: Today | null, o: { gold: boolean; onRun: () => void; onClose: () => void }): void {
+  today(d: Daily, best: Today | null, o: { have: { gold: boolean; feather: boolean }; onRun: () => void; onClose: () => void }): void {
     const veil = el('div', 'veil');
     const breed = BREEDS[d.breed];
     const twist = TWISTS[d.twist];
     const box = el('div', 'sheet panel today', `<h2>Today’s run</h2><p class="hint">${nice(d.day)}. The same for everybody till midnight.</p>
-      <div class="who">${portrait(d.breed, o.gold)}<p><strong>${breed.name}</strong>${PLACES[d.place].name}</p></div>
+      <div class="who">${portrait(d.breed, o.have)}<p><strong>${breed.name}</strong>${PLACES[d.place].name}</p></div>
       <p class="twist"><strong>${twist.name}</strong>${twist.line}</p>
       <p class="hint">${best ? `Your best today: ${howItWent(best)}.` : 'You’ve not been out yet today.'}</p>`);
     box.setAttribute('role', 'dialog');
@@ -448,7 +491,7 @@ export class Ui {
 
   offer(sim: Sim, onPick: (k: CardKey) => void, onSwap: () => void): void {
     const veil = el('div', 'veil');
-    const box = el('div', 'offer', `<h2>Level ${sim.level}. Take one.</h2>`);
+    const box = el('div', 'offer', `<h2>${sim.free ? 'One for nothing. Take your pick.' : `Level ${sim.level}. Take one.`}</h2>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Choose an upgrade');
     const cards = el('div', 'cards');
@@ -474,15 +517,16 @@ export class Ui {
     const box = el('div', `sheet panel${o.paused ? ' paused' : ''}`, `<h2>${o.paused ? 'Paused' : 'Settings'}</h2>${o.paused ? this.pockets(o.sim) : ''}
       <label>Sounds <input type="range" min="0" max="1" step="0.05" name="sound" value="${s.sound}"></label>
       <label>Music <input type="range" min="0" max="1" step="0.05" name="music" value="${s.music}"></label>
-      <label>Screen shake <input type="checkbox" name="shake" ${s.shake ? 'checked' : ''}></label>
+      <label>Shake and buzz <input type="checkbox" name="shake" ${s.shake ? 'checked' : ''}></label>
       <label>Reduce flashing <input type="checkbox" name="calm" ${s.calm ? 'checked' : ''}></label>
+      <label>Gentle going <small>half the hurt</small> <input type="checkbox" name="gentle" ${s.gentle ? 'checked' : ''}></label>
       <label>Larger text <input type="checkbox" name="big" ${s.big ? 'checked' : ''}></label>
       <label>Picture <select name="detail">${([['auto', 'Automatic'], ['2', 'Best'], ['1', 'Lighter'], ['0', 'Fastest']] as const).map(([v, n]) => `<option value="${v}" ${v === s.detail ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${o.paused ? '' : `<label>Open every moor and haggis now <input type="checkbox" name="open" ${s.open ? 'checked' : ''}></label>`}`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', o.paused ? 'Paused' : 'Settings');
     const get = (n: string): HTMLInputElement => box.querySelector(`[name=${n}]`)!;
-    box.oninput = () => o.onChange({ ...s, sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, calm: get('calm').checked, big: get('big').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
+    box.oninput = () => o.onChange({ ...s, sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, calm: get('calm').checked, gentle: get('gentle').checked, big: get('big').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
     const row = el('div', 'row');
     const close = el('button', 'btn', o.paused ? 'Carry on' : 'Done');
     close.onclick = o.onClose;
@@ -496,6 +540,14 @@ export class Ui {
       const keys = el('button', 'btn plain', 'Keys');
       keys.onclick = o.onKeys;
       row.append(keys);
+    }
+    if (document.fullscreenEnabled) {
+      const full = el('button', 'btn plain', document.fullscreenElement ? 'Leave full screen' : 'Full screen');
+      full.onclick = () => {
+        const go = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        go.then(() => { full.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }, () => { full.textContent = 'Not allowed here'; });
+      };
+      row.append(full);
     }
     const out = o.paused ? bothy('btn plain') : oldGame('btn plain');
     if (out) row.append(out);
@@ -566,25 +618,30 @@ export class Ui {
     this.open(veil, close);
   }
 
-  end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; onAgain: () => void; onTitle: () => void }): void {
+  end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; card: HTMLCanvasElement | null; onAgain: () => void; onTitle: () => void; onStay: (() => void) | null }): void {
     const won = sim.over === 'won';
-    const boss = sim.place.boss;
+    const boss = sim.boss?.kind ?? sim.beat ?? sim.place.boss;
+    const again2 = !won && sim.beaten > 0;
     const six = sim.hills.length;
-    const lines = won ? WON[boss] : LOST;
+    const lines = won ? WON[boss] : again2 ? STAYED : LOST;
     // What Gran wants next: whatever this run came closest to.
     const next = DEEDS.filter((d) => !o.done.includes(d.id)).map((d) => ({ d, k: d.done(sim) })).sort((a, b) => b.k - a.k)[0];
     const tip = won
       ? sim.stats.best < six ? `Next time, light all six cairns before ${BOSS[boss].it}.` : 'All six cairns as well. That’s the lot.'
       : sim.stats.laps === 0 ? `Get up on a hill early, and go round with it on your ${this.hand}.`
         : !sim.boss ? 'Keep going round. At full tilt they bounce off you.'
-          : boss === 'bus' ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Let her come to a lit cairn, then finish a lap of that hill.';
+          : boss === 'worm' ? 'When the worm comes, go once round a hill. It’s helpless on dry sand.' : boss === 'bus' ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Let her come to a lit cairn, then finish a lap of that hill.';
+    const [most, much] = Object.entries(sim.stats.damage).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
+    const all = Object.values(sim.stats.damage).reduce((a, b) => a + b, 0);
+    const what = most in CARDS ? ((sim.weapons.get(most as never) ?? 0) >= GREAT ? CARDS[most as CardKey].great!.name : CARDS[most as CardKey].name) : BLAMED[most];
+    const did = what && all > 0 ? `${what} did the most, ${Math.round((much / all) * 100)}% of it.` : '';
     const veil = el('div', 'veil');
-    const box = el('div', 'sheet end', `<header><h2>${won ? BOSS[boss].won : 'Doon ye go'}</h2><p>${lines[Math.floor(sim.time * 7) % lines.length]}</p></header>
-      <div class="body">${o.earned.map((d) => `<p class="got">${TICK_MARK}<span><strong>${d.name}</strong>${d.gives}</span></p>`).join('')}<dl>
+    const box = el('div', `sheet end${o.card ? ' won' : ''}`, `<header><h2>${won ? BOSS[boss].won : again2 ? 'That’s yir lot' : 'Doon ye go'}</h2><p>${lines[Math.floor(sim.time * 7) % lines.length]}</p></header>
+      <div class="body"><div class="gots${o.earned.length > 2 ? ' many' : ''}">${o.earned.map((d) => `<p class="got">${TICK_MARK}<span><strong>${d.name}</strong>${d.gives}</span></p>`).join('')}</div><dl>
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
-        <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Tumbles</dt><dd>${sim.stats.tumbles}</dd></div>
-      </dl>${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
+        <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Most in one go</dt><dd>${sim.stats.streak}</dd></div>
+      </dl><p class="did">${did}</p>${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Run over');
     const row = el('div', 'row');
@@ -592,7 +649,14 @@ export class Ui {
     again.onclick = () => { if (this.settled) o.onAgain(); };
     const home = el('button', 'btn plain', 'Title');
     home.onclick = () => { if (this.settled) o.onTitle(); };
-    row.append(again, home);
+    row.append(again);
+    if (o.onStay) {
+      const stay = el('button', 'btn plain', 'Stay out');
+      stay.onclick = () => { if (this.settled) o.onStay!(); };
+      row.append(stay);
+    }
+    row.append(home);
+    if (o.card) this.keepsake(box.querySelector('.body')!, o.card, sim);
     if (o.today) {
       const { d, best } = o.today;
       const copy = el('button', 'btn plain', 'Copy result');
@@ -606,6 +670,30 @@ export class Ui {
     box.querySelector('.body')!.append(row);
     veil.append(box);
     this.open(veil, again);
+  }
+
+  /** The postcard on the sheet, and a button to keep it. */
+  private keepsake(body: HTMLElement, card: HTMLCanvasElement, sim: Sim): void {
+    const pic = el('figure', 'postcard');
+    card.setAttribute('role', 'img');
+    card.setAttribute('aria-label', `A postcard from ${mid(sim.place.name)}`);
+    pic.append(card);
+    body.prepend(pic);
+    const keep = el('button', 'btn plain', this.touch && 'share' in navigator ? 'Send postcard' : 'Save postcard');
+    keep.onclick = () => card.toBlob((b) => {
+      if (!b) return;
+      const file = new File([b], 'wild-haggis.jpg', { type: 'image/jpeg' });
+      if (this.touch && navigator.canShare?.({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(() => { /* changed their mind */ });
+        return;
+      }
+      const a = el('a');
+      a.href = URL.createObjectURL(b);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/jpeg', 0.92);
+    pic.append(keep);
   }
 
   sorry(): void {

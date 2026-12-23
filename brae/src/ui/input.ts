@@ -13,6 +13,7 @@ export class Controls {
   /** Not yet seen by the game, so a slow frame can't swallow a tap. */
   private leapNew = false;
   private stick: { id: number; x: number; y: number; dx: number; dy: number; mouse: boolean } | null = null;
+  private fingers = false;
   private padBefore: boolean[] = [];
   /** Turned off while a menu is open, so nothing runs on underneath. */
   live = false;
@@ -39,7 +40,8 @@ export class Controls {
     addEventListener('blur', () => this.clear());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') this.onTouch();
+      this.fingers = e.pointerType === 'touch';
+      if (this.fingers) this.onTouch();
       if (!this.live) return;
       // A second finger anywhere leaps, and so does the right mouse button.
       if (this.stick || e.button === 2) {
@@ -126,6 +128,12 @@ export class Controls {
     const tapped = this.leapNew;
     this.leapNew = false;
     return { x, z, leap: pad || tapped || this.leapHeld || performance.now() - this.leapAt < 140 };
+  }
+  /** Whatever he was last played with is what shakes. */
+  buzz(ms: number, hard: number): void {
+    const p = navigator.getGamepads?.().find((g) => g?.connected);
+    if (p) void p.vibrationActuator?.playEffect('dual-rumble', { duration: ms * 2, strongMagnitude: hard, weakMagnitude: hard * 0.6 })?.catch(() => { /* not this one */ });
+    else if (this.fingers) navigator.vibrate?.(ms);
   }
   /** Gamepad buttons for the menus. */
   poll(): void {

@@ -9,12 +9,17 @@ interface Look {
   shape: [number, number, number];
   root: number; tip: number; tip2: number; lid: number; leg: number;
   hat: number; band: number; long: number; short: number;
+  /** Webbed ones, if he has them. */
+  feet?: number;
 }
+/** What he has earned and wears. */
+export interface Finery { gold: boolean; feather: boolean; scarf: boolean }
 const LOOKS: Record<BreedId, Look> = {
   classic: { shape: [1, 1, 1], root: 0x4a2a12, tip: 0xc07e2e, tip2: 0xe8b45a, lid: 0x8a5a26, leg: 0x5a3418, hat: 0x1f4fa8, band: 0xe9e2d2, long: 0.92, short: 0.42 },
   runner: { shape: [0.8, 0.84, 1.02], root: 0x5a2410, tip: 0xc4552a, tip2: 0xf2a060, lid: 0x8a3c1c, leg: 0x4a2214, hat: 0x2f7a4a, band: 0xf4d35e, long: 1.2, short: 0.68 },
   belly: { shape: [1.26, 1.14, 1.12], root: 0x343843, tip: 0x7d8694, tip2: 0xc4ccd6, lid: 0x464c58, leg: 0x2c2e36, hat: 0x8f1d2c, band: 0xb8bec6, long: 0.8, short: 0.36 },
   widdershins: { shape: [1, 1, 1], root: 0x5c4a34, tip: 0xd9c79c, tip2: 0xfff3d6, lid: 0xa08a62, leg: 0x6a5238, hat: 0x6a2f8f, band: 0xe9e2d2, long: 0.92, short: 0.42 },
+  drookit: { shape: [0.98, 0.94, 1.1], root: 0x1e3038, tip: 0x4a7a84, tip2: 0x9cc4bc, lid: 0x35565e, leg: 0x2a3c40, hat: 0xf2c21e, band: 0xd9a010, long: 0.9, short: 0.42, feet: 0xf08a2c },
 };
 /** How far the uneven legs tip the body over on level ground. */
 const LEAN = 0.36;
@@ -39,6 +44,11 @@ export class HaggisModel {
   private gait = 0;
   private turn = 0;
   private bounce = 0;
+  /** Above nothing he is stretched, below it squashed. It swings back like a spring. */
+  private give = 0;
+  private giving = 0;
+  private wasUp = false;
+  private readonly ghost: THREE.Mesh;
 
   constructor() {
     this.root.add(this.tilt);
@@ -46,11 +56,22 @@ export class HaggisModel {
     this.spin.position.y = 1.02;
     this.spin.add(this.parts);
     this.setDetail(true);
-    this.dress('classic', 1, false);
+    // When the crowd is between you and him, his outline shows through it. Only things well in front of him count, not grass or his own hat.
+    this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14).scale(...BODY), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 m = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -m.xyz; float l = length(m.xyz); m.xyz *= (l - 1.5)/l; gl_Position = projectionMatrix*m; }',
+      fragmentShader: `varying vec3 vN; varying vec3 vV; void main(){ float e = 1.0 - max(dot(normalize(vN), normalize(vV)), 0.0); gl_FragColor = vec4(${lin(0xffc440)}, 0.28 + 0.6*smoothstep(0.45, 0.8, e));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+    }));
+    this.ghost.renderOrder = 8;
+    this.spin.add(this.ghost);
+    this.dress('classic', 1, { gold: false, feather: false, scarf: false });
   }
 
-  dress(breed: BreedId, side: number, gold: boolean): void {
-    const key = breed + side + gold;
+  dress(breed: BreedId, side: number, { gold, feather, scarf }: Finery): void {
+    const key = [breed, side, gold, feather, scarf].join();
     if (key === this.worn) return;
     this.worn = key;
     const look = LOOKS[breed];
@@ -69,6 +90,7 @@ export class HaggisModel {
     this.coat.uTip2.value.set(look.tip2);
     const [wide, tall, deep] = look.shape;
     this.fur!.scale.set(wide, tall, deep);
+    this.ghost.scale.set(wide, tall, deep);
     const lam = (c: number): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color: c });
     const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = this.parts): THREE.Mesh => {
       const o = new THREE.Mesh(g, m);
@@ -83,7 +105,8 @@ export class HaggisModel {
       pivot.position.set(at * 0.44 * wide, -0.3, z * deep);
       const len = at * side < 0 ? look.short : look.long;
       add(new THREE.CylinderGeometry(0.13, 0.1, len, 8).translate(0, -len / 2, 0), lam(look.leg), 0, 0, 0, pivot);
-      add(new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.6, 1.35), lam(0x2a1a12), 0, -len, 0.05, pivot);
+      if (look.feet) add(new THREE.CylinderGeometry(0.34, 0.12, 0.09, 5, 1, false, 0, Math.PI).rotateY(-Math.PI / 2).scale(0.8, 1, 1.25), lam(look.feet), 0, -len, -0.02, pivot);
+      else add(new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.6, 1.35), lam(0x2a1a12), 0, -len, 0.05, pivot);
       this.parts.add(pivot);
       this.legs.push({ pivot, phase });
     }
@@ -110,7 +133,29 @@ export class HaggisModel {
     add(new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), lam(look.band), 0, 0, 0, hat);
     add(new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1), lam(look.hat), 0.03, 0.12, 0, hat);
     add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
+    if (feather) {
+      const quill = new THREE.Group();
+      quill.position.set(-0.36 * side, 0.12, -0.05);
+      quill.rotation.set(-0.5, 0, 0.42 * side);
+      add(new THREE.SphereGeometry(0.1, 8, 10).scale(0.35, 4.4, 1), lam(0x8a4a1e), 0, 0.42, 0, quill);
+      for (const k of [0, 1, 2]) add(new THREE.SphereGeometry(0.1, 8, 6).scale(0.42, 0.5, 1.02 - k * 0.14), lam(0xf4ead0), 0, 0.32 + k * 0.17, 0, quill);
+      hat.add(quill);
+    }
     this.parts.add(hat);
+    if (scarf) {
+      const check = document.createElement('canvas');
+      check.width = check.height = 32;
+      const g = check.getContext('2d')!;
+      for (const [c, x, y, w, h] of [['#b3202c', 0, 0, 32, 32], ['rgba(20,50,90,.6)', 0, 0, 12, 32], ['rgba(20,50,90,.6)', 0, 0, 32, 12], ['#ffd36b', 21, 0, 2, 32], ['#ffd36b', 0, 21, 32, 2]] as const) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+      const map = new THREE.CanvasTexture(check);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(14, 2);
+      const wool = (): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ map });
+      add(new THREE.TorusGeometry(0.8, 0.13, 8, 26).scale(wide, tall * 0.98, 1), wool(), 0, 0.02, 0.34 * deep);
+      const tail = new THREE.BoxGeometry(0.3, 0.08, 0.95).translate(0, 0, -0.45);
+      add(tail, wool(), 0.52 * side * wide, 0.55 * tall, 0.2).rotation.set(0.25, -0.3 * side, 0.5 * side);
+    }
   }
 
   /** From up where you play, half as much fur looks the same. */
@@ -188,6 +233,11 @@ export class HaggisModel {
     const ease = Math.min(1, o.dt * 10);
     this.gait += speed * o.dt * 2.1;
     const jog = Math.min(1, speed / 5);
+    if (o.airborne !== this.wasUp) this.giving += o.airborne ? 5.5 : -7;
+    this.wasUp = o.airborne;
+    this.giving += (-this.give * 210 - this.giving * 13) * Math.min(0.033, o.dt);
+    this.give = Math.max(-0.4, Math.min(0.4, this.give + this.giving * Math.min(0.033, o.dt)));
+    this.tilt.scale.set(1 - this.give * 0.5, 1 + this.give, 1 - this.give * 0.5);
 
     // Ground up on the short-legged side cancels the lean exactly. Up on the other side doubles it.
     const lean = o.airborne ? -0.1 : Math.atan(right) - LEAN * this.side;

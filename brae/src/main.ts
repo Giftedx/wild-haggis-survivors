@@ -10,10 +10,12 @@ import type { Daily } from './sim/daily.ts';
 import { DEEDS, unlocked } from './sim/deeds.ts';
 import type { Deed, DeedId } from './sim/deeds.ts';
 import { Sim } from './sim/sim.ts';
+import type { SimEvent } from './sim/sim.ts';
 import { LIVE, oldRun } from './ui/hub.ts';
 import { Controls } from './ui/input.ts';
 import { jobsOf, KEYS, mend } from './ui/keys.ts';
 import { Pace, RUNGS } from './ui/pace.ts';
+import { postcard, SHOT } from './ui/postcard.ts';
 import { Ui } from './ui/ui.ts';
 import type { Choice, Settings, Today } from './ui/ui.ts';
 
@@ -39,11 +41,17 @@ const store = {
   },
 };
 
+/** The same blows, felt through a phone or a gamepad. */
+function feel(e: SimEvent, controls: Controls): void {
+  const [ms, hard] = e.t === 'hurt' ? [45, 0.7] : e.t === 'lap' ? [60, 0.8] : e.t === 'tumble' ? [90, 0.6] : e.t === 'win' ? [260, 1] : e.t === 'land' && e.v > 0.7 ? [18, 0.3] : e.t === 'rage' || e.t === 'slam' || e.t === 'beached' || e.t === 'chiefdown' ? [80, 0.8] : [0, 0];
+  if (ms) controls.buzz(ms, hard);
+}
+
 async function start(): Promise<void> {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, calm: true, big: false, keys: KEYS, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
+  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
   settings.keys = mend(settings.keys);
   /** Has the old game been played in this browser? */
   const before = ['whs_meta_save', 'whs_save'].some((k) => { try { return localStorage.getItem(k) !== null; } catch { return false; } });
@@ -76,6 +84,8 @@ async function start(): Promise<void> {
   let last = performance.now();
   let hold = 0;
   let endIn = 0;
+  /** A picture of the moment he won. */
+  let card: HTMLCanvasElement | null = null;
   let clock = 0;
   let autopilot: BotKind | null = null;
 
@@ -90,6 +100,7 @@ async function start(): Promise<void> {
     sound.setVolume(settings.music, settings.sound);
     view.shakeAmount = settings.shake ? 1 : 0;
     view.setCalm(settings.calm);
+    sim.gentle = settings.gentle;
     controls.jobs = jobsOf(settings.keys);
     ui.setLook(settings.big, settings.keys);
     stale = 2;
@@ -115,9 +126,9 @@ async function start(): Promise<void> {
     const d = daily(dayOf(new Date()));
     // Show where it is, and have it ready, behind the sheet.
     sim = new Sim(5, d);
-    view.setRun(sim, have().gold);
+    view.setRun(sim, have());
     void view.warmBoss();
-    ui.today(d, bestToday(d.day), { gold: have().gold, onRun: () => run(d), onClose: () => title('today') });
+    ui.today(d, bestToday(d.day), { have: have(), onRun: () => run(d), onClose: () => title('today') });
   };
   const title = (focus?: string): void => {
     state = 'title';
@@ -125,7 +136,7 @@ async function start(): Promise<void> {
     controls.live = false;
     allow();
     sim = new Sim(5, choice);
-    view.setRun(sim, have().gold);
+    view.setRun(sim, have());
     if (going) void view.warmBoss();
     ui.title({
       best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: () => run(),
@@ -158,7 +169,9 @@ async function start(): Promise<void> {
     sim = d ? new Sim(d.seed, { breed: d.breed, place: d.place, twist: d.twist }) : new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0, { ...choice, locked, swaps, piece });
     owed = hold = 0;
     earned = [];
-    view.setRun(sim, have().gold);
+    sim.gentle = settings.gentle;
+    card = null;
+    view.setRun(sim, have());
     void view.warmBoss();
     controls.clear();
     controls.live = true;
@@ -205,9 +218,18 @@ async function start(): Promise<void> {
       day = { d: today, best: better ? now : was, better };
     }
     const best = today ? 0 : store.get(bestKey(), 0);
-    const fastest = !today && sim.over === 'won' && (!best || sim.time < best);
+    const fastest = !today && sim.over === 'won' && sim.beaten === 1 && !settings.gentle && (!best || sim.time < best);
     if (fastest) store.set(bestKey(), sim.time);
-    ui.end(sim, { best: fastest && best > 0, earned, done, today: day, onAgain: () => run(today), onTitle: () => title() });
+    ui.end(sim, { best: fastest && best > 0, earned, done, today: day, card: sim.over === 'won' ? card : null, onAgain: () => run(today), onTitle: () => title(),
+      onStay: sim.over === 'won' && !today ? () => {
+        sim.stayOut();
+        earned = [];
+        card = null;
+        void view.warmBoss(sim.next);
+        drain();
+        resume();
+      } : null,
+    });
   };
 
   ui.onPause = pause;
@@ -239,11 +261,12 @@ async function start(): Promise<void> {
     for (const e of sim.events) {
       view.onEvent(e, sim);
       if (state === 'title') continue;
-      sound.play(e);
+      sound.play(e, sim);
+      if (settings.shake) feel(e, controls);
       ui.onEvent(e, sim);
       // A few frames of stillness make a big blow land.
       if (e.t === 'lap') hold = 0.07;
-      else if (e.t === 'beached' || e.t === 'win' || e.t === 'thaw') hold = 0.14;
+      else if (e.t === 'beached' || e.t === 'win' || e.t === 'thaw' || e.t === 'rage' || e.t === 'chiefdown') hold = 0.14;
       else if (e.t === 'hurt') hold = 0.05;
     }
     if (sim.events.some((e) => e.t === 'dead')) endIn = 1.5;
@@ -252,6 +275,7 @@ async function start(): Promise<void> {
     sim.events.length = 0;
   };
 
+  const look = (x: number, y: number, z: number): { x: number; y: number } | null => view.where(x, y, z);
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     const ms = now - last;
@@ -265,6 +289,7 @@ async function start(): Promise<void> {
     controls.poll();
     const running = state === 'play' || state === 'title';
     let drawn = state === 'over' ? dt : 0;
+    let snapNow = false;
     if (running) {
       hold -= dt;
       if (hold <= 0) {
@@ -297,12 +322,14 @@ async function start(): Promise<void> {
       if (state === 'play' && sim.over) {
         drawn = dt;
         endIn -= dt;
+        snapNow = sim.over === 'won' && !card && endIn < 1.7;
         if (endIn <= 0) finish();
       }
     }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
-    if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null);
-    sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, winter: sim.place.winter,
+    if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, `${/^[AEIOU]/.test(sim.breed.name) ? 'An' : 'A'} ${sim.breed.name} saw off ${sim.stats.kills} folk and was home by ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`);
+    if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null, look);
+    sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
   title();
@@ -326,7 +353,18 @@ async function start(): Promise<void> {
       }
       view.newRun();
     };
-    Object.assign(window, { brae: { get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
+    /** A few ticks at a time, keeping what happened, for taking pictures. */
+    const steps = (n: number, bot: BotKind, seen: SimEvent[]): void => {
+      for (let i = 0; i < n && !sim.over; i++) {
+        if (sim.offer) sim.choose(pick(sim));
+        if (sim.bargain) sim.strike(sim.bargain[0]!);
+        sim.step(think(sim, bot));
+        for (const e of sim.events) { seen.push(e); ui.onEvent(e, sim); }
+        sim.events.length = 0;
+      }
+    };
+    const hud = (dt = 1 / 15): void => ui.frame(sim, dt, sim.time, view.bossOnScreen(sim), null, look);
+    Object.assign(window, { brae: { steps, hud, get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
   }
 }
 

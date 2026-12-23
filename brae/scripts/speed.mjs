@@ -12,7 +12,7 @@ const outDir = process.argv[2];
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent', ...(outDir && { build: { outDir } }) });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-for (const [place, detail] of [['brae', '2'], ['brae', '1'], ['brae', '0'], ['corrie', '2']]) {
+for (const [place, detail] of [['brae', '2'], ['brae', '1'], ['brae', '0'], ['corrie', '2'], ['strand', '2']]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.addInitScript((d) => {
     localStorage.setItem('brae.settings', JSON.stringify({ detail: d }));

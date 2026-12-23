@@ -1,4 +1,5 @@
 /** The wee map in the corner, contours and all, drawn from the same hills you run on. */
+import { TIDE } from '../sim/data.ts';
 import type { Sim } from '../sim/sim.ts';
 import { terrain, WORLD_R } from '../sim/terrain.ts';
 import { doorstep } from '../sim/visits.ts';
@@ -7,7 +8,8 @@ import type { Place } from '../sim/terrain.ts';
 const SIZE = 320;
 const at = (v: number): number => ((v / (WORLD_R + 3) + 1) * SIZE) / 2;
 
-function sheet(place: Place): HTMLCanvasElement {
+/** The moor from above. `sea` is where the water stands on a tidal one. */
+function sheet(place: Place, sea: number | null): HTMLCanvasElement {
   const { croft, loch, winter } = place;
   const c = document.createElement('canvas');
   c.width = c.height = SIZE;
@@ -16,8 +18,18 @@ function sheet(place: Place): HTMLCanvasElement {
   g.beginPath();
   g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, 7);
   g.clip();
-  g.fillStyle = winter ? '#eef3f8' : '#f4ecd6';
+  g.fillStyle = winter ? '#eef3f8' : place.tidal ? '#ecdcae' : '#f4ecd6';
   g.fillRect(0, 0, SIZE, SIZE);
+  if (sea !== null) {
+    const px = 2;
+    for (let i = 0; i < SIZE; i += px) {
+      for (let j = 0; j < SIZE; j += px) {
+        const h = m.height((((i + px / 2) * 2) / SIZE - 1) * (WORLD_R + 3), (((j + px / 2) * 2) / SIZE - 1) * (WORLD_R + 3));
+        g.fillStyle = h < sea ? (h < sea - 0.8 ? '#6fb4d2' : '#93cbe0') : h > 1.1 ? '#dfe0ac' : '#ecdcae';
+        g.fillRect(i, j, px, px);
+      }
+    }
+  }
   for (const h of place.hills) {
     const x = at(h.x);
     const y = at(h.z);
@@ -28,7 +40,7 @@ function sheet(place: Place): HTMLCanvasElement {
     g.fillStyle = f;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  g.fillStyle = winter ? '#a9dcec' : '#8cc4de';
+  g.fillStyle = winter ? '#a9dcec' : place.tidal ? 'transparent' : '#8cc4de';
   g.beginPath();
   g.ellipse(at(loch.x), at(loch.z), (loch.r / WORLD_R) * SIZE * 0.44, (loch.r / WORLD_R) * SIZE * 0.4, 0, 0, 7);
   g.fill();
@@ -76,9 +88,17 @@ export class MiniMap {
   draw(sim: Sim, time: number): void {
     const g = this.canvas.getContext('2d')!;
     g.clearRect(0, 0, SIZE, SIZE);
-    let base = this.sheets.get(sim.place.id);
-    if (!base) this.sheets.set(sim.place.id, (base = sheet(sim.place)));
-    g.drawImage(base, 0, 0);
+    const get = (id: string, sea: number | null): HTMLCanvasElement => {
+      let s = this.sheets.get(id);
+      if (!s) this.sheets.set(id, (s = sheet(sim.place, sea)));
+      return s;
+    };
+    if (sim.place.tidal) {
+      g.drawImage(get('strand', TIDE.low), 0, 0);
+      g.globalAlpha = (sim.tide.y - TIDE.low) / (TIDE.high - TIDE.low);
+      if (g.globalAlpha > 0) g.drawImage(get('strand in', TIDE.high), 0, 0);
+      g.globalAlpha = 1;
+    } else g.drawImage(get(sim.place.id, null), 0, 0);
     sim.hills.forEach((h, i) => {
       const x = at(h.x);
       const y = at(h.z);
@@ -145,6 +165,15 @@ export class MiniMap {
       g.beginPath();
       g.arc(at(h.x), at(h.z), 20 + 4 * Math.sin(time * 6), 0, 7);
       g.stroke();
+    }
+    if (sim.chief && !sim.over) {
+      g.fillStyle = '#d3124f';
+      g.strokeStyle = '#fff8e6';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(at(sim.chief.who.x), at(sim.chief.who.z), 9, 0, 7);
+      g.stroke();
+      g.fill();
     }
     if (sim.boss && !sim.over) {
       g.save();

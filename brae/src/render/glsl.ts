@@ -20,7 +20,7 @@ float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.7)*0.29 + vnoise(p*4.
 /** What grows where. Only the bake runs this: see bake.ts. */
 export const MOOR = /* glsl */ `
 ${NOISE}
-uniform float uWinter;
+uniform float uWinter; uniform float uTidal;
 float heatherAt(vec2 p){ return smoothstep(0.55, 0.69, fbm(p*0.06 + 11.0)) ; }
 /** Where the wind has scoured the snow off and the old grass shows. */
 float bareAt(vec2 p, float slope){ return smoothstep(0.6, 0.74, fbm(p*0.1 + 23.0) + slope*0.12); }
@@ -32,6 +32,18 @@ vec3 moorColor(vec2 p, float h, float slope){
     w = mix(w, ${lin(0x9c9078)}, bareAt(p, slope)*(0.35 + 0.4*m));
     w = mix(w, ${lin(0x8f9aac)}, smoothstep(0.68, 0.95, slope + (m-0.5)*0.6)*0.7);
     return w * (0.9 + 0.12*m);
+  }
+  if (uTidal > 0.5) {
+    // Machair on top, then marram, then sand: dry, ribbed, and wet all the way down.
+    vec3 turf = mix(${lin(0x67803a)}, ${lin(0xa9aa52)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
+    float blooms = smoothstep(0.66, 0.8, fbm(p*0.13 + 11.0));
+    turf = mix(turf, mix(${lin(0xe2c23c)}, ${lin(0xd97a9c)}, step(0.5, vnoise(p*0.05 + 3.0))), blooms*smoothstep(0.55, 0.8, vnoise(p*2.6))*0.8);
+    turf = mix(turf, ${lin(0x8b8578)}, smoothstep(0.6, 0.86, slope + (m-0.5)*0.55)*0.75);
+    float rib = 0.5 + 0.5*sin(p.x*2.1 + p.y*3.4 + fbm(p*0.35)*13.0);
+    vec3 sand = mix(${lin(0xc9ae7a)}, ${lin(0xeedcae)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.12*rib*smoothstep(0.6, 0.0, h));
+    float wrack = smoothstep(0.3, 0.0, abs(h - 0.86 - (m-0.5)*0.3)) * (0.35 + 0.65*smoothstep(0.3, 0.7, fbm(p*1.1)));
+    sand = mix(sand, ${lin(0x7d6238)}, wrack*0.62);
+    return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
   }
   vec3 c = mix(${lin(0x5c6a2c)}, ${lin(0xa39a48)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
   c = mix(c, ${lin(0x9a5f2c)}, smoothstep(0.6, 0.78, fbm(p*0.08 + 40.0))*0.65);
@@ -142,6 +154,9 @@ export const shared = {
   uGust: { value: new THREE.Vector4(1, 0, 0, 0) },
   uSide: { value: 1 },
   uWinter: { value: 0 },
+  uTidal: { value: 0 },
+  /** Where the water stands. */
+  uSea: { value: -0.7 },
   uTime: { value: 0 },
   uMist: { value: new THREE.Color(0xc9a9b0) },
   uRim: { value: new THREE.Color(0xffc890) },

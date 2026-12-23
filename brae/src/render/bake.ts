@@ -57,20 +57,23 @@ export class MoorMap {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: 4,
     });
     this.mesh = new THREE.Mesh(ground, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uWinter: shared.uWinter },
+      side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uWinter: shared.uWinter, uTidal: shared.uTidal },
       vertexShader: `attribute float aSlope; varying vec3 vW; varying float vSlope; void main(){ vW = position; vSlope = aSlope; gl_Position = vec4(position.xz / ${GRID_HALF.toFixed(1)}, 0.0, 1.0); }`,
-      fragmentShader: `varying vec3 vW; varying float vSlope;\n${MOOR}\nvoid main(){ gl_FragColor = vec4(moorColor(vW.xz, vW.y, vSlope), uWinter > 0.5 ? bareAt(vW.xz, vSlope) : heatherAt(vW.xz)); }`,
+      fragmentShader: `varying vec3 vW; varying float vSlope;\n${MOOR}\nvoid main(){ gl_FragColor = vec4(moorColor(vW.xz, vW.y, vSlope), uWinter > 0.5 ? bareAt(vW.xz, vSlope) : heatherAt(vW.xz)*(1.0 - uTidal)); }`,
     }));
     this.mesh.frustumCulled = false;
   }
 
-  draw(renderer: THREE.WebGLRenderer, winter: boolean): void {
+  draw(renderer: THREE.WebGLRenderer, winter: boolean, tidal: boolean): void {
     const was = shared.uWinter.value;
+    const sea = shared.uTidal.value;
     const target = renderer.getRenderTarget();
     shared.uWinter.value = winter ? 1 : 0;
+    shared.uTidal.value = tidal ? 1 : 0;
     renderer.setRenderTarget(this.target);
     renderer.render(this.mesh, new THREE.Camera());
     renderer.setRenderTarget(target);
     shared.uWinter.value = was;
+    shared.uTidal.value = sea;
   }
 }

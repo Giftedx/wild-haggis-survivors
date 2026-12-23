@@ -2,7 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
- *   node scripts/playtest.mjs desktop '' detours one part of it: home, away or detours
+ *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours or shore
  * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -67,7 +67,7 @@ async function home(name, options) {
   await page.click('text=Settings');
   await page.click('[name=open]');
   await page.click('text=Done');
-  check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 4));
+  check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 6));
   // Give Up a new key and see that the game listens to it and not the old one.
   if (!options.hasTouch) {
     await page.click('text=Settings');
@@ -163,7 +163,7 @@ async function home(name, options) {
 
   // Beating the bus opens the other moor and brings a haggis with it. Both should outlast a reload.
   await page.reload();
-  check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 0 && document.querySelectorAll('.faces .shut').length === 2));
+  check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 1 && document.querySelectorAll('.faces .shut').length === 3));
   finish();
 }
 
@@ -205,10 +205,10 @@ async function away(name, options) {
   await shot('cailleach');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
   await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
-  check('beating her opens dreich days', await until(() => brae.state === 'over' && document.querySelector('.got')?.textContent.includes('Dreich')));
+  check('beating her opens dreich days', await until(() => brae.state === 'over' && document.querySelector('.got')?.textContent.includes('dreich')));
   await page.waitForTimeout(450);
   await shot('cailleach-won');
-  check('the whole result fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  check('every button on the result is in reach', await get(() => [...document.querySelectorAll('.end .btn')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })));
   const home = new URL('/', url).href;
   await page.route(home, (r) => r.fulfill({ contentType: 'text/html', body: 'the bothy' }));
   await page.click('text=Back to the bothy');
@@ -297,6 +297,65 @@ async function detours(name, options) {
   finish();
 }
 
+/** The third moor: the tide, the big one half way, the worm, the postcard, and staying out afterwards. */
+async function shore(name, options) {
+  const { page, check, get, until, shot, finish } = await open(name, options, { 'brae.deeds': ['bus', 'cailleach', 'worm'] });
+  const ready = async () => { while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); } };
+  const over = async () => { for (let i = 0; i < 40 && !(await get(() => brae.state === 'over')); i++) { await ready(); await page.waitForTimeout(250); } return get(() => brae.state === 'over'); };
+  await page.click('text=Settings');
+  await page.click('[name=gentle]');
+  check('the settings fit', await get(() => { const r = document.querySelector('.panel').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && (r.bottom <= innerHeight || document.querySelector('.veil').scrollHeight > innerHeight); }));
+  await shot('settings');
+  await page.click('text=Done');
+  await page.click('[aria-label="Drookit Haggis"]');
+  await page.click('text=The Drookit Strand');
+  await page.waitForTimeout(300);
+  await shot('strand-title');
+  if (!dir) await page.evaluate(() => brae.view.renderer.setPixelRatio(0.25));
+  await page.click('.title .btn');
+  check('runs on the strand', await until(() => brae.state === 'play' && brae.sim.time > 0.2 && brae.sim.place.id === 'strand' && brae.sim.breed.id === 'drookit'));
+  check('gently', await get(() => brae.sim.gentle));
+  await page.evaluate(() => { brae.sim.hp = brae.sim.maxHp = 1e6; brae.sim.tide.t = 0.1; });
+  check('the tide comes in', await until(() => brae.sim.tide.mode === 'in'));
+  await ready();
+  await page.evaluate(() => { brae.sim.time = 149.9; });
+  check('the big one gets a name and a bar', await until(() => brae.sim.chief && !document.querySelector('.boss').hidden && document.querySelector('.boss').textContent.includes('Laird')) || await get(() => brae.state === 'offer'));
+  await ready();
+  await shot('chief');
+  await page.evaluate(() => brae.sim.hit(brae.sim.chief.who, 1e9, 0, 0, 'test'));
+  check('and leaves a card for nothing', await until(() => document.querySelector('.offer h2, .veil h2')?.textContent.includes('for nothing')) || await get(() => brae.sim.gifts > 0));
+  await ready();
+  await page.evaluate(() => { brae.sim.time = 239.9; });
+  check('the worm arrives', await until(() => brae.sim.boss?.kind === 'worm'));
+  await page.evaluate(() => { brae.sim.tide.mode = 'going'; });
+  for (let i = 0; i < 40 && !(await get(() => brae.sim.boss.mode === 'beached')); i++) { await ready(); await page.waitForTimeout(250); }
+  check('and is left on the sand when the tide goes', await get(() => brae.sim.boss.mode === 'beached'));
+  await shot('worm');
+  await ready();
+  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
+  check('beating it shows the win', await over());
+  await page.waitForTimeout(450);
+  await shot('worm-won');
+  check('with a postcard', await get(() => { const c = document.querySelector('.postcard canvas'); return c?.width > 900 && c.getContext('2d').getImageData(500, 300, 1, 1).data[3] === 255; }));
+  const [card] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(() => null), page.click('.end button:has-text("postcard")')]);
+  check('to keep', options.hasTouch || card?.suggestedFilename() === 'wild-haggis.jpg');
+  check('and every button is in reach', await get(() => [...document.querySelectorAll('.end .row > *')].every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })));
+  await page.click('button:has-text("Stay out")');
+  check('he can stay out', await until(() => (brae.state === 'play' || brae.state === 'offer') && !brae.sim.over && brae.sim.boss === null));
+  await ready();
+  check('and the clock says who is next', await until(() => document.querySelector('.clock').textContent.includes('Bus due')));
+  await page.evaluate(() => { brae.sim.time = brae.sim.bossAt; });
+  for (let i = 0; i < 40 && !(await get(() => brae.sim.boss)); i++) { await ready(); await page.waitForTimeout(250); }
+  check('who turns up', await get(() => brae.sim.boss?.kind === 'bus'));
+  await ready();
+  await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
+  check('losing after a win is still a win', await over() && await get(() => document.querySelector('.end h2').textContent === 'That’s yir lot'));
+  await page.waitForTimeout(450);
+  await shot('stayed');
+  check('gentle runs keep no best time', await get(() => !Object.keys(localStorage).some((k) => k.includes('best') && /\d/.test(localStorage.getItem(k) ?? ''))));
+  finish();
+}
+
 async function keys(page) {
   const down = new Set();
   return async (x, z) => {
@@ -333,7 +392,7 @@ const screens = {
   'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
   'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours].filter((f) => !part || f.name === part).map((f) => f(name, o)));
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore].filter((f) => !part || f.name === part).map((f) => f(name, o)));
 await Promise.all(runs);
 await browser.close();
 await server.close();

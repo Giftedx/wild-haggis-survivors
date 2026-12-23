@@ -40,6 +40,9 @@ function fear(sim: Sim, range: number): { x: number; z: number; n: number } {
     const dz = sim.z - b.z;
     const d = Math.hypot(dx, dz) || 1;
     if (d < 5 && b.thaw <= 0) { x += (dx / d) * 2; z += (dz / d) * 2; n += 2; }
+  } else if (b?.kind === 'worm') {
+    const gap = sim.bossGap(sim.x, sim.z);
+    if (gap < 4 && b.mode !== 'beached') { x += ((sim.x - b.x) / (gap + 2)) * 0.6; z += ((sim.z - b.z) / (gap + 2)) * 0.6; n += 2; }
   } else if (b && (b.mode === 'charge' || b.mode === 'aim')) {
     // Step out of the coach's lane.
     const hx = Math.cos(b.heading);
