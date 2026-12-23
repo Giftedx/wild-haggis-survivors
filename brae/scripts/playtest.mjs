@@ -475,11 +475,14 @@ async function two(name, options) {
   await shot('two-met');
   await letGo();
   check('meeting round the back lights the cairn', await get(() => brae.sim.lit[0] && brae.sim.stats.meets === 1));
+  // No new cards for a bit, or they'd get the tap.
+  await get(() => { brae.sim.oats = -1e6; });
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
   await until(() => !brae.sim.pal.airborne && brae.sim.pal.leapWait <= 0 && brae.sim.pal.tumble <= 0, 5000);
   if (cdp) await page.touchscreen.tap(width * 0.8, height * 0.6);
   else await page.keyboard.press('Enter');
   check('the second one leaps by himself', await until(() => brae.sim.pal.airborne || brae.sim.pal.leapWait > 0, 5000) && await get(() => !brae.sim.airborne));
+  await get(() => { brae.sim.oats = 0; });
   check('nobody is out of the picture', await get(() => [brae.sim, brae.sim.pal].every((r) => brae.view.where(r.x, r.y + 1, r.z))));
   await get(() => brae.skip(75, 'sunwise'));
   await page.waitForTimeout(700);
