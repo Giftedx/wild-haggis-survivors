@@ -413,10 +413,10 @@ function standing(place: Place): THREE.Mesh {
         const star = Array.from({ length: 5 }, (_, k) => new THREE.ConeGeometry(0.11, 0.42, 4).scale(1, 1, 0.5).translate(0, 0.19, 0).rotateX(Math.PI / 2).rotateY((k / 5) * 6.283));
         parts.push(paintedGeometry(mergeGeometries(star)!.rotateY(i).translate(x, y + 0.06, z), dark ? 0xe0683a : 0xb8486a));
       } else if (kind === 1) parts.push(paintedGeometry(new THREE.CylinderGeometry(0.06, 0.1, 1.1 + big, 5).rotateZ(1.5).rotateY(i).translate(x, y + 0.1, z), 0xb7a58c));
-      else parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.12, z), dark ? 0x6d6a66 : 0x5c5a5a, 0x5f7034, 0.6));
+      else parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.12, z), dark ? 0x7d7a74 : 0x6e6c6a, 0x5f7034, 0.6));
       continue;
     }
-    parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), dark ? 0x8a857c : 0x74706c, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7));
+    parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), snow ? (dark ? 0xc0c6d2 : 0xaeb4c2) : dark ? 0x9a958a : 0x878279, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7));
   }
   const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   m.castShadow = m.receiveShadow = true;
@@ -460,7 +460,7 @@ function croft(place: Place): Croft {
   }
   // Peats stacked for the winter, and a dyke round the front.
   for (let i = 0; i < 18; i++) parts.push(box(0.5, 0.2, 0.34, 3.75 + (i % 3) * 0.1, 0.1 + Math.floor(i / 6) * 0.21, -1.1 + (i % 6) * 0.38, i % 2 ? 0x3a2818 : 0x4a2e18));
-  for (let i = 0; i < 14; i++) if (i !== 6 && i !== 7) parts.push(capped(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), 0x86827a, place.winter ? 0xf4f8fc : 0x8a9350, 0.6));
+  for (let i = 0; i < 14; i++) if (i !== 6 && i !== 7) parts.push(capped(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), place.winter ? 0xb8bcc6 : 0x968f84, place.winter ? 0xf4f8fc : 0x8a9350, 0.6));
   if (place.tidal) {
     for (let i = 0; i < 4; i++) parts.push(paintedGeometry(new THREE.CylinderGeometry(1.2 - i * 0.12, 1.32 - i * 0.12, 2.1, 12).translate(-2.2, 1 + i * 2.1, -2.9), i % 2 ? 0xc42a34 : 0xf6f2e8));
     parts.push(paintedGeometry(new THREE.CylinderGeometry(1.15, 1.0, 0.25, 12).translate(-2.2, 8.5, -2.9), 0x2b2830), paintedGeometry(new THREE.ConeGeometry(0.95, 0.9, 10).translate(-2.2, 10.15, -2.9), 0xc42a34));

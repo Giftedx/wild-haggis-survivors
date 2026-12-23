@@ -791,7 +791,7 @@ export class Sim {
     const e: Enemy = {
       id: this.nextId++, kind, x, y, z, px: x, py: y, pz: z,
       heading: Math.atan2(this.z - z, this.x - x),
-      hp: def.hp * toughness(this.time) * (this.dreich ? DREICH.toughness : 1) * (this.twist === 'loaded' ? 1.2 : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
+      hp: def.hp * toughness(this.time) * (1 + LATE.tough * this.beaten) * (this.dreich ? DREICH.toughness : 1) * (this.twist === 'loaded' ? 1.2 : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
       phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, hurry: 0, pace: def.speed, big: 1,
     };
     this.enemies.push(e);
@@ -1168,7 +1168,7 @@ export class Sim {
             this.events.push({ t: 'ram', x: e.x, z: e.z, v: 1 });
           }
         } else if (this.grace <= 0) {
-          this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * sting(this.time) * (this.dreich ? DREICH.sting : 1));
+          this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * sting(this.time) * (1 + LATE.sting * this.beaten) * (this.dreich ? DREICH.sting : 1));
           e.kx -= (dx / d) * 8;
           e.kz -= (dz / d) * 8;
         }

@@ -253,6 +253,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .gots.many { grid-template-columns: 1fr; gap: 5px; }
   .end .row { gap: 9px; }
   .end .btn { min-height: 46px; padding: 6px 15px; font-size: calc(18px * var(--k)); }
+  .panel .row { gap: 9px; margin-top: 14px; }
+  .panel .btn.plain { min-height: 46px; padding: 6px 12px; font-size: calc(17px * var(--k)); }
   .postcard { max-width: 224px; margin: 0 auto 12px; }
   .postcard .btn { margin-top: 10px; }
   .end header { padding: 16px 26px 14px; }
@@ -331,4 +333,5 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .panel:not(.list) { width: min(690px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
   .panel:not(.list) > :is(h2, .row, .hint) { grid-column: 1 / -1; }
 }
+@media (min-width: 721px) and (min-height: 521px) { .end.won dl { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

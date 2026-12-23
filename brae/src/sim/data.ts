@@ -327,8 +327,8 @@ export const HUNT_TIME = 60;
 export const CHIEF = { at: 150, later: 35, hp: 6, size: 1.75 } as const;
 export type ChiefKind = 'coo' | 'snowman' | 'partan';
 
-/** Staying out after you have won: how long till the next one turns up, and how much worse each is. */
-export const LATE = { every: 100, worse: 0.5 } as const;
+/** Staying out after you have won: how long till the next one turns up, and how much worse it all is for each you have beaten. */
+export const LATE = { every: 100, worse: 0.75, tough: 0.8, sting: 0.7 } as const;
 
 /** Bowl over this many in one go and folk will talk. */
 export const STREAK = 12;
