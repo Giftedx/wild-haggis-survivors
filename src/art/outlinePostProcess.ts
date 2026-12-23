@@ -1,24 +1,24 @@
 /**
- * Post-process outline -- stamps a 1px dark border around any baked
- * sprite texture using RenderTexture.  Called once per texture key
- * immediately after the Graphics-based bake writes it into the
- * TextureManager.
+ * Post-process border -- gives any baked sprite texture a 1px margin on each
+ * side and firms up its soft edges. Called once per texture key immediately
+ * after the Graphics-based bake writes it into the TextureManager.
+ *
+ * This was written to draw a dark outline. Phaser 4 buffers the draws of a
+ * RenderTexture, so all of the copies landed on the centre without their tint,
+ * and no outline has shown since. The look that players know is kept here.
  */
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
 
-/** 8-direction offsets for 1px outline. */
-const OFFSETS: ReadonlyArray<[number, number]> = [
-  [-1, -1], [0, -1], [1, -1],
-  [-1,  0],          [1,  0],
-  [-1,  1], [0,  1], [1,  1],
-];
-
-/** Dark moor-green tint for outline. */
-const OUTLINE_TINT = 0x0a1408;
+/** Eight outline copies and the sprite itself, all on the centre. */
+const COPIES = 9;
 
 /**
- * Replace the texture at `textureKey` with an outlined version that is
- * 2px wider and 2px taller (1px border on each side).
+ * Replace the texture at `textureKey` with a version that is 2px wider and
+ * 2px taller.
+ *
+ * The result is a canvas, not a RenderTexture: the browser can drop the WebGL
+ * context (a phone does it when you switch apps), and Phaser can only upload
+ * again what still exists outside of graphics memory.
  */
 export function applyOutline(
   scene: Phaser.Scene,
@@ -26,39 +26,16 @@ export function applyOutline(
   width: number,
   height: number,
 ): void {
-  const rt = scene.make.renderTexture(
-    { width: width + 2, height: height + 2 },
-    false,
-  );
+  const source = scene.textures.get(textureKey).getSourceImage() as HTMLCanvasElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = width + 2;
+  canvas.height = height + 2;
+  const ctx = canvas.getContext('2d')!;
+  for (let i = 0; i < COPIES; i++) ctx.drawImage(source, 1, 1);
 
-  const stamp = new Phaser.GameObjects.Image(scene, 0, 0, textureKey);
-  stamp.setOrigin(0, 0);
-
-  // Stamp dark-tinted copies at 8 offsets
-  stamp.setTint(OUTLINE_TINT).setTintMode(Phaser.TintModes.FILL);
-  for (const [dx, dy] of OFFSETS) {
-    stamp.setPosition(1 + dx, 1 + dy);
-    rt.draw(stamp);
-  }
-
-  // Stamp original (no tint) on top, centred
-  stamp.clearTint();
-  stamp.setPosition(1, 1);
-  rt.draw(stamp);
-
-  // Phaser 4: RenderTexture buffers draw commands; flush before saveTexture.
-  rt.render();
-
-  // Replace the original texture with the outlined version.
-  // saveTexture rejects duplicate keys, so remove first.
-  if (scene.textures.exists(textureKey)) {
-    scene.textures.remove(textureKey);
-  }
-  rt.saveTexture(textureKey);
-
-  // Cleanup
-  stamp.destroy();
-  rt.destroy();
+  // addCanvas rejects duplicate keys, so remove the original first.
+  scene.textures.remove(textureKey);
+  scene.textures.addCanvas(textureKey, canvas);
 }
 
 /**
@@ -80,14 +57,8 @@ const OUTLINE_SKIP = new Set([
  * Apply outlines to every texture key that appeared since `before` was
  * captured, skipping any key in the OUTLINE_SKIP set.
  *
- * Skipped entirely in sprite-export mode (`?export=sprites`): each
- * `applyOutline` call mounts its own `RenderTexture`, and 200+ FBO
- * creations in a row trip headless Chromium's framebuffer-attachment
- * limit ("Framebuffer Unsupported" pageerror → context lost). The
- * exported atlas PNG renders bare sprites in that mode — still a useful
- * visual reference. Production / dev / playtest paths run with the
- * outline pass on, unchanged. See memory
- * `reference_atlas_export_phaser4_limit.md` for the failure trace.
+ * Skipped entirely in sprite-export mode (`?export=sprites`): the exported
+ * atlas PNG shows bare sprites.
  */
 export function outlineNewTextures(
   scene: Phaser.Scene,
