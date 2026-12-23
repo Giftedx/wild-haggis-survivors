@@ -181,7 +181,8 @@ function countActive(group: Phaser.GameObjects.Group): number {
 }
 
 function updateHud(scene: GameScene): void {
-  if (!hudText) {
+  // `active` goes false when the run that made the text has ended.
+  if (!hudText?.active) {
     hudText = scene.add.text(10, 10, '', {
       fontFamily: 'monospace',
       fontSize: '14px',

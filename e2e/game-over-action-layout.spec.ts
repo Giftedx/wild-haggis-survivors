@@ -99,15 +99,23 @@ test.describe('GameOver action/link layout', () => {
 
     await page.waitForTimeout(1_800);
 
+    // The buttons stay at the bottom of the screen and everything else scrolls
+    // behind them, so look at the end of the page: that is where they could cover something.
+    await page.mouse.move(195, 300);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(200);
+
     const layout = await page.evaluate(() => {
       const g = (window as unknown as { game?: PhaserGameLike }).game;
-      const over = g?.scene.getScene('GameOver') as { children?: { list?: unknown[] } } | undefined;
+      const over = g?.scene.getScene('GameOver') as { children?: { list?: unknown[] }; cameras: { main: { scrollY: number } } } | undefined;
+      const scrollY = over?.cameras.main.scrollY ?? 0;
       const children = over?.children?.list ?? [];
       const toBounds = (obj: unknown): BoundsLike | null => {
         const candidate = obj as { getBounds?: () => { x: number; y: number; width: number; height: number; bottom: number } };
         if (typeof candidate.getBounds !== 'function') return null;
         const b = candidate.getBounds();
-        return { x: b.x, y: b.y, w: b.width, h: b.height, bottom: b.bottom };
+        const up = scrollY * ((obj as { scrollFactorY?: number }).scrollFactorY ?? 1);
+        return { x: b.x, y: b.y - up, w: b.width, h: b.height, bottom: b.bottom - up };
       };
       const items = children.map((obj) => {
         const candidate = obj as { type?: string; text?: string; depth?: number; x?: number; y?: number };
@@ -121,7 +129,7 @@ test.describe('GameOver action/link layout', () => {
         };
       });
       const buttonRects = items
-        .filter((item) => item.type === 'Rectangle' && item.depth === 203 && item.y > 520)
+        .filter((item) => item.type === 'Rectangle' && item.depth === 211 && item.y > 520)
         .sort((a, b) => a.x - b.x);
       const labels = ['NEXT RUN', 'GOLD SHOP', "TAE GRAN'S"].map((text) => items.find((item) => item.text === text));
       const seed = items.find((item) => item.text.startsWith('Seed: TEST-1234-MIST'));
@@ -143,9 +151,10 @@ test.describe('GameOver action/link layout', () => {
 
     const actionTop = Math.min(...layout.buttonRects.map((rect) => rect.bounds!.y));
     const actionBottom = Math.max(...layout.buttonRects.map((rect) => rect.bounds!.bottom));
-    expect(layout.seed?.bounds?.bottom, 'seed row stays above share/postcard links').toBeLessThan((layout.postcard?.bounds?.y ?? 0) - 4);
-    expect(layout.share?.bounds?.bottom, 'share link stays above the action row').toBeLessThan(actionTop - 24);
-    expect(layout.tale?.bounds?.y, 'Wee Tale sits below the action row').toBeGreaterThan(actionBottom + 8);
-    expect(layout.tale?.bounds?.bottom, 'Wee Tale remains on-screen').toBeLessThanOrEqual(664);
+    expect(actionBottom, 'the action row is on-screen').toBeLessThanOrEqual(664);
+    expect(layout.seed?.bounds?.bottom, 'seed row stays above share/postcard links').toBeLessThanOrEqual((layout.postcard?.bounds?.y ?? 0) + 1);
+    expect(layout.share?.bounds?.bottom, 'share link stays above the Wee Tale').toBeLessThanOrEqual((layout.tale?.bounds?.y ?? 0) + 1);
+    expect(layout.tale?.bounds?.y, 'Wee Tale can be scrolled on-screen').toBeGreaterThan(0);
+    expect(layout.tale?.bounds?.bottom, 'Wee Tale clears the action row').toBeLessThan(actionTop - 4);
   });
 });

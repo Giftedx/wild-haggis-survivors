@@ -28,7 +28,7 @@ export function createResultStat(
   delay: number,
   uiScale: number,
   isNewBest?: boolean,
-): void {
+): Phaser.GameObjects.Text[] {
   const labelText = scene.add
     .text(x, y, label,
       textStyle('label', { fontSize: '12px', color: COLORS_CSS.TEXT_SUBTITLE }),
@@ -68,7 +68,9 @@ export function createResultStat(
       delay: delay + 200,
       ease: 'Back.easeOut',
     });
+    return [labelText, valueText, badge];
   }
+  return [labelText, valueText];
 }
 
 export function createResultActionButton(

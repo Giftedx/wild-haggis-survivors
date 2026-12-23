@@ -19,10 +19,9 @@ export function addBanterFrequencyRow(ctx: SettingsRowContext): void {
   const { width } = ctx.scene.scale;
   const { y, rowStep } = ctx.takeRowY();
 
-  ctx.addRowLabel(t('ui.settings.banter_frequency'), y);
-
   const chipW = ctx.isNarrowLayout() ? 104 : 110;
   const chipH = 26;
+  ctx.addRowLabel(t('ui.settings.banter_frequency'), y, ctx.rightControlCenter(chipW) - (chipW / 2) * ctx.uiScale);
   const cx = ctx.rightControlCenter(chipW);
   const cy = y + 18;
   const initialStyle = banterChipStyle(ctx.working.banterFrequency);

@@ -10,6 +10,7 @@
 import { audio } from '../../systems/AudioSystem';
 import { t } from '../../core/i18n';
 import { createGameButton } from '../../ui/gameButton';
+import { fitWidth } from '../../ui/smallScreen';
 import { performSettingsReset } from '../settingsResetAction';
 import type { SettingsManager } from '../../core/SettingsManager';
 import type { SettingsRowContext } from './rowContext';
@@ -17,6 +18,8 @@ import type { SettingsRowContext } from './rowContext';
 export interface AddResetChipDeps {
   /** Y coordinate inline with the BACK button. */
   y: number;
+  /** Tight layout: the bottom bar stays on screen while the rows scroll. */
+  pinned?: { x: number; scale: number };
   settingsManager: Pick<SettingsManager, 'reset' | 'load'>;
   /** Restart fn — called after `performSettingsReset` flushes defaults. */
   restartScene: () => void;
@@ -45,6 +48,13 @@ export function addResetChip(ctx: SettingsRowContext, deps: AddResetChipDeps): v
   btn.setScale(ctx.uiScale).setDepth(21);
   txt.setScale(ctx.uiScale).setDepth(22);
 
+  // Beside a BACK button that has moved over to make room for larger text.
+  const pinned = deps.pinned;
+  if (pinned) {
+    btn.setX(pinned.x).setScale(pinned.scale).setScrollFactor(0);
+    fitWidth(txt.setX(pinned.x).setScale(pinned.scale), btn.displayWidth - 8).setScrollFactor(0);
+  }
+
   const doReset = () => {
     audio.playClick();
     performSettingsReset({
@@ -58,8 +68,10 @@ export function addResetChip(ctx: SettingsRowContext, deps: AddResetChipDeps): v
   txt.on('pointerdown', doReset);
 
   const mark = ctx.scene.add
-    .rectangle(cx, deps.y, chipW + 10, chipH + 6, 0x000000, 0)
-    .setStrokeStyle(0);
+    .rectangle(btn.x, deps.y, btn.displayWidth + 10, btn.displayHeight + 6, 0x000000, 0)
+    .setStrokeStyle(0)
+    .setScrollFactor(btn.scrollFactorX)
+    .setDepth(pinned ? 23 : 0);
   ctx.gpRows.push({
     kind: 'toggle',
     toggle: doReset,

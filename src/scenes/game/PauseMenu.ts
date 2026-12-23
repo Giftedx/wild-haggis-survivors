@@ -32,6 +32,7 @@ import {
 import { resolveToggleTextColor } from '../toggleTextPalette';
 import { createGameButton, resolveTierBorder, type ButtonTier } from '../../ui/gameButton';
 import { textStyle } from '../../ui/typography';
+import { fitWidth, flowRows, installMenuScroll, isTightLayout, showInMenu, type MenuScroll } from '../../ui/smallScreen';
 import { audio } from '../../systems/AudioSystem';
 import { filterHaggisName } from '../../utils/filterHaggisName';
 import { saveScreenshot } from '../../utils/screenshot';
@@ -123,6 +124,7 @@ export class PauseMenu {
   private domFocusLayer: DomFocusLayer | null = null;
   /** T407 — keyboard/gamepad row focus (Phaser stroke + DOM sync). */
   private pauseFocusEntries: PauseFocusEntry[] = [];
+  private menuScroll: MenuScroll | null = null;
   private focusedPauseIndex = -1;
   private pauseKeyHandler?: (e: KeyboardEvent) => void;
   private pauseGamepadUpdateHandler: (() => void) | null = null;
@@ -140,13 +142,26 @@ export class PauseMenu {
     let refreshPauseDomActions: () => void = () => {};
     this.pauseFocusEntries = [];
     this.focusedPauseIndex = -1;
-    const { x, y, width, height } = this.hooks.getUiViewport();
+    const viewport = this.hooks.getUiViewport();
+    const { x, y, width, height, zoom } = viewport;
     const d = 250;
     const scene = this.scene;
     const prefs = this.settings.load();
     const hc = prefs.highContrastUi;
     const uiScale = prefs.uiScale;
     const style = resolvePauseMenuStyle(height, hc);
+    /** Phones and larger text: rows are laid out one under the other at the end. */
+    const tight = isTightLayout(width * zoom, height * zoom, uiScale);
+    const tightWrap = tight ? { wordWrap: { width: (width - 20) / uiScale } } : {};
+    const statusRows: Phaser.GameObjects.Text[] = [];
+    const relicRows: Array<[Phaser.GameObjects.Rectangle, Phaser.GameObjects.Text]> = [];
+    const buttonRows: Array<[Phaser.GameObjects.Rectangle, Phaser.GameObjects.Text]> = [];
+    const referenceRows: Phaser.GameObjects.Text[] = [];
+    /** Shows a text and remembers which part of the tight layout it belongs to. */
+    const addTo = (group: Phaser.GameObjects.Text[], text: Phaser.GameObjects.Text): void => {
+      group.push(text);
+      this.elements.push(text);
+    };
     const pushRectFocus = (
       rect: Phaser.GameObjects.Rectangle,
       tier: ButtonTier,
@@ -186,7 +201,7 @@ export class PauseMenu {
       scene.add.rectangle(x + width / 2, y + height / 2, width, height, COLORS.BG_DARK, style.backdropAlpha)
         .setScrollFactor(0).setDepth(d).setInteractive()
     );
-    this.elements.push(
+    addTo(statusRows,
       scene.add.text(x + width / 2, y + height * 0.18, t('ui.pause.title'),
         textStyle('heading', { fontSize: style.titlePx, color: style.titleColor }),
       ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
@@ -207,16 +222,18 @@ export class PauseMenu {
         currentRunName = filtered;
         this.hooks.setRunName?.(filtered);
         nameText.setText(t('ui.pause.name_header', { name: filtered }) + '  ✎');
+        if (tight) fitWidth(nameText, width - 16);
       };
       nameText.on('pointerdown', doRename);
       pushTextFocus(nameText, () => COLORS_CSS.STATUS_TAN, doRename);
-      this.elements.push(nameText);
+      if (tight) fitWidth(nameText, width - 16);
+      addTo(statusRows, nameText);
     }
     const quipIndex = Phaser.Math.Between(1, 8);
     const quip = t(`ui.pause.quip_${quipIndex}`);
-    this.elements.push(
+    addTo(statusRows,
       scene.add.text(x + width / 2, y + height * 0.26, quip,
-        textStyle('subtitle', { fontSize: '14px', color: COLORS_CSS.STATUS_TAN }),
+        textStyle('subtitle', { fontSize: '14px', color: COLORS_CSS.STATUS_TAN, align: 'center', ...tightWrap }),
       ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
     );
 
@@ -236,18 +253,18 @@ export class PauseMenu {
       variantLabel: this.hooks.getVariantLabel?.(),
       runeLabels: this.hooks.getRuneLabels?.(),
     });
-    this.elements.push(
+    addTo(statusRows,
       scene.add.text(x + width / 2, y + height * 0.34, statLines.join('\n'), {
-        ...textStyle('body', { fontSize: '14px', color: COLORS_CSS.COOL_GREY, align: 'center' }),
+        ...textStyle('body', { fontSize: '14px', color: COLORS_CSS.COOL_GREY, align: 'center', ...tightWrap }),
         lineSpacing: 6,
       }).setOrigin(0.5).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
     );
 
     const curseLine = this.hooks.getActiveCurseLine?.() ?? null;
     if (curseLine) {
-      this.elements.push(
+      addTo(statusRows,
         scene.add.text(x + width / 2, y + height * 0.415, curseLine,
-          textStyle('label', { color: resolvePauseCurseLineColor(hc), align: 'center' }),
+          textStyle('label', { color: resolvePauseCurseLineColor(hc), align: 'center', ...tightWrap }),
         ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
       );
     }
@@ -280,6 +297,7 @@ export class PauseMenu {
       pushRectFocus(rect, 'secondary', doRelic);
       this.elements.push(rect);
       this.elements.push(lbl);
+      relicRows.push([rect, lbl]);
     };
     if (this.hooks.isWhiskyDramAvailable?.() === true) {
       renderActiveRelicButton(
@@ -306,9 +324,9 @@ export class PauseMenu {
     resumeLabel.setScrollFactor(0).setDepth(d + 2);
     this.elements.push(resumeBtn);
     this.elements.push(resumeLabel);
-    this.elements.push(
+    addTo(referenceRows,
       scene.add.text(x + width / 2, resumeY + Math.round(30 * uiScale), t('ui.pause.keys_resume'),
-        textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE }),
+        textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE, align: 'center', ...tightWrap }),
       ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 2).setScale(uiScale)
     );
 
@@ -343,14 +361,14 @@ export class PauseMenu {
       eliteAffixTop,
       `${t('ui.pause.elite_affix_heading')}\n${eliteAffixLines.join('\n')}`,
       {
-        ...textStyle('small', { fontSize: style.shortViewport ? '9px' : '10px', color: resolvePauseEliteRefColor(hc), align: 'center', wordWrap: { width: Math.max(200, (width - 56) / Math.max(1, uiScale)) } }),
+        ...textStyle('small', { fontSize: style.shortViewport ? '9px' : '10px', color: resolvePauseEliteRefColor(hc), align: 'center', wordWrap: { width: Math.max(200, (width - 56) / Math.max(1, uiScale)) }, ...tightWrap }),
         lineSpacing: 2,
       },
     ).setOrigin(0.5, 0).setScrollFactor(0).setDepth(d + 1).setScale(uiScale);
-    if (eliteText.height > maxEliteH) {
+    if (!tight && eliteText.height > maxEliteH) {
       eliteText.setCrop(0, 0, eliteText.width, maxEliteH);
     }
-    this.elements.push(eliteText);
+    addTo(referenceRows, eliteText);
 
     let sfxOn = prefs.sfxVolume > 0.001;
     const sfxLabel = (on: boolean) =>
@@ -414,12 +432,12 @@ export class PauseMenu {
         }
         passiveList = rows.join('\n');
       }
-      this.elements.push(
+      addTo(referenceRows,
         scene.add.text(
           x + width / 2, passiveBottomY,
           `${t('ui.pause.passives_heading')}\n${passiveList}`,
           {
-            ...textStyle('label', { fontSize: '12px', color: COLORS_CSS.LEGENDARY, align: 'center' }),
+            ...textStyle('label', { fontSize: '12px', color: COLORS_CSS.LEGENDARY, align: 'center', ...tightWrap }),
             lineSpacing: 3,
           },
         ).setOrigin(0.5, 1).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
@@ -439,6 +457,7 @@ export class PauseMenu {
       clipLabel.setScrollFactor(0).setDepth(d + 2);
       this.elements.push(clipBtn);
       this.elements.push(clipLabel);
+      buttonRows.push([clipBtn, clipLabel]);
     }
 
     if (saveScreenshotY !== null) {
@@ -454,6 +473,7 @@ export class PauseMenu {
       ssLabel.setScrollFactor(0).setDepth(d + 2);
       this.elements.push(ssBtn);
       this.elements.push(ssLabel);
+      buttonRows.push([ssBtn, ssLabel]);
     }
 
     const { rect: quitBtn, label: quitLabel } = createGameButton(scene, {
@@ -466,6 +486,33 @@ export class PauseMenu {
     quitLabel.setScrollFactor(0).setDepth(d + 2);
     this.elements.push(quitBtn);
     this.elements.push(quitLabel);
+    buttonRows.push([quitBtn, quitLabel]);
+
+    if (tight) {
+      for (const [rect, label] of [[resumeBtn, resumeLabel] as const, ...relicRows, ...buttonRows]) {
+        fitWidth(label, rect.displayWidth - 12);
+      }
+      fitWidth(sfxText, width / 2 - 12).setX(x + width / 4);
+      fitWidth(musicText, width / 2 - 12).setX(x + width * 3 / 4);
+      const rows = [
+        ...statusRows.map((text) => [text]),
+        ...relicRows,
+        [resumeBtn, resumeLabel],
+        [sfxText, musicText],
+        ...buttonRows,
+        ...referenceRows.map((text) => [text]),
+      ];
+      const contentBottom = flowRows(rows, y + 14, 10) + 12;
+      const spare = y + height - contentBottom;
+      if (spare > 0) for (const row of rows) for (const o of row) o.y += spare / 2;
+      const moving = rows.flat().map((o) => ({ o, y: o.y }));
+      this.menuScroll = installMenuScroll(scene, {
+        contentBottom,
+        view: viewport,
+        depth: d + 3,
+        apply: (scroll) => { for (const m of moving) m.o.y = m.y - scroll; },
+      });
+    }
 
     const buildPauseDomActions = (): DomFocusAction[] =>
       buildPauseMenuDomFocusActions({
@@ -558,6 +605,13 @@ export class PauseMenu {
       direction,
     );
     this.applyPauseFocus();
+    this.showPauseFocus();
+  }
+
+  private showPauseFocus(): void {
+    const entry = this.pauseFocusEntries[this.focusedPauseIndex];
+    const target = entry?.rect ?? entry?.text;
+    if (target) showInMenu(this.scene, target);
   }
 
   private activatePauseFocused(): void {
@@ -652,6 +706,7 @@ export class PauseMenu {
         if (row?.disabled) return;
         this.focusedPauseIndex = index;
         this.applyPauseFocusVisualsOnly();
+        this.showPauseFocus();
       },
     });
   }
@@ -711,6 +766,8 @@ export class PauseMenu {
   }
 
   close(): void {
+    this.menuScroll?.destroy();
+    this.menuScroll = null;
     this.uninstallPauseKeyboardShortcuts();
     this.uninstallPauseGamepadShortcuts();
     this.pauseFocusEntries = [];

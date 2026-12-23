@@ -19,6 +19,8 @@ You play a wild haggis with one famously uneven set of legs, so every input drif
 
 Built with **Phaser 4** + **TypeScript** + **Vite**. The game draws every sprite in code at boot. It ships no external image assets. The game ships 28 haggis variants, 36 weapons with 20 evolution recipes, and 25 biomes with their own hazards. Every run carries a seed, so finished runs replay deterministically. A procedural Highland music engine plays the score. A Scots translation ships behind CI parity fences.
 
+A new 3D game is being made beside this one, in [`brae/`](brae/README.md). It is not on the site yet.
+
 ## A wee look
 
 | | |
@@ -184,4 +186,4 @@ This is a solo-dev project. The conventions, voice, and tone matter as much as t
 
 MIT. See [`LICENSE`](LICENSE).
 
-Canonical home: **[ha.ggis.xyz/wild](https://ha.ggis.xyz/wild)**. The game builds with Vite `base: '/wild/'`. It mounts under the [`ha-ggis-hub`](https://github.com/Giftedx/ha-ggis-hub) Cloudflare Pages project at the `/wild/` sub-path. The hub owns the domain and copies WHS into its `dist/wild/` at deploy time. There is no separate root-served standalone deployment. The dev server and Playwright preview also run under the `/wild/` base. See the hub repo's `docs/DEPLOYMENT.md` for the combined build + `wrangler pages deploy` flow.
+Canonical home: **[ha.ggis.xyz/wild](https://ha.ggis.xyz/wild)**. The game builds with Vite `base: '/wild/'`. It mounts under the [`ha-ggis-hub`](https://github.com/Giftedx/ha-ggis-hub) Cloudflare Pages project at the `/wild/` sub-path. The hub owns the domain and copies WHS into its `dist/wild/` at deploy time. There is no separate root-served standalone deployment. The dev server and Playwright preview also run under the `/wild/` base. To build for another path, set `WHS_BASE`, e.g. `WHS_BASE=/wild-survivors/ npm run build` (use the same value for `npm run test:e2e`). See the hub repo's `docs/DEPLOYMENT.md` for the combined build + `wrangler pages deploy` flow.

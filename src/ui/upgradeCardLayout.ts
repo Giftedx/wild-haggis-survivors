@@ -65,3 +65,41 @@ export function computeUpgradeCardLayout(input: UpgradeCardLayoutInput): Upgrade
 
   return { cardW, cardH, gap, startX, cardY };
 }
+
+/** Tallest a card gets in the phone layout; extra height stays empty. */
+export const UPGRADE_ROW_MAX_H = 150;
+
+export interface UpgradeRowLayout {
+  rowW: number;
+  rowH: number;
+  centerX: number;
+  /** y-centre of each card, top to bottom. */
+  centerYs: number[];
+}
+
+/**
+ * Phone layout: full-width cards, one under the other, sharing the space
+ * between the title and the reroll button.
+ */
+export function computeUpgradeRowLayout(input: {
+  left: number;
+  width: number;
+  /** Bottom of the title block. */
+  top: number;
+  /** Top of the reroll button, or the bottom of the screen. */
+  bottom: number;
+  cardCount: number;
+}): UpgradeRowLayout {
+  const { left, width, top, bottom, cardCount } = input;
+  const gap = 8;
+  const space = bottom - top - gap * (cardCount + 1);
+  const rowH = Math.min(UPGRADE_ROW_MAX_H, Math.floor(space / cardCount));
+  const used = rowH * cardCount + gap * (cardCount - 1);
+  const first = top + (bottom - top - used) / 2 + rowH / 2;
+  return {
+    rowW: width - 20,
+    rowH,
+    centerX: left + width / 2,
+    centerYs: Array.from({ length: cardCount }, (_, i) => first + i * (rowH + gap)),
+  };
+}

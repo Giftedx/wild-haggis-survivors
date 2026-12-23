@@ -92,6 +92,7 @@ export function wireWeaponSystemListeners(inputs: WireWeaponSystemListenersInput
     ) => {
       enemyKillHandler.handle(x, y, xpValue, enemyKey, wasBoss, wasElite, eliteAffixId);
       if (wasElite && !wasBoss) onNamedEliteKilled();
+      if (!wasBoss) player.bankWhiskyKill();
     },
   );
 

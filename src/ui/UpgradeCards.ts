@@ -6,7 +6,8 @@ import { UpgradeCard, RARITY_COLORS } from '../data/upgrades';
 import { getCameraViewport } from './cameraViewport';
 import { getSettingsManager } from '../core/SettingsManager';
 import { resolveCardRarityGlowStyle } from './cardRarityGlowStyle';
-import { computeUpgradeCardLayout } from './upgradeCardLayout';
+import { computeUpgradeCardLayout, computeUpgradeRowLayout } from './upgradeCardLayout';
+import { fitWidth, NARROW_SCREEN_PX } from './smallScreen';
 import { numberToCssColor } from '../utils/colorFormat';
 import { TWEEN_INFINITE_BREATHE } from '../utils/tweenPresets';
 import { legendaryTrailSpec, resolveRarityPillPulseSpec } from './upgradeCardCelebration';
@@ -14,6 +15,15 @@ import { createDomFocusLayer, type DomFocusLayer } from './domFocusLayer';
 import { buildUpgradeCardsDomFocusActions } from './upgradeCardsDomFocusActions';
 import { bindHubMenuKeyboardNav } from './hubMenuKeyboardNav';
 import { GamepadMenuNav, type GamepadMenuEntry } from '../utils/GamepadMenuNav';
+
+const FRAME_KEY_BY_RARITY: Record<string, string> = {
+  common: 'ui_card_frame_common',
+  uncommon: 'ui_card_frame_uncommon',
+  rare: 'ui_card_frame_rare',
+  legendary: 'ui_card_frame_legendary',
+  mythic: 'ui_card_frame_mythic',
+  rune: 'ui_card_frame_rune',
+};
 
 /**
  * UpgradeCards — renders 3 selectable upgrade cards on level-up.
@@ -120,7 +130,9 @@ export class UpgradeCardsUI {
     const titleHover = this.highContrastUi ? '#fff1a6' : '#ffcc44';
     const subtitleColor = this.highContrastUi ? '#d8dfe8' : '#aaaaaa';
 
-    const { x: left, y: top, width, height } = this.getUiViewport();
+    const { x: left, y: top, width, height, zoom } = getCameraViewport(this.scene);
+    // On a phone, held either way, cards side by side are too narrow to read.
+    const stacked = width * zoom < NARROW_SCREEN_PX || height * zoom < NARROW_SCREEN_PX;
     const depth = 200;
     const centerX = left + width / 2;
     const centerY = top + height / 2;
@@ -148,9 +160,15 @@ export class UpgradeCardsUI {
       fontFamily: 'monospace', fontSize: this.fs(18), color: subtitleColor,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     this.elements.push(subtitle);
+    if (stacked) {
+      title.setFontSize(height < 350 ? 22 : this.fs(26)).setOrigin(0.5, 0).setY(top + 8);
+      fitWidth(title, width - 16);
+      subtitle.setFontSize(height < 350 ? 12 : this.fs(13)).setOrigin(0.5, 0).setY(title.y + title.displayHeight);
+      fitWidth(subtitle, width - 16);
+    }
 
     const rerollEligible = this.rerollsLeft > 0 && this.onReroll !== null && !opts?.hideReroll;
-    const rerollY = top + height - Math.round(48 * this.uiScale);
+    const rerollY = top + height - (stacked ? 14 + Math.round(12 * this.uiScale) : Math.round(48 * this.uiScale));
 
     const triggerReroll = (): void => {
       if (this.rerollsLeft <= 0) return;
@@ -168,6 +186,7 @@ export class UpgradeCardsUI {
         backgroundColor: '#2a2a3a', padding: { x: 16, y: 8 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 3)
         .setInteractive({ useHandCursor: true });
+      if (stacked) fitWidth(rerollBtn, width - 16);
       this.elements.push(rerollBtn);
 
       rerollBtn.on('pointerover', () => rerollBtn.setColor(titleHover));
@@ -180,22 +199,37 @@ export class UpgradeCardsUI {
     }
 
     // Card layout — responsive maths extracted to upgradeCardLayout.ts.
-    const { cardW, cardH, gap, startX, cardY } = computeUpgradeCardLayout({
-      left, top, width, height, cardCount: cards.length,
-    });
-
-    this.lastPickCenters = cards.map((_, i) => ({
-      x: startX + i * (cardW + gap),
-      y: cardY,
-    }));
+    let cardW: number;
+    let cardH: number;
+    if (stacked) {
+      const rows = computeUpgradeRowLayout({
+        left,
+        width,
+        top: subtitle.y + subtitle.displayHeight,
+        bottom: rerollEligible ? rerollY - 12 - Math.round(12 * this.uiScale) : top + height,
+        cardCount: cards.length,
+      });
+      cardW = rows.rowW;
+      cardH = rows.rowH;
+      this.lastPickCenters = rows.centerYs.map((y) => ({ x: rows.centerX, y }));
+    } else {
+      const row = computeUpgradeCardLayout({ left, top, width, height, cardCount: cards.length });
+      cardW = row.cardW;
+      cardH = row.cardH;
+      this.lastPickCenters = cards.map((_, i) => ({
+        x: row.startX + i * (row.cardW + row.gap),
+        y: row.cardY,
+      }));
+    }
 
     cards.forEach((card, i) => {
-      const x = startX + i * (cardW + gap);
+      const { x, y } = this.lastPickCenters[i]!;
 
       // Stagger animation — raw tickers (UI continues during gameplay pause)
       const handle = this.tickers.addOnce('raw', i * 120, () => {
         audio.playCardReveal(i);
-        this.createCard(x, cardY, cardW, cardH, card, depth + 2, i);
+        if (stacked) this.createRowCard(x, y, cardW, cardH, card, depth + 2, i);
+        else this.createCard(x, y, cardW, cardH, card, depth + 2, i);
       });
       this.pendingHandles.push(handle);
     });
@@ -203,9 +237,9 @@ export class UpgradeCardsUI {
     const navRing = 4;
     const navEntries: GamepadMenuEntry[] = [];
     for (let i = 0; i < cards.length; i++) {
-      const x = startX + i * (cardW + gap);
+      const { x, y } = this.lastPickCenters[i]!;
       const ghost = this.scene.add
-        .rectangle(x, cardY, cardW + navRing * 2, cardH + navRing * 2, 0x000000, 0.0001)
+        .rectangle(x, y, cardW + navRing * 2, cardH + navRing * 2, 0x000000, 0.0001)
         .setStrokeStyle(0)
         .setScrollFactor(0)
         .setDepth(depth + 15);
@@ -218,7 +252,7 @@ export class UpgradeCardsUI {
     }
     if (rerollEligible) {
       const ghost = this.scene.add
-        .rectangle(centerX, rerollY, 260, 48, 0x000000, 0.0001)
+        .rectangle(centerX, rerollY, Math.min(260, width - 16), stacked ? 40 : 48, 0x000000, 0.0001)
         .setStrokeStyle(0)
         .setScrollFactor(0)
         .setDepth(depth + 15);
@@ -375,14 +409,7 @@ export class UpgradeCardsUI {
       }
     }
 
-    // Resolve variant-specific icon for the kilt card (tartan matches active variant).
-    const iconKey = card.icon === 'ucard_kilt'
-      ? `ucard_kilt_${this.variantKey}`
-      : card.icon;
-
-    if (this.scene.textures && !this.scene.textures.exists(iconKey)) {
-      throw new Error(`Missing upgrade card icon texture: ${iconKey} (${card.id})`);
-    }
+    const iconKey = this.resolveIconKey(card);
 
     // Rarity frame backing — wooden card with rivets + grain. Drawn FIRST
     // (depth + 1) so the icon renders ON TOP. Pre-fix the frame was added
@@ -391,15 +418,7 @@ export class UpgradeCardsUI {
     // rectangle). Mythic + rune share the legendary frame (no dedicated
     // art baked yet). Skipped when the texture isn't in the cache (test
     // scenes mock a single-icon texture set).
-    const frameKeyByRarity: Record<string, string> = {
-      common: 'ui_card_frame_common',
-      uncommon: 'ui_card_frame_uncommon',
-      rare: 'ui_card_frame_rare',
-      legendary: 'ui_card_frame_legendary',
-      mythic: 'ui_card_frame_mythic',
-      rune: 'ui_card_frame_rune',
-    };
-    const frameKey = frameKeyByRarity[card.rarity] ?? 'ui_card_frame_common';
+    const frameKey = FRAME_KEY_BY_RARITY[card.rarity] ?? 'ui_card_frame_common';
     let frame: Phaser.GameObjects.Sprite | undefined;
     if (this.scene.textures && this.scene.textures.exists(frameKey)) {
       frame = this.scene.add.sprite(x, y - 72, frameKey)
@@ -530,6 +549,74 @@ export class UpgradeCardsUI {
     bg.on('pointerdown', () => {
       this.commitCardPick(card, cardIndex);
     });
+  }
+
+  private resolveIconKey(card: UpgradeCard): string {
+    // The kilt card's tartan matches the active variant.
+    const iconKey = card.icon === 'ucard_kilt'
+      ? `ucard_kilt_${this.variantKey}`
+      : card.icon;
+    if (this.scene.textures && !this.scene.textures.exists(iconKey)) {
+      throw new Error(`Missing upgrade card icon texture: ${iconKey} (${card.id})`);
+    }
+    return iconKey;
+  }
+
+  /** Phone card: picture on the left, name, description and rarity beside it. */
+  private createRowCard(
+    x: number, y: number, w: number, h: number,
+    card: UpgradeCard, depth: number, cardIndex: number,
+  ): void {
+    const borderColor = RARITY_COLORS[card.rarity];
+    const bg = this.scene.add.rectangle(x, y, w, h, COLORS.BG_DARK)
+      .setStrokeStyle(3, borderColor)
+      .setInteractive({ useHandCursor: true });
+    bg.on('pointerover', () => bg.setFillStyle(0x2a2244));
+    bg.on('pointerout', () => bg.setFillStyle(COLORS.BG_DARK));
+    bg.on('pointerdown', () => this.commitCardPick(card, cardIndex));
+
+    const pad = 8;
+    const frameKey = FRAME_KEY_BY_RARITY[card.rarity] ?? 'ui_card_frame_common';
+    const frame = this.scene.add.sprite(x, y, frameKey);
+    const pictureScale = Math.min(1.6, (h - pad * 2) / frame.height);
+    frame.setScale(pictureScale).setX(x - w / 2 + pad + frame.displayWidth / 2);
+    const icon = this.scene.add.sprite(frame.x, y, this.resolveIconKey(card))
+      .setScale(pictureScale * (1.4 / 1.6));
+
+    // Largest text that fits the card: shrink all three together.
+    const textX = frame.x + frame.displayWidth / 2 + pad;
+    const wordWrap = { width: x + w / 2 - pad - textX };
+    const base = { fontFamily: 'monospace', wordWrap };
+    const name = this.scene.add.text(textX, y, t(card.name), {
+      ...base, color: '#e8d4a0', fontStyle: 'bold',
+    });
+    const desc = this.scene.add.text(textX, y, t(card.description), {
+      ...base, color: this.highContrastUi ? '#d8dfe8' : '#bbbbbb',
+    });
+    const rarity = this.scene.add.text(textX, y, t(`ui.common.rarity.${card.rarity}`), {
+      ...base, color: numberToCssColor(borderColor), fontStyle: 'bold',
+    });
+    const maxH = h - pad;
+    let blockH = 0;
+    for (let px = 14 * this.uiScale; px >= 9; px -= 0.5) {
+      desc.setFontSize(px);
+      name.setFontSize(px * 1.2);
+      rarity.setFontSize(Math.max(9, px * 0.8));
+      blockH = name.height + desc.height + rarity.height;
+      if (blockH <= maxH) break;
+    }
+    // The border already carries the rarity, so its label is the first to go.
+    if (blockH > maxH) {
+      rarity.setVisible(false);
+      blockH -= rarity.height;
+    }
+    name.setY(y - blockH / 2);
+    desc.setY(name.y + name.height);
+    rarity.setY(desc.y + desc.height);
+
+    const parts = [bg, frame, icon, name, desc, rarity];
+    parts.forEach((part, i) => part.setScrollFactor(0).setDepth(depth + Math.min(i, 2)));
+    this.elements.push(...parts);
   }
 
   /** Fires a short spark trail from the picked card toward the HUD XP bar. */

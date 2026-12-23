@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { showInMenu } from '../ui/smallScreen';
 
 /** Pure step helper for D-pad menus — wraps at bounds; `length === 0` yields 0. */
 export function stepGamepadMenuIndex(index: number, length: number, direction: number): number {
@@ -89,6 +90,12 @@ export class GamepadMenuNav {
     this.navOpts?.onHighlightChange?.(this.index);
   }
 
+  /** The player moved the focus: bring the row into view if the menu scrolls. */
+  private showCurrent(): void {
+    const rect = this.entries[this.index]?.rect;
+    if (rect?.active) showInMenu(this.scene, rect);
+  }
+
   getIndex(): number {
     return this.index;
   }
@@ -102,13 +109,16 @@ export class GamepadMenuNav {
     if (this.entries.length === 0) return;
     this.index = stepGamepadMenuIndex(this.index, this.entries.length, direction);
     this.applyHighlight();
+    this.showCurrent();
   }
 
   /** DOM Tab / assistive-tech focus — clamp to valid row (no wrap). */
   syncExternalIndex(i: number): void {
     if (this.entries.length === 0) return;
+    const before = this.index;
     this.index = Math.max(0, Math.min(this.entries.length - 1, i));
     this.applyHighlight();
+    if (this.index !== before) this.showCurrent();
   }
 
   activateCurrent(): void {
@@ -148,6 +158,7 @@ export class GamepadMenuNav {
       if (upEdge) this.index = stepGamepadMenuIndex(this.index, len, -1);
       if (downEdge) this.index = stepGamepadMenuIndex(this.index, len, 1);
       this.applyHighlight();
+      this.showCurrent();
     } else if (up || down) {
       this.repeatAcc += delta;
       if (this.repeatAcc >= this.repeatMs) {
@@ -156,6 +167,7 @@ export class GamepadMenuNav {
         if (up) this.index = stepGamepadMenuIndex(this.index, len, -1);
         if (down) this.index = stepGamepadMenuIndex(this.index, len, 1);
         this.applyHighlight();
+        this.showCurrent();
       }
     } else {
       this.repeatAcc = 0;

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
+import { resolveBasePath } from './src/utils/basePath';
 
 const pkg = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf-8')
@@ -13,13 +14,11 @@ const nodeMajor = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10
 const vitestNoWebStorage =
   nodeMajor >= 25
     ? {
-        poolOptions: {
-          forks: {
-            execArgv: ['--no-webstorage'],
-          },
-        },
+        execArgv: ['--no-webstorage'],
       }
     : {};
+
+const base = resolveBasePath(process.env.WHS_BASE);
 
 export default defineConfig({
   // Canonical home is https://ha.ggis.xyz/wild — the build is mounted under
@@ -27,7 +26,8 @@ export default defineConfig({
   // emitted asset/manifest/SW URL must be `/wild/`-rooted. There is no longer a
   // root-served standalone deployment. Dev server + Playwright preview also run
   // under this base (see server.open and playwright.config baseURL).
-  base: '/wild/',
+  // `WHS_BASE=/wild-survivors/` moves all of it to another path.
+  base,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
@@ -44,8 +44,8 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    // Open straight to the base path — root 404s now that base is /wild/.
-    open: '/wild/',
+    // Open straight to the base path — root 404s.
+    open: base,
   },
   build: {
     target: 'ES2020',
@@ -94,13 +94,13 @@ export default defineConfig({
           '**/SpriteExportScene-*.js',
         ],
       },
-      // SW scope + manifest must stay inside the /wild/ sub-path so the hub
+      // SW scope + manifest must stay inside the base sub-path so the hub
       // (served at the same origin root) keeps its own scope. vite base feeds
       // the SW registration scope; id/scope/start_url are pinned explicitly.
       manifest: {
-        id: '/wild/',
-        scope: '/wild/',
-        start_url: '/wild/',
+        id: base,
+        scope: base,
+        start_url: base,
         name: 'Wild Haggis Survivors',
         short_name: 'Haggis',
         description: 'A Vampire Survivors-style browser game with Scottish flair',

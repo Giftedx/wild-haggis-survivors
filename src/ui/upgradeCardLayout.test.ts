@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeUpgradeCardLayout,
+  computeUpgradeRowLayout,
+  UPGRADE_ROW_MAX_H,
   UPGRADE_CARD_MAX_W,
   UPGRADE_CARD_ASPECT,
   UPGRADE_CARD_HARD_MIN_W,
@@ -66,5 +68,27 @@ describe('computeUpgradeCardLayout', () => {
     const a = computeUpgradeCardLayout({ left: 0, top: 0, width: 800, height: 600, cardCount: 3 });
     const b = computeUpgradeCardLayout({ left: 0, top: 50, width: 800, height: 600, cardCount: 3 });
     expect(b.cardY - a.cardY).toBeCloseTo(50, 6);
+  });
+});
+
+describe('computeUpgradeRowLayout', () => {
+  it('keeps every card between the title and the reroll button, none touching', () => {
+    for (const cardCount of [2, 3, 4]) {
+      const l = computeUpgradeRowLayout({ left: 10, width: 280, top: 90, bottom: 400, cardCount });
+      expect(l.centerX).toBe(150);
+      expect(l.rowW).toBeLessThan(280);
+      expect(l.centerYs).toHaveLength(cardCount);
+      expect(l.centerYs[0]! - l.rowH / 2).toBeGreaterThanOrEqual(90);
+      expect(l.centerYs[cardCount - 1]! + l.rowH / 2).toBeLessThanOrEqual(400);
+      for (let i = 1; i < cardCount; i++) {
+        expect(l.centerYs[i]! - l.centerYs[i - 1]!).toBeGreaterThan(l.rowH);
+      }
+    }
+  });
+
+  it('caps the card height and centres the stack on a tall screen', () => {
+    const l = computeUpgradeRowLayout({ left: 0, width: 300, top: 100, bottom: 900, cardCount: 3 });
+    expect(l.rowH).toBe(UPGRADE_ROW_MAX_H);
+    expect(l.centerYs[1]).toBe(500);
   });
 });

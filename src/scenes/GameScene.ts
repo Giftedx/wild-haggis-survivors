@@ -783,7 +783,7 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
     // Body extracted to `installRunEndShutdown` (T401 slice 6) — every
     // silenced-catch is preserved one-for-one in the helper so partial-init
     // failures cannot short-circuit the shutdown sequence.
-    installRunEndShutdown(buildRunEndShutdownDeps(this));
+    installRunEndShutdown(this, () => buildRunEndShutdownDeps(this));
     this.events.once('shutdown', () => this.nodeMarkerSystem.destroy());
   }
 

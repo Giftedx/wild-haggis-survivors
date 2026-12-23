@@ -57,6 +57,12 @@ class MockDisplayObject {
   }
   setAlpha() { return this; }
   setColor() { return this; }
+  setFontSize() { return this; }
+  setVisible() { return this; }
+  setX(x: number) { this.x = x; return this; }
+  setY(y: number) { this.y = y; return this; }
+  get displayWidth() { return this.width * this.scaleX; }
+  get displayHeight() { return this.height * this.scaleY; }
   setText(text: string) {
     this.text = text;
     return this;
@@ -310,5 +316,11 @@ describe('UpgradeCardsUI layout', () => {
       expect(c.x - c.width / 2).toBeGreaterThanOrEqual(0);
       expect(c.x + c.width / 2).toBeLessThanOrEqual(overlay.width);
     }
+    // On a screen this short they are full-width rows, none touching.
+    expect(cards.map((c) => c.width)).toEqual([600, 600, 600]);
+    for (let i = 1; i < 3; i++) {
+      expect(cards[i]!.y - cards[i - 1]!.y).toBeGreaterThan(cards[i]!.height);
+    }
+    expect(cards[2]!.y + cards[2]!.height / 2).toBeLessThanOrEqual(overlay.height);
   });
 });

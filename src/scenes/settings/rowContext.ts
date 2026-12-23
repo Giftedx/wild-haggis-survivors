@@ -50,15 +50,18 @@ export interface SettingsRowContext {
   valueColor: string;
   /** True when high-contrast theming is active — affects palette anchors. */
   highContrastUi: boolean;
-  /** Reads current `rowY` and advances by `round(baseRowStep * layoutScale)`. */
-  takeRowY(): { y: number; rowStep: number };
+  /** Reads current `rowY` and advances by `round(baseRowStep * layoutScale)`, plus `extra`. */
+  takeRowY(extra?: number): { y: number; rowStep: number };
   /** Live array — builders push their `gpRow` here. */
   gpRows: SettingsGpRow[];
   /** Live array — builders push a domAction-syncer thunk here. */
   domRowSyncs: Array<() => SettingsDomActionInput>;
   isNarrowLayout(): boolean;
-  /** Adds the standard left-aligned row label and returns the text object. */
-  addRowLabel(label: string, y: number, yOffset?: number): Phaser.GameObjects.Text;
+  /**
+   * Adds the standard left-aligned row label and returns the text object.
+   * On a phone it shrinks to end before `controlLeft`.
+   */
+  addRowLabel(label: string, y: number, controlLeft: number, yOffset?: number): Phaser.GameObjects.Text;
   /** Returns the centered x for a right-side control of the given width. */
   rightControlCenter(controlWidth: number): number;
   /** Compacts a label for the DOM mirror (pure passthrough). */

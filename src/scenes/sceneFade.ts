@@ -32,6 +32,7 @@ export function addSceneFadeIn(
   const { width, height } = scene.scale;
   const fade = scene.add
     .rectangle(width / 2, height / 2, width, height, color, 1)
+    .setScrollFactor(0)
     .setDepth(SCENE_FADE_DEPTH);
   scene.tweens.add({
     targets: fade,
@@ -55,6 +56,7 @@ export function startSceneFadeOut(
   const { width, height } = scene.scale;
   const fade = scene.add
     .rectangle(width / 2, height / 2, width, height, color, 0)
+    .setScrollFactor(0)
     .setDepth(SCENE_FADE_DEPTH);
   scene.tweens.add({
     targets: fade,
@@ -91,7 +93,8 @@ const AMBER_HEADER_WASH_Y = 30;
  */
 export function addSceneBackdrop(scene: Phaser.Scene, depth?: number): void {
   const { width, height } = scene.scale;
-  const rect = scene.add.rectangle(width / 2, height / 2, width, height, COLORS.BG_DARK);
+  const rect = scene.add.rectangle(width / 2, height / 2, width, height, COLORS.BG_DARK)
+    .setScrollFactor(0);
   if (depth !== undefined) rect.setDepth(depth);
 }
 

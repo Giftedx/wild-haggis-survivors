@@ -92,7 +92,6 @@ export function renderSettingsPreview(
   const panel = scene.add
     .rectangle(opts.centerX, opts.centerY, opts.width, opts.height, desc.panel.bgColor, desc.panel.bgAlpha)
     .setStrokeStyle(desc.panel.strokeWidth, desc.panel.strokeColor, 1)
-    .setScrollFactor(0)
     .setDepth(opts.depth);
 
   const header = scene.add
@@ -103,7 +102,6 @@ export function renderSettingsPreview(
       fontStyle: 'bold',
     })
     .setOrigin(0.5, 0.5)
-    .setScrollFactor(0)
     .setDepth(opts.depth + 1);
 
   const label = scene.add
@@ -114,7 +112,6 @@ export function renderSettingsPreview(
       fontStyle: 'bold',
     })
     .setOrigin(0.5)
-    .setScrollFactor(0)
     .setDepth(opts.depth + 1);
 
   const damage = scene.add
@@ -125,13 +122,11 @@ export function renderSettingsPreview(
       fontStyle: 'bold',
     })
     .setOrigin(0.5)
-    .setScrollFactor(0)
     .setDepth(opts.depth + 1);
   damage.setAlpha(desc.damage.visible ? 1 : 0);
 
   const shake = scene.add
     .rectangle(opts.centerX, opts.centerY + opts.height / 2 - 10, opts.width - 24, 2, 0x8fb4ff, 0.6)
-    .setScrollFactor(0)
     .setDepth(opts.depth + 1);
   shake.setAlpha(desc.shakeIndicator.visible ? 1 : 0);
 

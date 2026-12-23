@@ -53,15 +53,18 @@ export function installRunIntroFx(
   // both edges on a 390-px iPhone. align: center keeps the wrapped lines
   // visually balanced under the centred origin.
   const { x: hintX, y: hintY, width: hintW, height: hintH } = getUiViewport();
+  // A phone has no keys. (A laptop with a touch screen does.) This goes over the side you steer with;
+  // the dash side has a label of its own.
+  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
   const hint = scene.add
-    .text(hintX + hintW / 2, hintY + hintH - 36, t('ui.game.controls_hint'), {
+    .text(hintX + hintW * (touch ? 0.25 : 0.5), hintY + hintH - 36, t(touch ? 'ui.game.controls_hint_touch' : 'ui.game.controls_hint'), {
       fontFamily: 'monospace',
       fontSize: '13px',
       color: '#a09890',
       stroke: '#0a0a0c',
       strokeThickness: 3,
       align: 'center',
-      wordWrap: { width: Math.max(220, hintW - 24) },
+      wordWrap: { width: touch ? hintW * 0.42 : Math.max(220, hintW - 24) },
     })
     .setOrigin(0.5, 1)
     .setScrollFactor(0)

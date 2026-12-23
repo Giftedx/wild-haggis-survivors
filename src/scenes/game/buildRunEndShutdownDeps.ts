@@ -5,12 +5,10 @@
  * Why extract: the inline bag was ~64 LOC of value snapshots + setters —
  * the last large argument literal left in GameScene after the create()
  * facade decomposition. Pulling it into a sibling builder shrinks the
- * scene class without changing behaviour: the builder is invoked at the
- * same point `registerShutdownCleanup` ran the inline literal (early in
- * `create()`, right after the TimeManager), so the by-value snapshots
- * (`juice`, `hud`, `weaponSystem`, …) capture the exact same values they
- * did before — most still `undefined` at that point, as the original
- * inline bag also captured. The setters mutate the live scene either way.
+ * scene class.
+ *
+ * Call it inside the shutdown listener. The refs are read by value, and
+ * at the start of `create()` most still belong to the last run.
  *
  * Why type-couple to GameScene (precedent: `buildCombatCollisionHooks`):
  * the bag reads + writes many scene fields outside any sub-system's
@@ -27,8 +25,7 @@ import { audio } from '../../systems/AudioSystem';
 /**
  * Build the {@link RunEndShutdownDeps} bag for the given scene.
  *
- * Fresh object — no caching. Built once per `registerShutdownCleanup()`
- * alongside the `installRunEndShutdown(...)` call.
+ * Fresh object, no caching. Built once per scene shutdown.
  */
 export function buildRunEndShutdownDeps(scene: GameScene): RunEndShutdownDeps {
   return {

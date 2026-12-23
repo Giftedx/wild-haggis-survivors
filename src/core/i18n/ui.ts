@@ -51,6 +51,8 @@ export const ui = {
     rerun_last: '⟲ Rerun last run',
     seed_prompt: 'Enter an 8-character seed code (or a number):',
     seed_invalid: 'That seed didn\'t take — check it and try again.',
+    /** Shown only once the new game has this one's old address. Keep it short. */
+    new_game_link: '↗ New game next door',
     // ── W27 Friend Challenges ──
     challenges: '↗ FRIEND CHALLENGES ({n})',
     challenges_panel_title: 'FRIEND CHALLENGES',
@@ -1426,6 +1428,7 @@ export const ui = {
     burns_platter_nearby: 'Smell that? Haggis on the moor — pipes\'ll be startin soon.',
     burns_platter_collected: 'The bard\'s feast — full belly, quick fists (+30% dmg, 60s).',
     controls_hint: 'WASD to roam  •  SPACE to dash  •  ESC for a breather',
+    controls_hint_touch: 'Drag here to roam',
     armor_blocked: '-{amount} dinged off',
     countdown_go: 'MON THEN!',
     gold_pickup_float: '+{gold}g',

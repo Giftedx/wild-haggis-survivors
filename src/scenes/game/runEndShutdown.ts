@@ -304,9 +304,17 @@ export interface RunEndShutdownDeps {
  * `GameScene.registerShutdownCleanup` line-for-line — every silenced
  * catch is preserved one-for-one. Reassignments are routed through
  * the setter callbacks supplied in {@link RunEndShutdownDeps}.
+ *
+ * `getDeps` is called when the run ends, not when it starts. This
+ * listener is added before most systems exist, so refs read up front
+ * would be the last run's, and this run's would never be cleaned up.
  */
-export function installRunEndShutdown(deps: RunEndShutdownDeps): void {
-  deps.scene.events.once('shutdown', () => {
+export function installRunEndShutdown(
+  scene: Pick<RunEndShutdownScene, 'events'>,
+  getDeps: () => RunEndShutdownDeps,
+): void {
+  scene.events.once('shutdown', () => {
+    const deps = getDeps();
     deps.clipRecorder?.stop();
     deps.setClipRecorder(null);
     deps.disposeRecordingAudioStream();

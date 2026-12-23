@@ -241,6 +241,19 @@ export class InputManager implements IInput {
     };
   }
 
+  /**
+   * Puts a control at a point on the screen, at its own size. The game camera
+   * zooms about the middle of the screen, and `setScrollFactor(0)` does not
+   * undo that, so it is undone here.
+   */
+  private drawAt<T extends Phaser.GameObjects.Arc | Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text>(part: T, x: number, y: number): T {
+    const zoom = this.scene.cameras?.main?.zoom ?? 1;
+    const midX = this.scene.scale.width / 2;
+    const midY = this.scene.scale.height / 2;
+    part.setPosition(midX + (x - midX) / zoom, midY + (y - midY) / zoom).setScale(1 / zoom);
+    return part;
+  }
+
   /** One pointerdown listener — dash on the right 40%, joystick on the left 60%. */
   private setupTouchInput(): void {
     const scene = this.scene;
@@ -295,8 +308,8 @@ export class InputManager implements IInput {
         this.joystickCurrent.y = pointer.y;
 
         if (this.joystickBase && this.joystickThumb) {
-          this.joystickBase.setPosition(clamped.x, clamped.y).setVisible(true);
-          this.joystickThumb.setPosition(pointer.x, pointer.y).setVisible(true);
+          this.drawAt(this.joystickBase, clamped.x, clamped.y).setVisible(true);
+          this.drawAt(this.joystickThumb, pointer.x, pointer.y).setVisible(true);
         }
       }
     };
@@ -312,12 +325,13 @@ export class InputManager implements IInput {
           const dist = Math.hypot(dx, dy);
           if (dist > this.JOYSTICK_MAX_DIST) {
             const scale = this.JOYSTICK_MAX_DIST / dist;
-            this.joystickThumb.setPosition(
+            this.drawAt(
+              this.joystickThumb,
               this.joystickOrigin.x + dx * scale,
-              this.joystickOrigin.y + dy * scale
+              this.joystickOrigin.y + dy * scale,
             );
           } else {
-            this.joystickThumb.setPosition(pointer.x, pointer.y);
+            this.drawAt(this.joystickThumb, pointer.x, pointer.y);
           }
         }
       }
@@ -363,7 +377,7 @@ export class InputManager implements IInput {
       .rectangle(bounds.centreX, bounds.centreY, bounds.width, bounds.height, 0xffd980, 0.1)
       .setName('dash-zone-hint-band')
       .setScrollFactor(0)
-      .setDepth(998)
+      .setDepth(190) // under the level-up and pause screens
       .setBlendMode(Phaser.BlendModes.ADD);
     let dashHintLabel = '';
     try {
@@ -384,7 +398,7 @@ export class InputManager implements IInput {
       .setName('dash-zone-hint-label')
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(999);
+      .setDepth(191);
     this.dashZoneHintActive = true;
     this.dashZoneHintStartMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     // Subscribe to scene `update` so the pulse animates in lockstep with
@@ -394,6 +408,9 @@ export class InputManager implements IInput {
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const elapsed = now - this.dashZoneHintStartMs;
       const a = dashZoneHintPulseAlpha(elapsed);
+      // Over the real thumb zone, not off the edge.
+      this.drawAt(this.dashZoneBand, bounds.centreX, bounds.centreY);
+      this.drawAt(this.dashZoneLabel, bounds.centreX, bounds.centreY);
       this.dashZoneBand.setAlpha(a);
       this.dashZoneLabel.setAlpha(a * 2.4);
     };

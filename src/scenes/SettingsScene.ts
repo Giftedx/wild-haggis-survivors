@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COLORS_CSS } from '../config';
 import { applyAudioFromUserSettings } from '../core/applyAudioFromSettings';
 import { applyLocaleFromUserSettings } from '../core/applyLocaleFromSettings';
 import { getSettingsManager, type ISettingsData } from '../core/SettingsManager';
@@ -12,6 +13,7 @@ import {
 import { addSceneBackdrop } from './sceneFade';
 import { TWEEN_INFINITE_BREATHE } from '../utils/tweenPresets';
 import { createGameButton } from '../ui/gameButton';
+import { fitWidth, flowRows, installMenuScroll, isTightLayout, pinToScreen, showInMenu } from '../ui/smallScreen';
 import { renderSettingsPreview, type SettingsPreviewHandle } from './settingsPreviewCard';
 import {
   resolveSceneReturnTarget,
@@ -113,6 +115,10 @@ export class SettingsScene extends Phaser.Scene {
    *  that still fits, so tall comfort settings don't push the last rows
    *  off-canvas. Text inside rows still uses `uiScale` for legibility. */
   private layoutScale = 1;
+  /** Phones and larger text: rows at full height, and the page scrolls. */
+  private tight = false;
+  /** Where to scroll to when the scene restarts itself. */
+  private restartScroll = 0;
   private highContrastUi = false;
   private settingsLabelColor = '#c8d0e0';
   private sectionColor = '#d8b877';
@@ -163,6 +169,7 @@ export class SettingsScene extends Phaser.Scene {
     // uiScale / highContrastUi — the Phase 3 accessibility work had a hole.
     const { uiScale, highContrastUi } = this.settingsManager.load();
     this.uiScale = uiScale;
+    this.tight = isTightLayout(width, height, uiScale);
     this.highContrastUi = highContrastUi;
     // Derive layoutScale — clamp so 22 rows + 3 section headers fit inside
     // the current viewport height. Pre-fix the floor was 0.8 which couldn't
@@ -181,7 +188,7 @@ export class SettingsScene extends Phaser.Scene {
     const verticalReserve = 130 + 80;
     const availableH = Math.max(200, height - verticalReserve);
     const requiredH = sectionCount * this.BASE_SECTION_GAP + (rowBase + sectionCount * 22) * uiScale;
-    if (requiredH > availableH) {
+    if (!this.tight && requiredH > availableH) {
       const fitScale = (availableH - sectionCount * this.BASE_SECTION_GAP) / (rowBase + sectionCount * 22);
       // P1.4 — floor dropped 0.55 → 0.45 so the densest stride still
       // squeezes the last "Controls" header above the sticky bar at 720 p.
@@ -254,7 +261,7 @@ export class SettingsScene extends Phaser.Scene {
     });
     this.glowTweens.push(titleTween);
 
-    this.add
+    const subtitle = this.add
       .text(width / 2, 72, t('ui.settings.subtitle'), {
         fontFamily: 'monospace',
         fontSize: width < 600 ? '10px' : '13px',
@@ -265,7 +272,7 @@ export class SettingsScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScale(uiScale);
 
-    this.add
+    const hint = this.add
       .text(width / 2, 96, t('ui.settings.comfort_hint'), {
         fontFamily: 'monospace',
         fontSize: '12px',
@@ -295,6 +302,12 @@ export class SettingsScene extends Phaser.Scene {
         .setVisible(true);
     });
 
+    let headerBottom = 0;
+    if (this.tight) {
+      headerBottom = flowRows([[title], [subtitle], [hint]], 16, 6);
+      this.saveFailureBanner.setOrigin(0.5, 0).setY(0).setBackgroundColor(COLORS_CSS.BLACK).setPadding(8, 6).setScrollFactor(0);
+    }
+
     // --- Live preview card ---------------------------------------------
     // Small chip in the top-right corner that shows a sample HUD label and
     // a faux damage number, both re-rendering as the player tweaks uiScale,
@@ -304,7 +317,7 @@ export class SettingsScene extends Phaser.Scene {
     if (!previewIsMobile) {
       this.previewHandle = renderSettingsPreview(this, {
         centerX: width - 128,
-        centerY: 72,
+        centerY: this.tight ? headerBottom + 48 : 72,
         width: 220,
         height: 76,
         depth: 4,
@@ -320,6 +333,7 @@ export class SettingsScene extends Phaser.Scene {
 
     // --- Rows (grouped) -------------------------------------------------
     this.rowY = previewIsMobile ? 122 : 130;
+    if (this.tight) this.rowY = headerBottom + (previewIsMobile ? 0 : 88);
     this.addSectionHeader(t('ui.settings.section_sound'));
     this.addSliderRow(t('ui.settings.master_volume'), 'masterVolume', 0, 1, 0.1);
     this.addSliderRow(t('ui.settings.sfx_volume'), 'sfxVolume', 0, 1, 0.1);
@@ -333,12 +347,12 @@ export class SettingsScene extends Phaser.Scene {
     this.addToggleRow(t('ui.settings.skipActIntermissions'), 'skipActIntermissions');
     this.addToggleRow(t('ui.settings.speedrun_timer'), 'speedrunTimerVisible');
     this.addToggleRow(t('ui.settings.ironmoorMode'), 'ironmoorMode', (proceed) =>
-      promptIronmoorConfirm({
+      pinToScreen(this, () => promptIronmoorConfirm({
         scene: this,
         uiScale: this.uiScale,
         highContrastUi: this.highContrastUi,
         proceed,
-      }),
+      })),
     );
     this.addBanterFrequencyRow();
 
@@ -365,16 +379,20 @@ export class SettingsScene extends Phaser.Scene {
     // viewports — the audit caught BACK overlapping the High-contrast UI
     // row (03c). Sticky bar with an opaque underlay hides any residual
     // overflow above and gives the buttons a clear seat at the bottom.
-    const stickyBarH = 56;
-    const stickyBarY = height - stickyBarH / 2 - 8;
-    this.add
+    // In the tight layout the rows scroll behind the bar, and with larger
+    // text both buttons share what width a phone has.
+    const narrowLayout = this.isNarrowLayout();
+    const buttonScale = this.tight && narrowLayout ? Math.min(uiScale, (width - 30) / 234) : uiScale;
+    const shareRow = narrowLayout && uiScale > 1;
+    const stickyBarH = this.tight ? Math.max(56, Math.round(42 * buttonScale) + 14) : 56;
+    const stickyBarY = height - stickyBarH / 2 - (this.tight ? 0 : 8);
+    const bar = this.add
       .rectangle(width / 2, stickyBarY, width, stickyBarH, 0x0a1322, 0.96)
       .setStrokeStyle(1, 0x1f2a44, 0.9)
       .setDepth(20);
     const backY = stickyBarY;
-    const narrowLayout = this.isNarrowLayout();
     const { rect: back, label: backLabel } = createGameButton(this, {
-      x: narrowLayout ? width / 2 - 34 : width / 2,
+      x: shareRow ? 10 + 75 * buttonScale : narrowLayout ? width / 2 - 34 : width / 2,
       y: backY,
       width: narrowLayout ? 150 : 220,
       height: 42,
@@ -384,8 +402,8 @@ export class SettingsScene extends Phaser.Scene {
       uiScale,
     });
     back.setStrokeStyle(2, SETTINGS_TROUGH_STROKE, 0.8);
-    back.setScale(uiScale).setDepth(21);
-    backLabel.setScale(uiScale).setDepth(22);
+    back.setScale(buttonScale).setDepth(21);
+    backLabel.setScale(buttonScale).setDepth(22);
     const goBack = () => {
       audio.playClick();
       this.persistAndApply();
@@ -393,9 +411,17 @@ export class SettingsScene extends Phaser.Scene {
     };
     back.on('pointerdown', goBack);
 
-    const backMark = this.add
-      .rectangle(width / 2, backY, width - 48, 44, 0x000000, 0)
-      .setStrokeStyle(0);
+    const backMark = this.tight
+      ? this.add.rectangle(back.x, backY, back.displayWidth + 6, back.displayHeight + 6, 0x000000, 0).setDepth(23)
+      : this.add.rectangle(width / 2, backY, width - 48, 44, 0x000000, 0);
+    backMark.setStrokeStyle(0);
+    if (this.tight) {
+      bar.setName('sticky-bar').setInteractive();
+      for (const o of [bar, back, backLabel, backMark]) o.setScrollFactor(0);
+      fitWidth(backLabel, back.displayWidth - 10);
+      installMenuScroll(this, { contentBottom: this.rowY + 16 + stickyBarH, depth: 24, start: this.restartScroll });
+    }
+    this.restartScroll = 0;
     this.gpRows.push({ kind: 'back', go: goBack, mark: backMark });
     // DOM mirror — BACK action persists settings + returns to caller.
     const backRowLabel = t('ui.settings.back');
@@ -409,7 +435,9 @@ export class SettingsScene extends Phaser.Scene {
     // Reset-to-defaults chip — sits on the BACK row rather than adding
     // another row. Visual reset of every slider/toggle is its own
     // confirmation, so no modal.
-    this.addResetChip(backY);
+    this.addResetChip(backY, this.tight
+      ? { x: shareRow ? width - 10 - 42 * buttonScale : width - (narrowLayout ? 70 : 90), scale: buttonScale }
+      : undefined);
 
     this.gamepadState.index = 0;
     this.applyGpHighlight();
@@ -475,20 +503,21 @@ export class SettingsScene extends Phaser.Scene {
     return stripped;
   }
 
-  private addRowLabel(label: string, y: number, yOffset = 4): Phaser.GameObjects.Text {
+  private addRowLabel(label: string, y: number, controlLeft: number, yOffset = 4): Phaser.GameObjects.Text {
     const narrow = this.isNarrowLayout();
-    return this.add
+    const text = this.add
       .text(narrow ? 28 : 40, y + yOffset, this.compactSettingsLabel(label), {
         fontFamily: 'monospace',
         fontSize: narrow ? '12px' : '14px',
         color: this.settingsLabelColor,
       })
       .setScale(this.uiScale);
+    return narrow ? fitWidth(text, controlLeft - 8 - text.x) : text;
   }
 
   private rightControlCenter(controlWidth: number): number {
     return this.isNarrowLayout()
-      ? this.scale.width - controlWidth / 2 - 24
+      ? this.scale.width - (controlWidth / 2) * this.uiScale - 24
       : this.scale.width - 88;
   }
 
@@ -502,6 +531,12 @@ export class SettingsScene extends Phaser.Scene {
     // Mirror the visible Phaser cursor into the DOM focus layer so an
     // assistive-tech user hears the same row the sighted player sees.
     this.domFocusLayer?.setFocusedIndex(this.gamepadState.index);
+  }
+
+  /** Scrolls the focused row into view, if the page scrolls. */
+  private showFocusedRow(): void {
+    const row = this.gpRows[this.gamepadState.index];
+    if (row) showInMenu(this, row.mark);
   }
 
   /**
@@ -533,6 +568,7 @@ export class SettingsScene extends Phaser.Scene {
           if (i === this.gamepadState.index) m.setStrokeStyle(2, 0xffe066, 0.9);
           else m.setStrokeStyle(0);
         }
+        this.showFocusedRow();
       },
     });
   }
@@ -565,7 +601,10 @@ export class SettingsScene extends Phaser.Scene {
       this.input.gamepad?.pad1,
       this.gamepadState,
       this.gpRows,
-      () => this.applyGpHighlight(),
+      () => {
+        this.applyGpHighlight();
+        this.showFocusedRow();
+      },
     );
   }
 
@@ -614,16 +653,16 @@ export class SettingsScene extends Phaser.Scene {
       baseRowStep: this.BASE_ROW_STEP,
       valueColor: this.valueColor,
       highContrastUi: this.highContrastUi,
-      takeRowY: () => {
+      takeRowY: (extra = 0) => {
         const y = this.rowY;
         const rowStep = Math.round(this.BASE_ROW_STEP * this.layoutScale);
-        this.rowY += rowStep;
+        this.rowY += rowStep + extra;
         return { y, rowStep };
       },
       gpRows: this.gpRows,
       domRowSyncs: this.domRowSyncs,
       isNarrowLayout: () => this.isNarrowLayout(),
-      addRowLabel: (l, y, yOffset) => this.addRowLabel(l, y, yOffset),
+      addRowLabel: (l, y, controlLeft, yOffset) => this.addRowLabel(l, y, controlLeft, yOffset),
       rightControlCenter: (w) => this.rightControlCenter(w),
       compactSettingsLabel: (l) => this.compactSettingsLabel(l),
       persistAndApply: () => this.persistAndApply(),
@@ -657,6 +696,7 @@ export class SettingsScene extends Phaser.Scene {
   private addLocaleRow(): void {
     addLocaleRow(this.rowContext(), {
       restartScene: () => {
+        this.restartScroll = this.cameras.main.scrollY;
         this.scene.stop();
         this.scene.start('Settings', returnTargetData(this.returnTo));
       },
@@ -693,9 +733,10 @@ export class SettingsScene extends Phaser.Scene {
    * settings via `SettingsManager.reset()` and restarts the scene so
    * every slider/toggle snaps back to default in one visible motion.
    */
-  private addResetChip(y: number): void {
+  private addResetChip(y: number, pinned?: { x: number; scale: number }): void {
     addResetChip(this.rowContext(), {
       y,
+      pinned,
       settingsManager: this.settingsManager,
       restartScene: () => {
         this.scene.stop();

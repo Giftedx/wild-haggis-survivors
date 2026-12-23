@@ -12,6 +12,8 @@ Read it before non-trivial work. Trade-offs declared via the template, not burie
 
 Wild Haggis Survivors is a Vampire Survivors-style browser game built with **Phaser 4** and **TypeScript**, bundled with **Vite**. The player controls a wild haggis with a unique "drift" mechanic (clockwise rotation bias on movement due to uneven legs) while fighting waves of Scottish-themed enemies.
 
+**The new game** is a separate 3D game in `brae/`, with its own `package.json`, tests and [README](brae/README.md). New gameplay goes there. Everything below is about the Phaser game, which gets fixes only. The plan for swapping them over is [`docs/superpowers/plans/2026-12-23-new-game-at-wild.md`](docs/superpowers/plans/2026-12-23-new-game-at-wild.md).
+
 **Player-facing tone & visuals**: `docs/DESIGN_SOUL.md` (soul charter principles + a11y matrix), `docs/VOICE_CARD.md` (Hearth + Edge registers, Do/Don't, vocabulary), `docs/ART_STYLE_BIBLE.md` (palette hex, signature motifs, silhouette test).
 
 **Companion docs**: `AGENTS.md` (cross-agent conventions), `docs/PRD.md`, `docs/DESIGN_IDEAS.md` (active sketchpad), `docs/BANTER_AUTHORING.md` (banter recipes). Multi-session work lives in `docs/superpowers/specs/` (design specs) and `docs/superpowers/plans/` (execution plans).

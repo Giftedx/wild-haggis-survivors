@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { createGameButton } from '../ui/gameButton';
+import { createGameButton, type GameButtonResult } from '../ui/gameButton';
 
 /**
  * Builds the standard "Back" button rectangle + amber bold label that
@@ -25,9 +25,16 @@ export function createBackButton(
   scene: Phaser.Scene,
   opts: BackButtonOpts,
 ): Phaser.GameObjects.Rectangle {
-  const { rect } = createGameButton(scene, {
+  return createBackButtonWithLabel(scene, opts).rect;
+}
+
+/** The same button, for layouts that move the rectangle and label afterwards. */
+export function createBackButtonWithLabel(
+  scene: Phaser.Scene,
+  opts: BackButtonOpts,
+): GameButtonResult {
+  return createGameButton(scene, {
     x: opts.x, y: opts.y, width: opts.width, height: opts.height,
     label: opts.label, tier: 'tertiary', fontSize: opts.fontSize, uiScale: opts.uiScale,
   });
-  return rect;
 }

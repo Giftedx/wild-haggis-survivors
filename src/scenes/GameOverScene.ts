@@ -23,6 +23,8 @@ import { renderGameOverStatGrid } from './game-over/renderGameOverStatGrid';
 import { renderGameOverSeedAndLinkRows } from './game-over/renderGameOverSeedAndLinkRows';
 import { renderGameOverActionRow } from './game-over/renderGameOverActionRow';
 import { renderGameOverWeeTale } from './game-over/renderGameOverWeeTale';
+import { layoutTightGameOver, trackAdded } from './game-over/layoutTightGameOver';
+import { isTightLayout } from '../ui/smallScreen';
 
 /**
  * Run result screen — owns UI after GameScene tears down (macro lifecycle).
@@ -120,6 +122,9 @@ export class GameOverScene extends Phaser.Scene {
     this.tweens.add({ targets: overlay, alpha: UI.OVERLAY_ALPHA, duration: 420 });
     this.tweens.add({ targets: panel, alpha: 0.98, duration: 420 });
 
+    // For the tight layout: remember which objects each block below adds.
+    const takeAdded = trackAdded(this);
+
     // Rotating death titles/subtitles — each death feels different
     renderGameOverTitleAndSubtitle(this, {
       isVictory,
@@ -178,6 +183,8 @@ export class GameOverScene extends Phaser.Scene {
       this.tweens.add({ targets: framingLine, alpha: 1, duration: 320, delay: 400 });
     }
 
+    const header = takeAdded();
+
     // Variant chip — warm identity reminder with haggis sprite + flavor text
     const variantChipY = panelTop + (compact ? 132 : 162);
     renderVariantChip(this, {
@@ -188,6 +195,7 @@ export class GameOverScene extends Phaser.Scene {
       reduceParticles: getSettingsManager().load().reduceParticles === true,
       depth: d,
     });
+    const variantChip = takeAdded();
 
     // Curse chip — small one-liner acknowledging the curse the player bore.
     // Sits below the variant chip (one row), above the stats panel. Only
@@ -200,8 +208,9 @@ export class GameOverScene extends Phaser.Scene {
       uiScale,
       depthBase: d,
     });
+    const curseChip = takeAdded();
 
-    const { innerW, panelScale, weaponPanelTop, goldPanelCenterY, unlockPanelY, unlockPanelH } =
+    const { innerW, panelScale, weaponPanelTop, goldPanelCenterY, unlockPanelY, unlockPanelH, boxes } =
       renderGameOverInnerPanels(this, {
         panelCenterX,
         panelTop,
@@ -213,7 +222,7 @@ export class GameOverScene extends Phaser.Scene {
         depthBase: d,
       });
 
-    renderGameOverStatGrid(this, {
+    const statCells = renderGameOverStatGrid(this, {
       panelCenterX,
       panelTop,
       PANEL_W,
@@ -223,6 +232,7 @@ export class GameOverScene extends Phaser.Scene {
       payload: this.payload,
     });
 
+    takeAdded();
     renderGameOverLoadoutSummary(this, {
       panelCenterX,
       PANEL_W,
@@ -235,6 +245,7 @@ export class GameOverScene extends Phaser.Scene {
       summary,
       runResult,
     });
+    const loadout = takeAdded();
 
     renderGameOverGoldPanel(this, {
       panelCenterX,
@@ -247,13 +258,18 @@ export class GameOverScene extends Phaser.Scene {
       goldEarned: runResult.goldEarned,
       goldBreakdown,
     });
+    const gold = takeAdded();
 
     // Unlock content sits inside the unlockPanel — anchor on panel centre
     // minus a small top-padding so scaled text stays visually contained at
     // uiScale 1.4 instead of using the old fixed `panelTop + 512`.
-    addRunResultUnlockContent(this, panelCenterX, unlockPanelY - Math.round(38 * panelScale), d + 3, runResult.newlyUnlockedVariants, 1140);
+    const renderUnlock = (y: number): void =>
+      addRunResultUnlockContent(this, panelCenterX, y, d + 3, runResult.newlyUnlockedVariants, 1140);
+    const tight = isTightLayout(width, height, uiScale);
+    if (!tight) renderUnlock(unlockPanelY - Math.round(38 * panelScale));
 
     const getPayload = (): GameOverPayload | null => this.payload;
+    takeAdded();
     const { buttonsY } = renderGameOverSeedAndLinkRows(this, {
       panelCenterX,
       panelTop,
@@ -267,6 +283,7 @@ export class GameOverScene extends Phaser.Scene {
       getPayload,
       payload: this.payload,
     });
+    const links = takeAdded();
 
     this.domFocusLayer = renderGameOverActionRow(this, {
       panelCenterX,
@@ -278,6 +295,7 @@ export class GameOverScene extends Phaser.Scene {
       payload: this.payload,
       focusController: this.focusController,
     });
+    const buttons = takeAdded();
 
     // Wee Tale — single italic prose epitaph closing the run. Sits
     // BELOW the action button row as a soft footer line so it
@@ -299,6 +317,13 @@ export class GameOverScene extends Phaser.Scene {
       uiScale,
       depth: d + 3,
     });
+    const tale = takeAdded();
+
+    if (tight) {
+      layoutTightGameOver(this, {
+        panel, header, variantChip, curseChip, boxes, statCells, loadout, gold, renderUnlock, links, buttons, tale,
+      }, uiScale);
+    }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.focusController.dispose();

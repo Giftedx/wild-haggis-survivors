@@ -41,8 +41,6 @@ export function addToggleRow(
   const { width } = ctx.scene.scale;
   const { y, rowStep } = ctx.takeRowY();
 
-  ctx.addRowLabel(label, y);
-
   const readVal = (): boolean => ctx.working[key] as boolean;
   const writeVal = (v: boolean): void => {
     (ctx.working as unknown as Record<string, boolean>)[key] = v;
@@ -54,6 +52,7 @@ export function addToggleRow(
   const cy = y + 18;
   const trackW = narrow ? 54 : 58;
   const trackH = 22;
+  ctx.addRowLabel(label, y, cx - (trackW / 2) * ctx.uiScale);
   const thumbR = 9;
 
   const btn = ctx.scene.add
@@ -66,8 +65,12 @@ export function addToggleRow(
     .rectangle(cx, cy - (trackH / 2) + Math.round(2 * ctx.uiScale), trackW - 4, 2, 0x000000, 0.3)
     .setScale(ctx.uiScale);
 
-  const thumbLeftX = cx - trackW / 2 + thumbR + 3;
-  const thumbRightX = cx + trackW / 2 - thumbR - 3;
+  const thumbLeftX = cx - (trackW / 2 - thumbR - 3) * ctx.uiScale;
+  const thumbRightX = cx + (trackW / 2 - thumbR - 3) * ctx.uiScale;
+  // On a phone the word sits inside the track, on the side the thumb is not.
+  const wordX = (isOn: boolean) => narrow
+    ? cx + (isOn ? -1 : 1) * (thumbR + 1) * ctx.uiScale
+    : cx - (trackW / 2) * ctx.uiScale - 8;
   const thumb = ctx.scene.add
     .circle(readVal() ? thumbRightX : thumbLeftX, cy, thumbR, trackStyle.thumbFill, 1)
     .setStrokeStyle(1, 0x000000, 0.4)
@@ -78,7 +81,7 @@ export function addToggleRow(
 
   const initialState = toggleStateDisplay(readVal());
   const txt = ctx.scene.add
-    .text(narrow ? cx : cx - trackW / 2 - 8, cy, initialState.text, {
+    .text(wordX(readVal()), cy, initialState.text, {
       fontFamily: 'monospace',
       fontSize: '11px',
       color: initialState.color,
@@ -94,6 +97,7 @@ export function addToggleRow(
     btn.setStrokeStyle(1.5, s.trackBorder, 0.9);
     const state = toggleStateDisplay(isOn);
     txt.setText(state.text);
+    txt.setX(wordX(isOn));
     txt.setColor(state.color);
     ctx.scene.tweens.killTweensOf(thumb);
     ctx.scene.tweens.killTweensOf(thumbGloss);

@@ -22,10 +22,9 @@ export function addLocaleRow(ctx: SettingsRowContext, deps: AddLocaleRowDeps): v
   const { width } = ctx.scene.scale;
   const { y, rowStep } = ctx.takeRowY();
 
-  ctx.addRowLabel(t('ui.settings.language'), y);
-
   const chipW = ctx.isNarrowLayout() ? 118 : 130;
   const chipH = 26;
+  ctx.addRowLabel(t('ui.settings.language'), y, ctx.rightControlCenter(chipW) - (chipW / 2) * ctx.uiScale);
   const cx = ctx.rightControlCenter(chipW);
   const cy = y + 18;
   const btn = ctx.scene.add

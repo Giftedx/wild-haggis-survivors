@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { resolveBasePath } from './src/utils/basePath';
 
 /**
  * Project matrix:
@@ -56,10 +57,11 @@ export default defineConfig({
   workers: 1,
   timeout: 90_000,
   use: {
-    // App is served under the /wild/ base (matches production ha.ggis.xyz/wild).
+    // App is served under the /wild/ base (matches production ha.ggis.xyz/wild)
+    // unless WHS_BASE says otherwise. Build with the same value.
     // Specs navigate with relative paths ('./', './?run=…') that resolve against
     // this — an absolute '/' would drop the sub-path.
-    baseURL: 'http://127.0.0.1:4180/wild/',
+    baseURL: `http://127.0.0.1:4180${resolveBasePath(process.env.WHS_BASE)}`,
   },
   projects: [
     {

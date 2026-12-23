@@ -29,6 +29,9 @@ test.describe('MainMenuScene DOM focus mirror', () => {
     await expect(metaBtn).toBeAttached();
     const optionsBtn = layer.locator('button[data-focus-id="main-options"]');
     await expect(optionsBtn).toBeAttached();
+    // The new game only has something to link to once this one has moved.
+    const moved = new URL(page.url()).pathname === '/wild-survivors/';
+    await expect(layer.locator('button[data-focus-id="main-new-game"]')).toHaveCount(moved ? 1 : 0);
 
     for (const btn of [startBtn, dailyBtn, metaBtn, optionsBtn]) {
       const ariaLabel = await btn.getAttribute('aria-label');
