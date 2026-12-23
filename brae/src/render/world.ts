@@ -382,12 +382,17 @@ function capped(geo: THREE.BufferGeometry, hex: number, cap: number, from = 0.45
   const p = g.attributes.position!;
   const col = g.attributes.color!;
   const c = new THREE.Color(cap);
+  const side = new THREE.Color();
   const [u, v, w] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   for (let i = 0; i < p.count; i += 3) {
     u.fromBufferAttribute(p, i);
     v.fromBufferAttribute(p, i + 1).sub(u);
     w.fromBufferAttribute(p, i + 2).sub(u);
-    if (v.cross(w).normalize().y > from) for (let k = 0; k < 3; k++) col.setXYZ(i + k, c.r, c.g, c.b);
+    // Every face its own shade, the ones underneath darkest, and the top creeping down over the shoulders.
+    const up = v.cross(w).normalize().y;
+    const k = 0.82 + 0.18 * Math.min(1, up + 0.8) + ((i * 0.618) % 1 - 0.5) * 0.16;
+    side.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(c, Math.min(1, Math.max(0, (up - from) * 5 + 0.5))).multiplyScalar(k);
+    for (let j = 0; j < 3; j++) col.setXYZ(i + j, side.r, side.g, side.b);
   }
   return g;
 }

@@ -1,24 +1,27 @@
 # Wild Haggis: the new game
 
-Three moors, five haggis, seven weapons, fourteen kinds of trouble and three bosses. A run takes about five minutes, longer if you stay out. It is a new game core beside the original, which it does not touch or import.
+Three moors, six haggis, seven weapons, fourteen kinds of trouble and three bosses. A run takes about five minutes, longer if you stay out. It is a new game core beside the original, which it does not touch or import.
 
 The common haggis has short legs on the right and long legs on the left. Run round a hill with the hill on your right and you pick up stride until folk bounce off you. Go the other way and you tumble to the bottom. Once round lights the hill's cairn.
+
+Then go straight on to the next hill. That's a reel, and every hill in it goes up bigger than the last.
 
 - **The Home Moor.** Tourists, midges and coos. The tour bus comes at four minutes, and it gets stuck on steep ground.
 - **The Cauld Corrie.** Snow, gusts that shove you, a frozen loch that keeps your stride and won't let you stop. The Cailleach comes at four minutes and walks from cairn to cairn putting them out. Weapons barely mark her until the blast from a lap thaws her.
 - **The Drookit Strand.** A beach with six hills on it. The tide comes in by itself and turns them into islands; going once round any hill sends it back out. The Stoor Worm comes at four minutes. In the water most blows slide off it. Turn the tide and it is left on the sand.
 - **The big one.** At two and a half minutes something with a name turns up: Muckle Morag, the Abominable Shug or the Laird of the Rockpool. See it off and you get a card for nothing.
 - **Staying out.** After a win you can carry on into another day. The next boss is a different one, everything is harder for each you have beaten, and it goes on till you’re done. Not in today's run.
-- **The haggis.** Common, Moor Runner (fast, frail, keeps stride on the flat), Iron Belly (slow, tough, a wrecking ball when it tumbles), Widdershins (runs the other way round) and Drookit (leaps twice, and water is no bother).
+- **The haggis.** Common, Moor Runner (fast, frail, keeps stride on the flat), Iron Belly (slow, tough, a wrecking ball when it tumbles), Widdershins (runs the other way round), Drookit (leaps twice, and water is no bother) and Ceilidh (its reels grow faster than anybody's).
 - **Fires.** Every cairn burning makes him hit 7% harder. From a minute and a half in, Health and Safety send somebody to put one out. Stop them, or light it again.
 - **Great weapons.** A full weapon and the right thing in the other pocket make it great: seven weapons, seven partners. The cards say which go together.
 - **Places to go.** Gran leaves a pie on the step when you need mending. Go once round the standing stones and they offer one bargain a run, for a price.
+- **The reel.** Go once round one hill, then get to another before the wee bar runs out. Each hill counts once. Every link makes the blast wider and harder, and all six in one reel set off every cairn on the moor, mend you a bit and give you a free card. The time left only runs down while you aren't running well round a new hill, and a tumble ends it.
 - **Today's run.** One haggis, one moor and one odd rule, the same for everybody till midnight where they are. It turns up on the title once something is ticked off Gran's list.
-- **Two of you.** Two haggis on one screen with their short legs on opposite sides, so they run opposite ways round the same hill. Meet round the back and that's once round, in half the time. Two at a keyboard, a gamepad each, or half a tablet each. Health, cards and fires are shared, and more folk come. No best times, ghosts or today's run for two.
+- **Two of you.** Two haggis on one screen with their short legs on opposite sides, so they run opposite ways round the same hill. Meet round the back and that's once round, in half the time. Two at a keyboard, a gamepad each, or half a tablet each. Health, cards and fires are shared, more folk come, and they and their bosses take more shifting. No best times, ghosts or today's run for two.
 - **Dare a pal.** Every result has a link in it. Whoever opens it gets the same moor, haggis and luck, with your ghost running beside them. The whole run is in the link itself, so nothing is stored anywhere. A second go at today's run is against your own best.
 - **Your first go.** Till you have been once round a hill, or for the first 75 seconds, folk turn up slowly and the midges keep away. An arrow points to the nearest hill and a line at a time says what is what.
 - **Comfort.** Works with keys, touch or a gamepad, menus included. Gentle going halves the hurt. Reduced flashing is on from the start. There are also larger text, keys you can change, shake and buzz off, and full screen.
-- **Gran's list.** Twelve things to do. They open the other moors, the other haggis, two weapons, a card swap, a piece in your pocket, a harder day, and things to wear. Progress is kept in the browser under `brae.*`.
+- **Gran's list.** Thirteen things to do. They open the other moors, the other haggis, two weapons, a card swap, a piece in your pocket, a harder day, and things to wear. Progress is kept in the browser under `brae.*`.
 
 ## Commands
 
