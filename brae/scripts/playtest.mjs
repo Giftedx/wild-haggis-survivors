@@ -21,6 +21,16 @@ const url = `${server.resolvedUrls.local[0]}#test`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = 0;
 
+/** Runs in the page. Beats the boss inside a tick, as a hit does, and not while the picture holds still: then the win would never be seen. */
+const beatBoss = () => {
+  const { sim } = brae;
+  sim.step = function (...a) {
+    Object.getPrototypeOf(this).step.apply(this, a);
+    if (this.offer || this.bargain || !this.boss) return;
+    delete this.step;
+    this.hitBoss(1e9, 'test');
+  };
+};
 /** A fresh page, and the few things every part of the test does with it. */
 async function open(name, { big, ...options }, saved, more = '') {
   const page = await (await browser.newContext(options)).newPage();
@@ -168,7 +178,7 @@ async function home(name, options) {
   check('and charges', await until(() => brae.sim.boss.charges > 0 || brae.state === 'offer', 25000));
   await shot('bus');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
-  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
+  await page.evaluate(beatBoss);
   check('beating it shows the win', await until(() => brae.state === 'over'));
   await page.waitForTimeout(450);
   await shot('won');
@@ -218,7 +228,7 @@ async function away(name, options) {
   check('and puts out the cairn', await get(() => !brae.sim.lit[0]));
   await shot('cailleach');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
-  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
+  await page.evaluate(beatBoss);
   check('beating her opens dreich days', await until(() => brae.state === 'over' && document.querySelector('.got')?.textContent.includes('dreich')));
   await page.waitForTimeout(450);
   await shot('cailleach-won');
@@ -346,7 +356,7 @@ async function shore(name, options) {
   check('and is left on the sand when the tide goes', await get(() => brae.sim.boss.mode === 'beached'));
   await shot('worm');
   await ready();
-  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
+  await page.evaluate(beatBoss);
   check('beating it shows the win', await over());
   await page.waitForTimeout(450);
   await shot('worm-won');
