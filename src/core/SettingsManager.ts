@@ -1,5 +1,6 @@
 import type { StorageLike } from './SaveManager';
 import type { LocaleKey } from './i18n';
+import { browserStorage } from '../utils/browserStorage';
 import { emitSaveFailure } from '../utils/saveFailure';
 import {
   ACTION_KEYS,
@@ -354,7 +355,7 @@ export class SettingsManager {
 
   constructor(opts?: { key?: string; storage?: StorageLike }) {
     this.key = opts?.key ?? SETTINGS_STORAGE_KEY;
-    this.storage = opts?.storage ?? defaultStorage();
+    this.storage = opts?.storage ?? browserStorage;
   }
 
   load(): ISettingsData {
@@ -490,25 +491,4 @@ export class SettingsManager {
       gamepadBindings: coerceGamepadBindings(o.gamepadBindings),
     };
   }
-}
-
-function defaultStorage(): StorageLike {
-  const ls = (globalThis as unknown as { localStorage?: StorageLike }).localStorage;
-  // Duck-type: some environments (e.g. bare Node running unit tests) expose
-  // a truthy `localStorage` stub without actual methods. Fall back to the
-  // in-memory map when the required methods aren't functions.
-  if (
-    ls
-    && typeof ls.getItem === 'function'
-    && typeof ls.setItem === 'function'
-    && typeof ls.removeItem === 'function'
-  ) {
-    return ls;
-  }
-  const mem = new Map<string, string>();
-  return {
-    getItem: (k) => mem.get(k) ?? null,
-    setItem: (k, v) => { mem.set(k, v); },
-    removeItem: (k) => { mem.delete(k); },
-  };
 }

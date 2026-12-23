@@ -9,6 +9,7 @@
 
 import { DEFAULT_VARIANT_KEY } from '../../data/variants';
 import { createEmptyDiscoveryLog } from '../../systems/DiscoveryLog';
+import { browserStorage } from '../browserStorage';
 import { emitSaveFailure } from '../saveFailure';
 import { migrateSave } from './migrations';
 import { SAVE_SCHEMA_VERSION } from './schema';
@@ -73,7 +74,7 @@ export function createDefaultSave(): SaveData {
 
 export function loadSave(): SaveData {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = browserStorage.getItem(SAVE_KEY);
     if (!raw) return createDefaultSave();
     return migrateSave(JSON.parse(raw));
   } catch {
@@ -85,7 +86,7 @@ export function writeSave(data: SaveData): SaveData {
   const normalized = migrateSave(data);
 
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(normalized));
+    browserStorage.setItem(SAVE_KEY, JSON.stringify(normalized));
   } catch (err) {
     // T131 — surface the failure so the UI can toast instead of silently failing.
     emitSaveFailure('legacy_save', err);

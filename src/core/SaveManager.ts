@@ -4,6 +4,7 @@ export type StorageLike = {
   removeItem: (key: string) => void;
 };
 
+import { browserStorage } from '../utils/browserStorage';
 import { emitSaveFailure } from '../utils/saveFailure';
 import { recordFallenCairn, markWreathed, markExtinguished, type FallenCairn } from '../utils/save/fallenCairns';
 import {
@@ -744,7 +745,7 @@ export class SaveManager {
 
   constructor(opts?: { key?: string; storage?: StorageLike }) {
     this.key = opts?.key ?? 'whs_meta_save';
-    this.storage = opts?.storage ?? defaultStorage();
+    this.storage = opts?.storage ?? browserStorage;
   }
 
   load(): ISaveData {
@@ -822,15 +823,12 @@ export class SaveManager {
   private migrateAndCoerce(input: unknown): ISaveData {
     const obj = (typeof input === 'object' && input !== null) ? (input as Record<string, unknown>) : {};
 
-    // A missing or non-numeric saveVersion means corrupt data (truncated
-    // write, hand-edited, etc.). Prior to this guard, a blob like
-    // {"totalKills": 2500} would be silently loaded as the current version
-    // with all other fields defaulted — losing achievements, run history,
-    // and tutorial flags without warning. Start fresh instead.
-    if (typeof obj.saveVersion !== 'number' || !Number.isFinite(obj.saveVersion) || obj.saveVersion <= 0) {
-      return { ...DEFAULT_SAVE };
-    }
-    const v = Math.max(1, Math.floor(obj.saveVersion));
+    // Every version of this save has written a saveVersion. A missing or
+    // malformed one is damage to that one field, so read the rest as the
+    // current version: each field below is checked on its own.
+    const v = typeof obj.saveVersion === 'number' && Number.isFinite(obj.saveVersion) && obj.saveVersion >= 1
+      ? Math.floor(obj.saveVersion)
+      : CURRENT_SAVE_VERSION;
     if (v > CURRENT_SAVE_VERSION) {
       console.warn(`Save version ${v} is newer than supported (${CURRENT_SAVE_VERSION}). This client can lose fields.`);
     }
@@ -1153,15 +1151,4 @@ export class SaveManager {
       friendChallenges: appendAttempt(cur.friendChallenges, id, attempt),
     }));
   }
-}
-
-function defaultStorage(): StorageLike {
-  const ls = (globalThis as unknown as { localStorage?: StorageLike }).localStorage;
-  if (ls) return ls;
-  const mem = new Map<string, string>();
-  return {
-    getItem: (k) => mem.get(k) ?? null,
-    setItem: (k, v) => { mem.set(k, v); },
-    removeItem: (k) => { mem.delete(k); },
-  };
 }
