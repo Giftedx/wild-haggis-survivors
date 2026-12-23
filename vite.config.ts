@@ -78,7 +78,9 @@ export default defineConfig({
   },
   plugins: [
     VitePWA({
-      registerType: 'autoUpdate',
+      // A new version waits until `main.ts` lets it in. If it took over at once,
+      // it would reload the page in the middle of a run.
+      registerType: 'prompt',
       // Skip the lazy-loaded Scots overlay chunk from precache. English-only
       // players (the default locale) never download `i18n.scs-*.js`; Scots
       // users fetch it on demand via the dynamic `import('./i18n.scs')` in

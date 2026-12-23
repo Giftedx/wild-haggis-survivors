@@ -2,8 +2,16 @@ import { registerSW } from 'virtual:pwa-register';
 import * as Phaser from 'phaser';
 
 if (import.meta.env.PROD) {
-  registerSW({
+  const startUpdate = registerSW({
     immediate: true,
+    onNeedRefresh() {
+      // The update reloads the page, so it waits for the main menu.
+      const timer = window.setInterval(() => {
+        if (!game.scene.isActive('MainMenu')) return;
+        window.clearInterval(timer);
+        void startUpdate();
+      }, 1000);
+    },
     onRegistered(registration) {
       if (!registration) return;
       const ping = () => {
@@ -13,7 +21,7 @@ if (import.meta.env.PROD) {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') ping();
       });
-      // Periodic check while the game tab stays open (autoUpdate applies when SW changes).
+      // Periodic check while the game tab stays open (`onNeedRefresh` runs when there is a new version).
       window.setInterval(ping, 5 * 60 * 1000);
     },
   });
