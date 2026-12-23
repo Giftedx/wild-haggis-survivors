@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { circle, pick, playRun, think } from './bots.ts';
 import type { BotKind } from './bots.ts';
-import { BOSS_AT, BUS, CARDS, CARD_KEYS, PASSIVE_MAX, WEAPON_MAX, WEAPON_SLOTS } from './data.ts';
+import { bossGap } from './bosses.ts';
+import { BOSS_AT, BREED_IDS, BREEDS, BUS, CAILLEACH, CARDS, CARD_KEYS, PASSIVE_MAX, WEAPON_MAX, WEAPON_SLOTS } from './data.ts';
 import { Sim } from './sim.ts';
-import type { Input, SimEvent } from './sim.ts';
-import { HILLS, moor, OBSTACLES } from './terrain.ts';
+import type { Input, RunOptions, SimEvent } from './sim.ts';
+import { DEEDS, unlocked } from './deeds.ts';
+import { PLACE_IDS, PLACES, terrain } from './terrain.ts';
+
+const HILLS = PLACES.brae.hills;
 
 /** Runs on an empty moor, so only the legs and the hill are being tested. */
 function alone(sim: Sim, seconds: number, input: (s: Sim) => Input): SimEvent[] {
@@ -17,32 +21,42 @@ function alone(sim: Sim, seconds: number, input: (s: Sim) => Input): SimEvent[] 
   }
   return seen;
 }
-function onHill(hill: number): Sim {
-  const sim = new Sim(1);
-  const h = HILLS[hill]!;
+function onHill(hill: number, run: Partial<RunOptions> = {}): Sim {
+  const sim = new Sim(1, run);
+  const h = sim.hills[hill]!;
   sim.x = sim.px = h.x;
   sim.z = sim.pz = h.z + h.r * 0.62;
   return sim;
 }
 const backwards = (s: Sim, h: number): Input => {
   const c = circle(s, h);
-  const hill = HILLS[h]!;
+  const hill = s.hills[h]!;
   const dx = s.x - hill.x;
   const dz = s.z - hill.z;
   const d = Math.hypot(dx, dz);
   // Same distance from the top, other way round.
   const out = (c.x * dx + c.z * dz) / d;
-  return { x: (dz / d) + (dx / d) * out, z: (-dx / d) + (dz / d) * out, leap: false };
+  const way = -s.breed.side;
+  return { x: (-dz / d) * way + (dx / d) * out, z: (dx / d) * way + (dz / d) * out, leap: false };
 };
 
 describe('running on a slope', () => {
-  it('builds full stride sunwise and never tumbles, on every hill', () => {
-    HILLS.forEach((_, i) => {
-      const sim = onHill(i);
+  it('builds full tilt the right way round and never tumbles, for every haggis on every hill', () => {
+    for (const place of PLACE_IDS) for (const breed of BREED_IDS) PLACES[place].hills.forEach((h, i) => {
+      const sim = onHill(i, { place, breed });
       alone(sim, 6, (s) => circle(s, i));
-      expect(sim.stride, HILLS[i]!.name).toBeGreaterThan(0.86);
-      expect(sim.stats.tumbles, HILLS[i]!.name).toBe(0);
+      expect(sim.stride, `${breed} on ${h.name}`).toBeGreaterThan(BREEDS[breed].ramAt);
+      expect(sim.stats.tumbles, `${breed} on ${h.name}`).toBe(0);
     });
+  });
+  it('sends Widdershins the other way about', () => {
+    const angle = (breed: 'classic' | 'widdershins'): number => {
+      const sim = onHill(0, { breed });
+      alone(sim, 1, (s) => circle(s, 0));
+      return sim.x;
+    };
+    expect(angle('classic')).toBeLessThan(0);
+    expect(angle('widdershins')).toBeGreaterThan(0);
   });
   it('tumbles you downhill the other way', () => {
     const sim = onHill(1);
@@ -108,19 +122,19 @@ describe('the bus', () => {
   it('gets stuck on a hill and takes double', () => {
     const h = HILLS[1]!;
     const sim = lineUp(h.x, h.z + h.r * 0.45);
-    const b = sim.bus!;
+    const b = sim.boss!;
     b.x = h.x;
     b.z = h.z + h.r + 8;
     const seen = alone(sim, 7, () => ({ x: 0, z: 0, leap: false }));
     expect(seen.some((e) => e.t === 'beached')).toBe(true);
     b.mode = 'beached';
     const before = b.hp;
-    sim.hitBus(10, 'test');
+    sim.hitBoss(10, 'test');
     expect(before - b.hp).toBe(10 * BUS.beachedDamage);
   });
   it('does not get stuck on the flat', () => {
     const sim = lineUp(10, 20);
-    const b = sim.bus!;
+    const b = sim.boss!;
     b.x = 10;
     b.z = 36;
     b.mode = 'aim';
@@ -131,11 +145,107 @@ describe('the bus', () => {
   });
   it('ends the run when it goes', () => {
     const sim = lineUp(0, 5);
-    sim.hitBus(1e9, 'test');
+    sim.hitBoss(1e9, 'test');
     expect(sim.over).toBe('won');
     const t = sim.time;
     sim.step({ x: 1, z: 0, leap: false });
     expect(sim.time).toBe(t);
+  });
+});
+
+describe('the Cailleach', () => {
+  const meet = (): Sim => {
+    const sim = new Sim(4, { place: 'corrie' });
+    sim.time = BOSS_AT;
+    sim.weapons.clear();
+    sim.maxHp = sim.hp = 1e6;
+    sim.step({ x: 0, z: 0, leap: false });
+    return sim;
+  };
+  it('goes to a lit cairn and puts it out', () => {
+    const sim = meet();
+    sim.lit[0] = true;
+    const h = sim.hills[0]!;
+    sim.boss!.x = h.x + 8;
+    sim.boss!.z = h.z;
+    const seen = alone(sim, 8, () => ({ x: 0, z: 0, leap: false }));
+    expect(seen.some((e) => e.t === 'snuff' && e.hill === 0)).toBe(true);
+    expect(sim.lit[0]).toBe(false);
+  });
+  it('shrugs off blows until a lap thaws her', () => {
+    const sim = meet();
+    const b = sim.boss!;
+    const loss = (): number => {
+      const was = b.hp;
+      sim.hitBoss(100, 'test');
+      return was - b.hp;
+    };
+    expect(loss()).toBeCloseTo(100 * CAILLEACH.frozenDamage);
+    const h = sim.hills[0]!;
+    b.x = h.x;
+    b.z = h.z - h.r;
+    sim.x = sim.px = h.x;
+    sim.z = sim.pz = h.z + h.r * 0.62;
+    // Hold her there while the lap is run.
+    const seen = alone(sim, 9, (s) => {
+      if (b.thaw <= 0) { b.x = h.x; b.z = h.z - h.r - 3; b.mode = 'walk'; b.next = 9; s.marks.length = s.rings.length = 0; }
+      return circle(s, 0);
+    });
+    expect(seen.some((e) => e.t === 'thaw')).toBe(true);
+    b.thaw = 1;
+    expect(loss()).toBeCloseTo(100 * CAILLEACH.thawedDamage);
+  });
+  it('throws a ring of frost you can leap', () => {
+    const run = (leap: boolean): number => {
+      const sim = meet();
+      const b = sim.boss!;
+      b.x = sim.x + 6;
+      b.z = sim.z;
+      b.next = 99;
+      sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: 17, hit: false });
+      alone(sim, 0.8, () => ({ x: 0, z: 0, leap: leap && sim.rings[0] !== undefined && bossGap(b, sim.x, sim.z) - sim.rings[0].r < 1 }));
+      return sim.stats.taken;
+    };
+    expect(run(false)).toBeGreaterThan(0);
+    expect(run(true)).toBe(0);
+  });
+});
+
+describe('winter', () => {
+  it('is slippy on the loch and not beside it', () => {
+    const slide = (x: number, z: number): number => {
+      const sim = new Sim(1, { place: 'corrie' });
+      sim.x = sim.px = x;
+      sim.z = sim.pz = z;
+      sim.vx = 8;
+      const from = sim.x;
+      alone(sim, 1, () => ({ x: 0, z: 0, leap: false }));
+      return sim.x - from;
+    };
+    const { x, z } = PLACES.corrie.loch;
+    expect(terrain(PLACES.corrie).onIce(x, z)).toBe(true);
+    expect(slide(x, z)).toBeGreaterThan(slide(-8, 48) * 2);
+  });
+  it('blows, but only up here', () => {
+    const blown = (place: 'brae' | 'corrie'): boolean => alone(new Sim(1, { place }), 40, () => ({ x: 0, z: 0, leap: false })).some((e) => e.t === 'gust');
+    expect(blown('corrie')).toBe(true);
+    expect(blown('brae')).toBe(false);
+  });
+});
+
+describe("Gran's list", () => {
+  it('starts with one haggis, one moor, and the two new weapons still to find', () => {
+    expect(unlocked([])).toMatchObject({ breeds: ['classic'], places: ['brae'], locked: ['shinty', 'collie'], dreich: false });
+  });
+  it('gives everything once the list is done', () => {
+    const all = unlocked(DEEDS.map((d) => d.id));
+    expect([...all.breeds].sort()).toEqual([...BREED_IDS].sort());
+    expect(all.places).toEqual(PLACE_IDS);
+    expect(all.locked).toEqual([]);
+  });
+  it('never offers a card that is still to find', () => {
+    const sim = new Sim(3, { locked: ['shinty', 'collie'] });
+    for (let i = 0; i < 200; i++) for (const k of sim.rollCards()) expect(['shinty', 'collie']).not.toContain(k);
   });
 });
 
@@ -200,10 +310,12 @@ describe('a whole run', () => {
 
 describe('the moor', () => {
   it('has no tree or stone standing in a lap', () => {
-    for (const h of HILLS) for (const o of OBSTACLES) expect(Math.hypot(o.x - h.x, o.z - h.z), `${o.kind} on ${h.name}`).toBeGreaterThan(h.r * 0.8);
+    for (const p of PLACE_IDS) for (const h of PLACES[p].hills) for (const o of PLACES[p].obstacles) {
+      expect(Math.hypot(o.x - h.x, o.z - h.z), `${o.kind} on ${h.name}`).toBeGreaterThan(h.r * 0.8);
+    }
   });
   it('gives heights and slopes that agree', () => {
-    const g = moor();
+    const g = terrain(PLACES.brae);
     for (let i = 0; i < 200; i++) {
       const x = ((i * 37) % 160) - 80;
       const z = ((i * 71) % 160) - 80;

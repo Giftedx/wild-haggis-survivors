@@ -1,11 +1,16 @@
-import { BOSS_AT, BUS, CARDS, HAGGIS, oatsFor } from '../sim/data.ts';
-import type { CardKey, WeaponKey } from '../sim/data.ts';
+import { BOSS_AT, BREED_IDS, BREEDS, CARDS, HAGGIS, oatsFor } from '../sim/data.ts';
+import type { BreedId, CardKey, WeaponKey } from '../sim/data.ts';
+import { deedFor, DEEDS } from '../sim/deeds.ts';
+import type { Deed, DeedId, unlocked } from '../sim/deeds.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
-import { HILLS } from '../sim/terrain.ts';
-import { CAIRN, ICONS } from './icons.ts';
+import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
+import type { PlaceId } from '../sim/terrain.ts';
+import { CAIRN, CRONE_ICON, ICONS, LOCK, portrait, TICK_MARK } from './icons.ts';
 import { MiniMap } from './map.ts';
 
-export interface Settings { sound: number; music: number; shake: boolean; detail: 'auto' | '0' | '1' | '2' }
+/** What the next run will be. */
+export interface Choice { breed: BreedId; place: PlaceId; dreich: boolean }
+export interface Settings { sound: number; music: number; shake: boolean; detail: 'auto' | '0' | '1' | '2'; open: boolean }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -24,10 +29,14 @@ const LOST = [
   'Gran says you were very brave. Gran says that about everybody.',
   'You went down swinging. Well. Rolling.',
 ];
-const WON = [
-  "The bus is on its side in a bog and the driver's asking for his mammy.",
-  'Fifty-two seats, one star. The moor is yours.',
-];
+const WON = {
+  bus: ["The bus is on its side in a bog and the driver's asking for his mammy.", 'Fifty-two seats, one star. The moor is yours.'],
+  cailleach: ['She says it was a draw. She says she’ll be back in November.', 'The auld yin’s away to her bed. Spring can come now.'],
+};
+const BOSS = {
+  bus: { name: 'McTavish See-It-All Tours', due: 'Bus due in', it: 'the bus comes', won: 'You saw off the bus', icon: BUS_ICON },
+  cailleach: { name: 'The Cailleach', due: 'Cailleach in', it: 'the Cailleach comes', won: 'You thawed the winter', icon: CRONE_ICON },
+};
 
 export class Ui {
   readonly root: HTMLElement;
@@ -43,6 +52,9 @@ export class Ui {
   private opened = 0;
   private wrong = 0;
   private crowded = 0;
+  private noteLeft = 0;
+  /** Which side the hill goes on. */
+  private hand = 'right';
   touch = matchMedia('(pointer: coarse)').matches;
   onLeap: () => void = () => {};
   onPause: () => void = () => {};
@@ -53,12 +65,13 @@ export class Ui {
       <div class="edge" data-p="edge"></div>
       <div class="oats"><i data-p="oats"></i></div>
       <div class="vital"><div class="bar"><b data-p="ghost"></b><i data-p="hp"></i></div><p><span data-p="hpt"></span><span data-p="lvl"></span></p><div class="kit" data-p="kit"></div></div>
-      <div class="clock" data-p="clock"><small>Bus due in</small><span data-p="time"></span></div>
-      <div class="boss" data-p="boss" hidden>McTavish See-It-All Tours<div><i data-p="bossbar"></i></div></div>
-      <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${HILLS.map(() => CAIRN).join('')}</div></div>
-      <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b></b></div></div>
+      <div class="clock" data-p="clock"><small data-p="due"></small><span data-p="time"></span></div>
+      <div class="boss" data-p="boss" hidden><span data-p="bossname"></span><div><i data-p="bossbar"></i></div></div>
+      <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
+      <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b data-p="ram"></b></div></div>
       <div class="say" data-p="say" role="status" aria-live="polite"></div>
-      <div class="arrow" data-p="arrow" hidden>${BUS_ICON}</div>
+      <div class="arrow" data-p="arrow" hidden></div>
+      <div class="note" data-p="note" role="status"></div>
       <div class="stick" data-p="stick" hidden><i></i></div>`;
     for (const e of this.hud.querySelectorAll<HTMLElement>('[data-p]')) this.p[e.dataset.p!] = e;
     this.map.canvas.className = 'map';
@@ -95,7 +108,14 @@ export class Ui {
     else this.p[k]!.style.setProperty(prop, v);
   }
 
-  begin(): void {
+  begin(sim: Sim): void {
+    const boss = BOSS[sim.place.boss];
+    this.set('due', 'text', boss.due);
+    this.set('bossname', 'text', boss.name);
+    this.p.arrow!.innerHTML = boss.icon;
+    this.set('note', 'class', 'note');
+    this.noteLeft = 0;
+    this.hand = sim.breed.side > 0 ? 'right' : 'left';
     this.told.clear();
     this.queue = [];
     this.sayLeft = 0;
@@ -118,20 +138,41 @@ export class Ui {
 
   onEvent(e: SimEvent, sim: Sim): void {
     const left = sim.lit.filter((l) => !l).length;
-    if (e.t === 'tumble') this.tell(`t${Math.min(2, ++this.wrong)}`, this.wrong === 1 ? 'Wrong way round! Keep the hill on your right.' : 'Hill on your right. Your short legs are on that side.', 3.5, true);
-    else if (e.t === 'lap' && e.first && left > 0) {
-      this.tell(`c${left}`, left === HILLS.length - 1 ? `${HILLS[e.hill]!.name} is lit! Light the other five before the bus comes.` : `${HILLS[e.hill]!.name} is lit. ${left} to go.`, 3.4, true);
+    const { hand } = this;
+    if (e.t === 'tumble') this.tell(`t${Math.min(2, ++this.wrong)}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
+    else if (e.t === 'lap' && e.first && left > 0 && !sim.boss) {
+      const name = sim.hills[e.hill]!.name;
+      this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Light the other five before ${BOSS[sim.place.boss].it}.` : `${name} is lit. ${left} to go.`, 3.4, true);
     } else if (e.t === 'fulltilt') this.tell('tilt', 'Full tilt! Run right through them.', 3, true);
     else if (e.t === 'allcairns') this.tell('all', 'All six lit. The moor’s with you now.', 5, true);
-    else if (e.t === 'busarrives') this.tell('bus', 'Here’s the bus. Get a hill between you and it.', 4.5, true);
-    else if (e.t === 'busaim') this.tell('aim', 'It’s lining you up. Stand on a slope and jump clear.', 4);
+    else if (e.t === 'arrives') {
+      if (sim.place.boss === 'bus') this.tell('bus', 'Here’s the bus. Get a hill between you and it.', 4.5, true);
+      else {
+        this.tell('crone', 'The Cailleach. She’s frozen hard, and she’s come for your fires.', 4.5, true);
+        this.tell('crone2', 'Finish a lap with her near the hill. The blast will thaw her.', 5);
+      }
+    } else if (e.t === 'busaim') this.tell('aim', 'It’s lining you up. Stand on a slope and jump clear.', 4);
     else if (e.t === 'beached') this.tell('beach', 'It’s stuck! It takes double while its wheels are spinning.', 3.6, true);
+    else if (e.t === 'snuffing' && sim.boss) this.tell('snuff', `She’s putting out ${sim.hills[sim.boss.hill]!.name}. Get round it before she’s done!`, 3.6);
+    else if (e.t === 'thaw') this.tell('thaw', 'She’s thawing! Give her everything.', 3.4, true);
+    else if (e.t === 'slam') this.tell('slam', 'Leap the frost!', 2.4, true);
+    else if (e.t === 'hail') this.tell('hail', 'Hail. Keep out of the blue rings.', 3);
+    else if (e.t === 'gustwarn') this.tell('gust', 'Wind’s getting up. It shoves you less when you’re running well.', 3.8);
     else if (e.t === 'moment') {
-      this.tell(e.key, { midges: 'Midges! They don’t mind hills.', party: 'A coach party, from every side. Get up to speed.', coos: 'Coos! They can’t charge uphill.' }[e.key], 3.6, true);
+      this.tell(e.key, {
+        midges: 'Midges! They don’t mind hills.', party: sim.place.winter ? 'A whole hillwalking club, from every side.' : 'A coach party, from every side. Get up to speed.',
+        coos: 'Coos! They can’t charge uphill.', crows: 'Crows. Move when they stop to stare.', skiers: 'Skiers! Fast downhill, hopeless going up.',
+      }[e.key], 3.6, true);
     }
   }
+  /** Something ticked off Gran's list. */
+  deed(d: Deed): void {
+    this.p.note!.innerHTML = `${TICK_MARK}<p><strong>${d.name}</strong>${d.gives}</p>`;
+    this.set('note', 'class', 'note on');
+    this.noteLeft = 5.5;
+  }
 
-  frame(sim: Sim, dt: number, time: number, bus: { x: number; y: number; hidden: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null): void {
+  frame(sim: Sim, dt: number, time: number, boss: { x: number; y: number; hidden: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null): void {
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
     this.set('hp', 'transform', f(sim.hp / sim.maxHp));
@@ -142,9 +183,15 @@ export class Ui {
     this.set('edge', 'opacity', (Math.max(0, 0.34 - low) * (1.5 + 0.5 * Math.sin(time * 5)) + (sim.grace > HAGGIS.hurtGrace - 0.2 && sim.tumble <= 0 ? 0.3 : 0)).toFixed(2));
     this.set('time', 'text', clock(Math.max(0, BOSS_AT - sim.time)));
     this.set('clock', 'class', sim.time > BOSS_AT - 30 ? 'clock late' : 'clock');
-    this.set('clock', 'hidden', sim.bus ? '1' : '');
-    this.set('boss', 'hidden', sim.bus ? '' : '1');
-    if (sim.bus) this.set('bossbar', 'transform', f(sim.bus.hp / BUS.hp));
+    this.set('clock', 'hidden', sim.boss ? '1' : '');
+    this.set('boss', 'hidden', sim.boss ? '' : '1');
+    if (sim.boss) {
+      const b = sim.boss;
+      this.set('bossbar', 'transform', f(b.hp / b.maxHp));
+      this.set('boss', 'class', `boss${b.kind === 'cailleach' && b.thaw <= 0 ? ' cold' : b.thaw > 0 || b.mode === 'beached' ? ' soft' : ''}`);
+    }
+    this.noteLeft -= dt;
+    if (this.noteLeft <= 0) this.set('note', 'class', 'note');
 
     const kit = [...sim.weapons].map(([k, v]) => k + v).join();
     if (kit !== this.kitSeen) {
@@ -156,16 +203,17 @@ export class Ui {
     sim.lit.forEach((on, i) => this.p.cairns!.children[i]!.classList.toggle('lit', on));
 
     const bad = sim.wobble > 0.12 || sim.tumble > 0;
-    const full = sim.stride >= HAGGIS.ramAt;
+    const full = sim.tilting;
     this.set('stride', 'class', `stride${bad ? ' bad' : full ? ' full' : ''}`);
+    this.set('ram', 'left', `${sim.breed.ramAt * 100}%`);
     this.set('strideb', 'transform', f(bad ? Math.max(sim.wobble, sim.tumble > 0 ? 1 : 0) : sim.stride));
     this.set('stridet', 'text', sim.tumble > 0 ? 'Tumbling' : bad ? 'Wrong way' : full ? 'Full tilt' : sim.fit > 0.5 ? 'Good footing' : 'Stride');
     this.set('leap', '--wait', (sim.leapWait / HAGGIS.leapCooldown).toFixed(2));
 
     this.map.draw(sim, time);
-    this.set('arrow', 'hidden', bus?.hidden && !sim.over ? '' : '1');
-    if (bus?.hidden) {
-      const a = Math.atan2(-bus.y * innerHeight, bus.x * innerWidth);
+    this.set('arrow', 'hidden', boss?.hidden && !sim.over ? '' : '1');
+    if (boss?.hidden) {
+      const a = Math.atan2(-boss.y * innerHeight, boss.x * innerWidth);
       const k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
       this.set('arrow', 'left', `${(innerWidth / 2 + Math.cos(a) * k).toFixed(0)}px`);
       this.set('arrow', 'top', `${(innerHeight / 2 + Math.sin(a) * k).toFixed(0)}px`);
@@ -193,8 +241,9 @@ export class Ui {
   private coach(sim: Sim, dt: number): void {
     if (sim.over) return;
     if (sim.time > 0.4) this.tell('move', this.touch ? 'Drag anywhere to run. Make for the light on the hill.' : 'Run with WASD or the arrow keys. Make for the light on the hill.', 4.5);
-    if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', 'Follow the arrows round. Keep the hill on your right.', 4.5);
+    if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
+    if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
     let close = 0;
     for (const e of sim.enemies) if (Math.abs(e.x - sim.x) < 3 && Math.abs(e.z - sim.z) < 3) close++;
     this.crowded = close >= 6 && sim.stride < 0.8 ? this.crowded + dt : 0;
@@ -227,20 +276,66 @@ export class Ui {
     if (this.settled) this.layer.querySelectorAll<HTMLElement>('.card')[n]?.click();
   }
 
-  title(o: { best: number; onRun: () => void; onSettings: () => void }): void {
+  /** The title is where you pick your haggis and your moor. `focus` keeps the keyboard where it was. */
+  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void }, focus = 'run'): void {
     this.hud.hidden = true;
+    const { choice, have } = o;
+    const breed = BREEDS[choice.breed];
     const t = el('div', 'title');
+    const [short, long] = breed.side > 0 ? ['right', 'left'] : ['left', 'right'];
     const box = el('div', 'in', `<h1>Wild Haggis</h1>
-      <p class="lead">Short legs on the right, long legs on the left. Run round the hills the right way and nobody can stop you. The tour bus gets here in four minutes.</p>`);
+      <p class="lead">${o.done.length ? PLACES[choice.place].line : `Short legs on the ${short}, long legs on the ${long}. Run round the hills the right way and nobody can stop you. The tour bus gets here in four minutes.`}</p>`);
+    const all: [string, HTMLElement][] = [];
+    const add = (to: HTMLElement, key: string, cls: string, html: string, onclick: () => void): HTMLButtonElement => {
+      const b = el('button', cls, html);
+      b.onclick = onclick;
+      all.push([key, b]);
+      to.append(b);
+      return b;
+    };
+    // Nothing to choose until there is something to choose from, but show what is out there.
+    const line = el('p', 'about', `<strong>${breed.name}.</strong> ${breed.line}`);
+    line.setAttribute('aria-live', 'polite');
+    const faces = el('div', 'faces');
+    const pick = <K extends BreedId | PlaceId>(to: HTMLElement, k: K, on: boolean, open: boolean, name: string, html: string, go: () => void): void => {
+      const b = add(to, k, `${to === faces ? 'face' : 'chip'}${on ? ' on' : ''}${open ? '' : ' shut'}`, html, () => {
+        if (open) go();
+        else line.innerHTML = `<strong>${name}.</strong> ${k === 'corrie' ? 'To get here' : 'To meet this one'}: ${deedFor(k)!.name.toLowerCase()}.`;
+      });
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', open ? name : `${name}, locked`);
+    };
+    for (const k of BREED_IDS) {
+      const open = have.breeds.includes(k);
+      pick(faces, k, k === choice.breed, open, BREEDS[k].name, portrait(k, have.gold) + (open ? '' : `<i>${LOCK}</i>`), () => o.onChoose({ ...choice, breed: k }));
+    }
+    const where = el('div', 'where');
+    for (const k of PLACE_IDS) {
+      const open = have.places.includes(k);
+      pick(where, k, k === choice.place, open, PLACES[k].name, (open ? '' : LOCK) + PLACES[k].name, () => o.onChoose({ ...choice, place: k }));
+    }
+    if (have.dreich) add(where, 'dreich', `chip${choice.dreich ? ' on' : ''}`, 'Dreich day', () => o.onChoose({ ...choice, dreich: !choice.dreich })).setAttribute('aria-pressed', String(choice.dreich));
     const row = el('div', 'row');
-    const run = el('button', 'btn', 'Run');
-    run.onclick = o.onRun;
-    const set = el('button', 'btn plain', 'Settings');
-    set.onclick = o.onSettings;
-    row.append(run, set);
-    box.append(row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : 'WASD or arrows to run. Space to leap.') + (o.best ? ` Your fastest win: ${clock(o.best)}.` : '')));
+    add(row, 'run', 'btn', 'Run', o.onRun);
+    add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
+    add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
+    box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : 'WASD or arrows to run. Space to leap.') + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
     t.append(box);
-    this.open(t, run);
+    this.open(t, all.find(([k]) => k === focus)?.[1]);
+  }
+
+  list(done: readonly DeedId[], onClose: () => void): void {
+    const veil = el('div', 'veil');
+    const box = el('div', 'sheet panel list', `<h2>Gran’s list</h2><ul>${DEEDS.map((d) => `<li class="${done.includes(d.id) ? 'done' : ''}"><i>${done.includes(d.id) ? TICK_MARK : ''}</i><p><strong>${d.name}</strong>${d.gives}</p></li>`).join('')}</ul>`);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Gran’s list');
+    const row = el('div', 'row');
+    const close = el('button', 'btn', 'Right you are');
+    close.onclick = onClose;
+    row.append(close);
+    box.append(row);
+    veil.append(box);
+    this.open(veil, close);
   }
 
   offer(sim: Sim, onPick: (k: CardKey) => void): void {
@@ -269,11 +364,12 @@ export class Ui {
       <label>Sounds <input type="range" min="0" max="1" step="0.05" name="sound" value="${s.sound}"></label>
       <label>Music <input type="range" min="0" max="1" step="0.05" name="music" value="${s.music}"></label>
       <label>Screen shake <input type="checkbox" name="shake" ${s.shake ? 'checked' : ''}></label>
-      <label>Picture <select name="detail">${([['auto', 'Automatic'], ['2', 'Best'], ['1', 'Lighter'], ['0', 'Fastest']] as const).map(([v, n]) => `<option value="${v}" ${v === s.detail ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`);
+      <label>Picture <select name="detail">${([['auto', 'Automatic'], ['2', 'Best'], ['1', 'Lighter'], ['0', 'Fastest']] as const).map(([v, n]) => `<option value="${v}" ${v === s.detail ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${o.paused ? '' : `<label>Open every moor and haggis now <input type="checkbox" name="open" ${s.open ? 'checked' : ''}></label>`}`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', o.paused ? 'Paused' : 'Settings');
     const get = (n: string): HTMLInputElement => box.querySelector(`[name=${n}]`)!;
-    box.oninput = () => o.onChange({ sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, detail: get('detail').value as Settings['detail'] });
+    box.oninput = () => o.onChange({ sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
     const row = el('div', 'row');
     const close = el('button', 'btn', o.paused ? 'Carry on' : 'Done');
     close.onclick = o.onClose;
@@ -288,21 +384,25 @@ export class Ui {
     this.open(veil, close);
   }
 
-  end(sim: Sim, o: { best: boolean; onAgain: () => void; onTitle: () => void }): void {
+  end(sim: Sim, o: { best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; onAgain: () => void; onTitle: () => void }): void {
     const won = sim.over === 'won';
-    const lit = sim.lit.filter(Boolean).length;
-    const lines = won ? WON : LOST;
+    const boss = sim.place.boss;
+    const six = sim.hills.length;
+    const lines = won ? WON[boss] : LOST;
+    // What Gran wants next: whatever this run came closest to.
+    const next = DEEDS.filter((d) => !o.done.includes(d.id)).map((d) => ({ d, k: d.done(sim) })).sort((a, b) => b.k - a.k)[0];
     const tip = won
-      ? lit < HILLS.length ? 'Next time, light all six cairns before it comes.' : 'All six cairns and the bus. That’s the lot.'
-      : sim.stats.laps === 0 ? 'Get up on a hill early, and go round with it on your right.'
-        : sim.bus ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Keep going round. At full tilt they bounce off you.';
+      ? sim.stats.best < six ? `Next time, light all six cairns before ${BOSS[boss].it}.` : 'All six cairns as well. That’s the lot.'
+      : sim.stats.laps === 0 ? `Get up on a hill early, and go round with it on your ${this.hand}.`
+        : !sim.boss ? 'Keep going round. At full tilt they bounce off you.'
+          : boss === 'bus' ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Let her come to a lit cairn, then finish a lap of that hill.';
     const veil = el('div', 'veil');
-    const box = el('div', 'sheet end', `<header><h2>${won ? 'You saw off the bus' : 'Doon ye go'}</h2><p>${lines[Math.floor(sim.time * 7) % lines.length]}</p></header>
-      <div class="body"><dl>
+    const box = el('div', 'sheet end', `<header><h2>${won ? BOSS[boss].won : 'Doon ye go'}</h2><p>${lines[Math.floor(sim.time * 7) % lines.length]}</p></header>
+      <div class="body">${o.earned.map((d) => `<p class="got">${TICK_MARK}<span><strong>${d.name}</strong>${d.gives}</span></p>`).join('')}<dl>
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
-        <div><dt>Cairns lit</dt><dd>${lit} of ${HILLS.length}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
+        <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
         <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Tumbles</dt><dd>${sim.stats.tumbles}</dd></div>
-      </dl><p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p></div>`);
+      </dl><p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Run over');
     const row = el('div', 'row');

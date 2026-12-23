@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GRID_HALF, GRID_N, moor } from '../sim/terrain.ts';
+import { GRID_HALF, GRID_N, terrain } from '../sim/terrain.ts';
+import type { Place, PlaceId } from '../sim/terrain.ts';
 
 /** A colour literal for shaders, converted to the linear space the lights work in. */
 export const lin = (hex: number): string => {
@@ -19,10 +20,19 @@ float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.7)*0.29 + vnoise(p*4.
 /** What grows where. Ground and grass share it, so they never disagree. */
 export const MOOR = /* glsl */ `
 ${NOISE}
+uniform float uWinter;
 float heatherAt(vec2 p){ return smoothstep(0.55, 0.69, fbm(p*0.06 + 11.0)) ; }
+/** Where the wind has scoured the snow off and the old grass shows. */
+float bareAt(vec2 p, float slope){ return smoothstep(0.6, 0.74, fbm(p*0.1 + 23.0) + slope*0.12); }
 vec3 moorColor(vec2 p, float h, float slope){
   float n = fbm(p*0.11);
   float m = fbm(p*0.6 + 4.0);
+  if (uWinter > 0.5) {
+    vec3 w = mix(${lin(0xc9d6e6)}, ${lin(0xf2f4f6)}, smoothstep(0.25, 0.7, n*0.6 + m*0.4));
+    w = mix(w, ${lin(0x9c9078)}, bareAt(p, slope)*(0.35 + 0.4*m));
+    w = mix(w, ${lin(0x8f9aac)}, smoothstep(0.68, 0.95, slope + (m-0.5)*0.6)*0.7);
+    return w * (0.9 + 0.12*m);
+  }
   vec3 c = mix(${lin(0x5c6a2c)}, ${lin(0xa39a48)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
   c = mix(c, ${lin(0x9a5f2c)}, smoothstep(0.6, 0.78, fbm(p*0.08 + 40.0))*0.65);
   c = mix(c, ${lin(0x7d4f80)}, heatherAt(p)*0.72);
@@ -41,6 +51,10 @@ uniform vec4 uWaves[8];  // x, z, r, strength
 uniform vec3 uWaveCol[8];
 uniform vec4 uFires[12]; // x, z, r, strength
 uniform vec4 uLane;      // coach lane: x, z, heading, strength
+uniform vec4 uRings[4];  // frost: x, z, r, strength
+uniform vec4 uMarks[12]; // hail to come: x, z, 0..1 how near, radius
+uniform vec4 uGust;      // wind heading x, z, how far it has blown, strength
+uniform float uSide;     // +1 runs sunwise, -1 the other way
 uniform float uTime;
 vec3 paint(vec3 w, float slope){
   // A wee pool of light at his feet, so you never lose him in the crowd.
@@ -51,7 +65,7 @@ vec3 paint(vec3 w, float slope){
     float rho = length(q);
     float near = smoothstep(uHill.z*1.02, uHill.z*0.9, rho) * uHill.w;
     float off = abs(w.y - uPlay.y) / max(slope, 0.16);
-    float ang = mod(atan(q.y, q.x) - uLap.x, 6.28318);
+    float ang = mod((atan(q.y, q.x) - uLap.x) * uSide, 6.28318);
     float done = step(ang, uLap.y);
     float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
     c += ${lin(0xffc45a)} * band * done * near * 1.35;
@@ -71,6 +85,22 @@ vec3 paint(vec3 w, float slope){
     float d = length(w.xz - uFires[i].xy) / uFires[i].z;
     float flick = 0.8 + 0.2*sin(uTime*13.0 + float(i)*2.0 + w.x*2.0);
     c += (${lin(0xff7a1e)} * smoothstep(1.05, 0.55, d) * 1.5 + ${lin(0xff5a10)} * exp(-d*d*0.7) * 0.5) * uFires[i].w * flick;
+  }
+  for (int i = 0; i < 4; i++) {
+    if (uRings[i].w <= 0.0) continue;
+    vec2 q = w.xz - uRings[i].xy;
+    float d = length(q) - uRings[i].z + sin(atan(q.y, q.x)*23.0 + uRings[i].z)*0.16;
+    c += ${lin(0x7fe4ff)} * uRings[i].w * (smoothstep(0.75, 0.1, abs(d))*2.4 + smoothstep(-3.0, 0.0, d)*step(d, 0.0)*0.5);
+  }
+  for (int i = 0; i < 12; i++) {
+    if (uMarks[i].w <= 0.0) continue;
+    float d = length(w.xz - uMarks[i].xy) / uMarks[i].w;
+    c += ${lin(0x2f8cff)} * (smoothstep(0.12, 0.02, abs(d - 1.0))*2.0 + step(d, uMarks[i].z)*0.6);
+  }
+  if (uGust.w > 0.0) {
+    float al = dot(w.xz, uGust.xy), ac = dot(w.xz, vec2(-uGust.y, uGust.x));
+    float st = smoothstep(0.6, 0.85, vnoise(vec2(al*0.13 - uGust.z, ac*1.5 + sin(al*0.2)*0.8)));
+    c += ${lin(0xdfeaff)} * st * uGust.w * 0.5;
   }
   if (uLane.w > 0.0) {
     vec2 q = w.xz - uLane.xy;
@@ -92,21 +122,28 @@ export const shared = {
   uWaveCol: { value: Array.from({ length: 8 }, () => new THREE.Color()) },
   uFires: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
   uLane: { value: new THREE.Vector4() },
+  uRings: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+  uMarks: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
+  uGust: { value: new THREE.Vector4(1, 0, 0, 0) },
+  uSide: { value: 1 },
+  uWinter: { value: 0 },
   uTime: { value: 0 },
   uMist: { value: new THREE.Color(0xc9a9b0) },
   uRim: { value: new THREE.Color(0xffc890) },
 };
 
 /** The rules' height grid as a texture, for anything the graphics card places itself. */
-let tex: THREE.DataTexture | null = null;
-export function heightTexture(): THREE.DataTexture {
-  if (tex) return tex;
-  const src = moor().h;
+const baked = new Map<PlaceId, THREE.DataTexture>();
+export function heightTexture(place: Place): THREE.DataTexture {
+  const had = baked.get(place.id);
+  if (had) return had;
+  const src = terrain(place).h;
   const half = new Uint16Array(src.length);
   for (let i = 0; i < src.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i]!);
-  tex = new THREE.DataTexture(half, GRID_N, GRID_N, THREE.RedFormat, THREE.HalfFloatType);
+  const tex = new THREE.DataTexture(half, GRID_N, GRID_N, THREE.RedFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
+  baked.set(place.id, tex);
   return tex;
 }
 export const HEIGHT = /* glsl */ `

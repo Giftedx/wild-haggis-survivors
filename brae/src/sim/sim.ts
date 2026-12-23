@@ -3,14 +3,16 @@
  * the state back. The browser draws it; the balance script plays it hundreds of
  * times without drawing anything.
  */
+import { bossGap, hitBoss, newBoss, stepBoss, thaw } from './bosses.ts';
+import type { Boss } from './bosses.ts';
 import {
-  arrivals, BOSS_AT, BUS, CARDS, CARD_KEYS, CROWD_MAX, ENEMIES, HAGGIS, oatsFor, PASSIVE_MAX, sting, TICK,
-  toughness, WEAPON_MAX, WEAPON_SLOTS,
+  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CROWD_MAX, DREICH, ENEMIES, HAGGIS, oatsFor, PASSIVE_MAX, sting, TICK,
+  toughness, WEAPON_MAX, WEAPON_SLOTS, WIND,
 } from './data.ts';
-import type { CardKey, EnemyKind, PassiveKey, WeaponKey } from './data.ts';
+import type { Breed, BreedId, CardKey, EnemyKind, PassiveKey, WeaponKey } from './data.ts';
 import { Rng } from './rng.ts';
-import { HILLS, hillAt, moor, OBSTACLES, START, WORLD_R } from './terrain.ts';
-import type { Terrain } from './terrain.ts';
+import { hillAt, PLACES, terrain, WORLD_R } from './terrain.ts';
+import type { Hill, Place, PlaceId, Terrain } from './terrain.ts';
 import { stepWeapons } from './weapons.ts';
 
 export interface Input {
@@ -44,6 +46,16 @@ export interface Enemy {
   /** Claymore grace, so one pass of the blade is one hit. */
   cut: number;
   hurry: number;
+  /** Speed of anything that slides rather than walks. */
+  pace: number;
+}
+
+export interface RunOptions {
+  place: PlaceId;
+  breed: BreedId;
+  dreich: boolean;
+  /** Cards not found yet, so never offered. */
+  locked: readonly CardKey[];
 }
 
 export interface Wave {
@@ -63,17 +75,12 @@ export interface Fire { x: number; z: number; r: number; life: number; tick: num
 export interface Net { x: number; y: number; z: number; vx: number; vz: number; life: number }
 export interface Oat { x: number; z: number; vx: number; vz: number; value: number; t: number; pulled: boolean; food: boolean }
 
-export interface Bus {
-  x: number; y: number; z: number; px: number; py: number; pz: number;
-  heading: number;
-  hp: number;
-  mode: 'cruise' | 'aim' | 'charge' | 'beached' | 'reverse';
-  t: number;
-  speed: number;
-  flash: number;
-  cut: number;
-  charges: number;
-}
+export interface Ball { x: number; y: number; z: number; vx: number; vz: number; life: number; damage: number; bounces: number; last: number }
+export interface Dog { x: number; z: number; px: number; pz: number; heading: number; wait: number; prey: number; speed: number }
+/** Frost running out along the ground. Jump it. */
+export interface Ring { x: number; z: number; r: number; max: number; hit: boolean }
+/** Hail about to land. */
+export interface Mark { x: number; z: number; t: number }
 
 export type SimEvent =
   | { t: 'kill'; kind: EnemyKind; x: number; y: number; z: number; vx: number; vz: number; heading: number }
@@ -82,30 +89,37 @@ export type SimEvent =
   | { t: 'hurt'; amount: number }
   | { t: 'pipes' | 'caber' | 'dart' | 'lob' | 'smash' | 'leap' | 'land' | 'tumble' | 'ram' | 'net'; x: number; z: number; v: number }
   | { t: 'oat'; food: boolean }
-  | { t: 'level' | 'allcairns' | 'busarrives' | 'busaim' | 'buscharge' | 'beached' | 'win' | 'dead' | 'fulltilt' | 'wobble' }
-  | { t: 'moment'; key: 'midges' | 'party' | 'coos' };
+  | { t: 'level' | 'allcairns' | 'arrives' | 'busaim' | 'buscharge' | 'beached' | 'win' | 'dead' | 'fulltilt' | 'wobble' | 'gustwarn' | 'gust' | 'slam' | 'hail' | 'snuffing' | 'thaw' }
+  | { t: 'snuff'; hill: number; x: number; z: number }
+  | { t: 'hailhit' | 'bark' | 'skelp'; x: number; z: number }
+  | { t: 'moment'; key: 'midges' | 'party' | 'coos' | 'crows' | 'skiers' };
 
 const CELL = 3;
 const CELLS = 90;
 const HALF = (CELL * CELLS) / 2;
 
 export class Sim {
-  readonly ground: Terrain = moor();
   readonly rng: Rng;
+  readonly place: Place;
+  readonly ground: Terrain;
+  readonly hills: readonly Hill[];
+  readonly breed: Breed;
+  readonly dreich: boolean;
+  private readonly locked: readonly CardKey[];
   time = 0;
   over: '' | 'dead' | 'won' = '';
   offer: CardKey[] | null = null;
   events: SimEvent[] = [];
 
   // --- the haggis
-  x = START.x; z = START.z; y = 0;
-  px = START.x; pz = START.z; py = 0;
+  x: number; z: number; y: number;
+  px: number; pz: number; py: number;
   vx = 0; vz = 0; vy = 0;
   heading = -Math.PI / 2;
   airborne = false;
   airFrom = 0;
-  hp: number = HAGGIS.hp;
-  maxHp: number = HAGGIS.hp;
+  hp: number;
+  maxHp: number;
   /** 0 to 1. Built by running with the hill on your short-legged side. */
   stride = 0;
   /** 0 to 1. At 1 the legs go. */
@@ -125,14 +139,14 @@ export class Sim {
   lapAngle = 0;
   lapStart = 0;
   lapLast = 0;
-  readonly lit = HILLS.map(() => false);
-  readonly heat = HILLS.map(() => 0);
+  readonly lit: boolean[];
+  readonly heat: number[];
   moorWith = false;
 
   // --- kit
   readonly weapons = new Map<WeaponKey, number>();
   readonly passives = new Map<PassiveKey, number>();
-  readonly wait: Record<WeaponKey, number> = { thistle: 0.4, pipes: 0.5, caber: 0.5, whisky: 0.5, claymore: 0 };
+  readonly wait: Record<WeaponKey, number> = { thistle: 0.4, pipes: 0.5, caber: 0.5, whisky: 0.5, claymore: 0, shinty: 0.5, collie: 0 };
   blade = 0;
   pipesLeft = 0;
 
@@ -144,9 +158,15 @@ export class Sim {
   fires: Fire[] = [];
   nets: Net[] = [];
   oatsOut: Oat[] = [];
-  bus: Bus | null = null;
+  balls: Ball[] = [];
+  dogs: Dog[] = [];
+  rings: Ring[] = [];
+  marks: Mark[] = [];
+  boss: Boss | null = null;
+  /** Which way it is blowing, and how hard, right now. */
+  wind = { x: 0, z: 0, mode: 'calm' as 'calm' | 'warn' | 'blow', t: WIND.first as number, angle: 0 };
 
-  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, damage: {} as Record<string, number> };
+  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, tumbled: 0, beached: 0, best: 0, damage: {} as Record<string, number> };
 
   private nextId = 1;
   private due = 0;
@@ -155,10 +175,21 @@ export class Sim {
   private cells = new Int32Array(CELLS * CELLS + 1);
   private order = new Int32Array(CROWD_MAX + 80);
 
-  constructor(seed: number) {
+  constructor(seed: number, run: Partial<RunOptions> = {}) {
     this.rng = new Rng(seed);
+    this.place = PLACES[run.place ?? 'brae'];
+    this.ground = terrain(this.place);
+    this.hills = this.place.hills;
+    this.breed = BREEDS[run.breed ?? 'classic'];
+    this.dreich = run.dreich ?? false;
+    this.locked = run.locked ?? [];
+    this.lit = this.hills.map(() => false);
+    this.heat = this.hills.map(() => 0);
+    this.hp = this.maxHp = this.breed.hp;
+    this.x = this.px = this.place.start.x;
+    this.z = this.pz = this.place.start.z;
     this.y = this.py = this.ground.height(this.x, this.z);
-    this.weapons.set('thistle', 1);
+    this.weapons.set(this.breed.weapon, 1);
   }
 
   // --- kit helpers -------------------------------------------------------
@@ -173,11 +204,17 @@ export class Sim {
   }
   get topSpeed(): number {
     const extra = HAGGIS.strideSpeed + (this.passive('shortleg') >= 3 ? 0.15 : 0);
-    return HAGGIS.speed * (1 + extra * this.stride);
+    return HAGGIS.speed * this.breed.speed * (1 + extra * this.stride);
+  }
+
+  /** At this much stride, folk bounce off. */
+  get tilting(): boolean {
+    return this.stride >= this.breed.ramAt;
   }
 
   rollCards(): CardKey[] {
     const open = CARD_KEYS.filter((k) => {
+      if (this.locked.includes(k) && this.levelOf(k) === 0) return false;
       if (CARDS[k].weapon) {
         const lv = this.weapons.get(k as WeaponKey) ?? 0;
         return lv > 0 ? lv < WEAPON_MAX : this.weapons.size < WEAPON_SLOTS;
@@ -229,11 +266,12 @@ export class Sim {
     if (this.over || this.offer) return;
     const dt = TICK;
     this.time += dt;
+    this.stepWind(dt);
     this.stepHaggis(input, dt);
     this.stepLap(dt);
     this.index();
     this.stepEnemies(dt);
-    this.stepBus(dt);
+    stepBoss(this, dt);
     this.arrive(dt);
     stepWeapons(this, dt);
     this.stepWaves(dt);
@@ -242,6 +280,32 @@ export class Sim {
     this.stats.crowd = Math.max(this.stats.crowd, this.enemies.length);
     this.stepOats(dt);
     this.checkLevel();
+  }
+
+  private stepWind(dt: number): void {
+    if (!this.place.winter) return;
+    const w = this.wind;
+    w.t -= dt;
+    if (w.mode === 'blow') {
+      // Comes on fast, dies away slowly.
+      const k = Math.min(1, (WIND.blow - w.t) * 3, w.t * 1.2) * WIND.force;
+      w.x = Math.cos(w.angle) * k;
+      w.z = Math.sin(w.angle) * k;
+    } else w.x = w.z = 0;
+    if (w.t > 0) return;
+    if (w.mode === 'calm') {
+      w.mode = 'warn';
+      w.t = WIND.warn;
+      w.angle = this.rng.range(0, Math.PI * 2);
+      this.events.push({ t: 'gustwarn' });
+    } else if (w.mode === 'warn') {
+      w.mode = 'blow';
+      w.t = WIND.blow;
+      this.events.push({ t: 'gust' });
+    } else {
+      w.mode = 'calm';
+      w.t = WIND.every * this.rng.range(0.7, 1.2);
+    }
   }
 
   private stepHaggis(input: Input, dt: number): void {
@@ -257,6 +321,7 @@ export class Sim {
     const ux = slope > 1e-4 ? gx / slope : 0;
     const uz = slope > 1e-4 ? gz / slope : 0;
     this.slope = slope;
+    const ice = g.onIce(this.x, this.z);
 
     let mag = Math.min(1, Math.hypot(input.x, input.z));
     let dx = 0;
@@ -266,14 +331,15 @@ export class Sim {
       dx = input.x / n;
       dz = input.z / n;
       // The drift: on the flat, short legs turn every line into a slow sunwise curve.
-      const a = HAGGIS.drift * (1 - Math.min(1, slope / 0.3));
+      const side = this.breed.side;
+      const a = side * HAGGIS.drift * (1 - Math.min(1, slope / 0.3));
       const c = Math.cos(a);
       const s = Math.sin(a);
       [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
       // The hill holds you: near enough to the sunwise contour and your feet find it.
       if (slope > 0.18) {
-        const tx = uz;
-        const tz = -ux;
+        const tx = uz * side;
+        const tz = -ux * side;
         const dot = dx * tx + dz * tz;
         if (dot > 0.76) {
           const pull = 0.78;
@@ -304,7 +370,7 @@ export class Sim {
       const grade = along > 0 ? 1 - Math.min(0.42, along * 0.6) : 1 + Math.min(0.28, -along * 0.4);
       const wet = g.inWater(this.x, this.z) ? 0.55 : 1;
       const sp = this.topSpeed * mag * grade * wet * (this.dizzy > 0 ? 0.45 : 1);
-      const k = Math.min(1, (this.airborne ? 2.2 : 11 - 4 * this.stride) * dt);
+      const k = Math.min(1, (this.airborne ? 2.2 : ice ? 1.9 : 11 - 4 * this.stride) * dt);
       this.vx += (dx * sp - this.vx) * k;
       this.vz += (dz * sp - this.vz) * k;
     }
@@ -313,16 +379,16 @@ export class Sim {
     if (speed > 0.6) this.heading = Math.atan2(this.vz, this.vx);
 
     // How well do the legs suit the slope? Right of travel is (-vz, vx).
-    this.fit = speed > 1.5 ? ((-this.vz * ux + this.vx * uz) / speed) * Math.min(1, slope / 0.28) : 0;
+    this.fit = speed > 1.5 ? this.breed.side * ((-this.vz * ux + this.vx * uz) / speed) * Math.min(1, slope / 0.28) : 0;
     if (!this.airborne && this.tumble <= 0) {
       const before = this.stride;
       if (this.fit > 0.5) {
-        this.stride += HAGGIS.strideGain * this.fit * (1 + 0.33 * this.passive('shortleg')) * dt;
+        this.stride += HAGGIS.strideGain * this.breed.gain * this.fit * (1 + 0.33 * this.passive('shortleg')) * dt;
       } else if (this.fit < -0.35) this.stride -= 0.7 * dt;
-      else this.stride -= HAGGIS.strideFade * (speed < 2 ? 5 : 1) * dt;
+      else if (!ice || speed < 2) this.stride -= HAGGIS.strideFade * this.breed.fade * (speed < 2 ? 5 : 1) * dt;
       this.stride = Math.min(1, Math.max(0, this.stride));
-      if (before < HAGGIS.ramAt && this.stride >= HAGGIS.ramAt) this.events.push({ t: 'fulltilt' });
-      if (this.stride >= HAGGIS.ramAt) this.stats.tilt += dt;
+      if (before < this.breed.ramAt && this.tilting) this.events.push({ t: 'fulltilt' });
+      if (this.tilting) this.stats.tilt += dt;
 
       if (this.fit < -0.42) {
         if (this.wobble === 0) this.events.push({ t: 'wobble' });
@@ -343,9 +409,10 @@ export class Sim {
       this.events.push({ t: 'leap', x: this.x, z: this.z, v: this.stride });
     }
 
-    this.x += this.vx * dt;
-    this.z += this.vz * dt;
-    for (const o of OBSTACLES) {
+    const catching = (this.airborne ? 1.6 : 1) * (1 - 0.45 * this.stride);
+    this.x += (this.vx + this.wind.x * catching) * dt;
+    this.z += (this.vz + this.wind.z * catching) * dt;
+    for (const o of this.place.obstacles) {
       const ox = this.x - o.x;
       const oz = this.z - o.z;
       const d = Math.hypot(ox, oz);
@@ -392,13 +459,13 @@ export class Sim {
   /** Going once round a hill, sunwise, lights its cairn. */
   private stepLap(dt: number): void {
     for (let i = 0; i < this.heat.length; i++) this.heat[i] = Math.max(0, this.heat[i]! - dt);
-    const i = hillAt(this.x, this.z);
+    const i = hillAt(this.place, this.x, this.z);
     if (i < 0) {
       this.hill = -1;
       this.lapAngle = 0;
       return;
     }
-    const hill = HILLS[i]!;
+    const hill = this.hills[i]!;
     const a = Math.atan2(this.z - hill.z, this.x - hill.x);
     if (i !== this.hill || this.tumble > 0) {
       this.hill = i;
@@ -409,6 +476,7 @@ export class Sim {
     let da = a - this.lapLast;
     if (da > Math.PI) da -= Math.PI * 2;
     if (da < -Math.PI) da += Math.PI * 2;
+    da *= this.breed.side;
     this.lapLast = a;
     // Dancing on the summit doesn't count.
     if (Math.hypot(this.x - hill.x, this.z - hill.z) < hill.r * 0.18) return;
@@ -425,7 +493,7 @@ export class Sim {
   }
 
   private finishLap(i: number): void {
-    const hill = HILLS[i]!;
+    const hill = this.hills[i]!;
     const first = !this.lit[i];
     const cold = this.heat[i] === 0;
     this.stats.laps++;
@@ -446,7 +514,8 @@ export class Sim {
     // The fire calls in every oat on the hill.
     for (const o of this.oatsOut) if (Math.hypot(o.x - hill.x, o.z - hill.z) < hill.r + 6) o.pulled = true;
     this.events.push({ t: 'lap', hill: i, first, x: hill.x, z: hill.z });
-    if (first && this.lit.every(Boolean)) {
+    this.stats.best = Math.max(this.stats.best, this.lit.filter(Boolean).length);
+    if (!this.moorWith && this.lit.every(Boolean)) {
       this.moorWith = true;
       this.heal(this.maxHp);
       this.events.push({ t: 'allcairns' });
@@ -498,7 +567,7 @@ export class Sim {
         best = e;
       }
     }
-    if (this.bus && this.busGap(x, z) < bd * 0.9) return { x: this.bus.x, z: this.bus.z, id: 0 };
+    if (this.boss && this.bossGap(x, z) < bd * 0.9) return { x: this.boss.x, z: this.boss.z, id: 0 };
     return best;
   }
 
@@ -507,6 +576,7 @@ export class Sim {
     const def = ENEMIES[e.kind];
     this.stats.damage[by] = (this.stats.damage[by] ?? 0) + Math.min(damage, e.hp);
     e.hp -= damage;
+    if (e.hp <= 0 && by === 'tumble') this.stats.tumbled++;
     e.flash = 0.12;
     e.kx += kx * (1 - def.heft);
     e.kz += kz * (1 - def.heft);
@@ -520,7 +590,11 @@ export class Sim {
       this.drop(e.x, e.z, v);
       left -= v;
     }
-    if (this.rng.next() < (e.kind === 'coo' ? 0.5 : e.kind === 'guide' ? 0.4 : 0.01)) this.drop(e.x, e.z, 0, true);
+    if (this.rng.next() < (e.kind === 'coo' || e.kind === 'snowman' ? 0.4 : e.kind === 'guide' ? 0.4 : 0.01)) this.drop(e.x, e.z, 0, true);
+    if (e.kind === 'snowman') {
+      // The rest of him carries on without him.
+      for (let i = 0; i < 3; i++) this.spawn('snowball', e.x + this.rng.range(-1, 1), e.z + this.rng.range(-1, 1));
+    }
   }
 
   drop(x: number, z: number, value: number, food = false): void {
@@ -558,8 +632,8 @@ export class Sim {
     const e: Enemy = {
       id: this.nextId++, kind, x, y, z, px: x, py: y, pz: z,
       heading: Math.atan2(this.z - z, this.x - x),
-      hp: def.hp * toughness(this.time), r: def.radius, flash: 0, kx: 0, kz: 0,
-      phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, hurry: 0,
+      hp: def.hp * toughness(this.time) * (this.dreich ? DREICH.toughness : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
+      phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, hurry: 0, pace: def.speed,
     };
     this.enemies.push(e);
     return e;
@@ -577,61 +651,69 @@ export class Sim {
     return { x: this.x * 0.3, z: this.z * 0.3 };
   }
 
-  private once(key: 'midges' | 'party' | 'coos', at: number): boolean {
+  private once(key: 'midges' | 'party' | 'coos' | 'crows' | 'skiers', at: number): boolean {
     if (this.time < at || this.said.has(key)) return false;
     this.said.add(key);
     this.events.push({ t: 'moment', key });
     return true;
   }
 
+  private flock(kind: EnemyKind, n: number, p: { x: number; z: number }, spread: number): void {
+    for (let i = 0; i < n; i++) this.spawn(kind, p.x + this.rng.range(-spread, spread), p.z + this.rng.range(-spread, spread));
+  }
+
   private arrive(dt: number): void {
     const t = this.time;
-    const boss = this.bus !== null;
-    this.due += arrivals(Math.min(t, BOSS_AT)) * (boss ? 0.42 : 1) * dt;
+    const boss = this.boss !== null;
+    const winter = this.place.winter;
+    const plain: EnemyKind = winter ? 'walker' : 'tourist';
+    this.due += arrivals(Math.min(t, BOSS_AT)) * (boss ? 0.42 : 1) * (this.dreich ? DREICH.arrivals : 1) * dt;
     while (this.due >= 1) {
       this.due -= 1;
       const p = this.edge();
       const roll = this.rng.next();
-      if (t > 125 && roll < 0.022) this.spawn('coo', p.x, p.z);
+      if (winter) {
+        if (t > 110 && roll < 0.02) this.spawn('snowman', p.x, p.z);
+        else if (t > 80 && roll < 0.06) this.spawn('hunter', p.x, p.z);
+        else if (t > 50 && roll < 0.14) this.spawn('skier', p.x, p.z);
+        else if (t > 30 && roll < 0.2) this.flock('crow', 4, p, 1.5);
+        else this.spawn(plain, p.x, p.z);
+      } else if (t > 125 && roll < 0.022) this.spawn('coo', p.x, p.z);
       else if (t > 80 && roll < 0.075) this.spawn('hunter', p.x, p.z);
-      else if (t > 38 && roll < 0.16) {
-        for (let i = 0; i < 5; i++) this.spawn('midge', p.x + this.rng.range(-1.5, 1.5), p.z + this.rng.range(-1.5, 1.5));
-      } else this.spawn('tourist', p.x, p.z);
+      else if (t > 38 && roll < 0.16) this.flock('midge', 5, p, 1.5);
+      else this.spawn(plain, p.x, p.z);
     }
     if (t > this.guideAt && !boss) {
       this.guideAt += 26;
       const p = this.edge();
       this.spawn('guide', p.x, p.z);
-      for (let i = 0; i < 9; i++) this.spawn('tourist', p.x + this.rng.range(-2.5, 2.5), p.z + this.rng.range(-2.5, 2.5));
+      this.flock(plain, 9, p, 2.5);
     }
-    if (this.once('midges', 40)) {
-      for (let i = 0; i < 26; i++) {
+    if (this.once(winter ? 'crows' : 'midges', 40)) {
+      for (let i = 0; i < (winter ? 20 : 26); i++) {
         const p = this.edge(this.rng.range(-0.5, 0.5));
-        this.spawn('midge', p.x, p.z);
+        this.spawn(winter ? 'crow' : 'midge', p.x, p.z);
       }
     }
     if (this.once('party', 118)) {
       for (let i = 0; i < 44; i++) {
         const p = this.edge((i / 44) * Math.PI * 2);
-        this.spawn('tourist', p.x, p.z);
+        this.spawn(plain, p.x, p.z);
       }
     }
-    if (this.once('coos', 178)) {
+    if (this.once(winter ? 'skiers' : 'coos', 178)) {
       const a = this.rng.range(0, Math.PI * 2);
-      for (let i = 0; i < 6; i++) {
-        const p = this.edge(a + (i - 2.5) * 0.14);
-        const e = this.spawn('coo', p.x, p.z);
+      const n = winter ? 16 : 6;
+      for (let i = 0; i < n; i++) {
+        const p = this.edge(a + (i - (n - 1) / 2) * (winter ? 0.09 : 0.14));
+        const e = this.spawn(winter ? 'skier' : 'coo', p.x, p.z);
         if (e) e.t = i * 0.3;
       }
     }
     if (!boss && t >= BOSS_AT) {
       const p = this.edge(Math.atan2(-this.z, -this.x));
-      this.bus = {
-        x: p.x, y: 0, z: p.z, px: p.x, py: 0, pz: p.z, heading: Math.atan2(this.z - p.z, this.x - p.x),
-        hp: BUS.hp, mode: 'cruise', t: 1.6, speed: 6, flash: 0, cut: 0, charges: 0,
-      };
-      this.bus.y = this.bus.py = this.ground.height(p.x, p.z);
-      this.events.push({ t: 'busarrives' });
+      this.boss = newBoss(this, p.x, p.z);
+      this.events.push({ t: 'arrives' });
     }
     // Stragglers catch a lift round to where the action is.
     for (const e of this.enemies) {
@@ -648,7 +730,7 @@ export class Sim {
     const g = this.ground;
     const high = this.airborne && (this.vy > 0 || this.y - g.height(this.x, this.z) > 0.7);
     for (const e of this.enemies) {
-      if (e.kind === 'guide') this.near(e.x, e.z, 7, (o) => { if (o.kind === 'tourist') o.hurry = 0.4; });
+      if (e.kind === 'guide') this.near(e.x, e.z, 7, (o) => { if (o.kind === 'tourist' || o.kind === 'walker') o.hurry = 0.4; });
     }
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
@@ -665,7 +747,41 @@ export class Sim {
       let wz = dz / d;
       let speed = def.speed * (e.hurry > 0 ? 1.45 : 1) * (1 + Math.min(0.3, this.time / 900));
 
-      if (e.kind === 'midge') {
+      const slides = e.kind === 'skier' || e.kind === 'snowball';
+      if (slides) {
+        // Pointed downhill they fly. Pointed uphill they barely move, and they turn like a wardrobe.
+        let turn = Math.atan2(dz, dx) - e.heading;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        e.heading += Math.sign(turn) * Math.min(Math.abs(turn), (e.kind === 'skier' ? 1.9 : 1.3) * dt);
+        wx = Math.cos(e.heading);
+        wz = Math.sin(e.heading);
+        const drop = -(wx * g.gradX(e.x, e.z) + wz * g.gradZ(e.x, e.z));
+        e.pace += (drop * 30 + (def.speed - e.pace) * 0.9) * dt;
+        e.pace = Math.min(16, Math.max(1.6, e.pace));
+        speed = e.pace;
+      } else if (e.kind === 'crow') {
+        if (e.mode === 'aim') {
+          speed = 0.5;
+          e.ax = dx / d;
+          e.az = dz / d;
+          if (e.t <= 0) { e.mode = 'charge'; e.t = 0.95; }
+        } else if (e.mode === 'charge') {
+          speed = 14.5;
+          wx = e.ax;
+          wz = e.az;
+          if (e.t <= 0) { e.mode = 'walk'; e.t = this.rng.range(1.8, 3.4); }
+        } else {
+          // Round and round overhead, waiting for a gap.
+          const pull = Math.max(-1, Math.min(1, (d - 8) * 0.3));
+          const way = e.id % 2 ? 1 : -1;
+          [wx, wz] = [wx * pull - wz * way, wz * pull + wx * way];
+          const n = Math.hypot(wx, wz) || 1;
+          wx /= n;
+          wz /= n;
+          speed *= 1.25;
+          if (e.t <= 0 && d < 11) { e.mode = 'aim'; e.t = 0.5; }
+        }
+      } else if (e.kind === 'midge') {
         const w = Math.sin(this.time * 5 + e.phase) * 0.7;
         [wx, wz] = [wx - wz * w, wz + wx * w];
       } else if (e.kind === 'hunter') {
@@ -698,10 +814,11 @@ export class Sim {
         }
       }
 
-      if (!def.flies) {
+      if (!def.flies && !slides) {
         const grade = wx * g.gradX(e.x, e.z) + wz * g.gradZ(e.x, e.z);
         speed *= grade > 0 ? 1 / (1 + grade * 1.5) : 1 + Math.min(0.3, -grade * 0.5);
         if (g.inWater(e.x, e.z)) speed *= 0.6;
+        else if (g.onIce(e.x, e.z)) speed *= 0.72;
       }
 
       // Elbows.
@@ -718,10 +835,11 @@ export class Sim {
       e.kx *= drag;
       e.kz *= drag;
       const cap = 4.5 / Math.max(4.5, Math.hypot(sx, sz) * 6);
-      e.x += (wx * speed + e.kx + sx * 6 * cap) * dt;
-      e.z += (wz * speed + e.kz + sz * 6 * cap) * dt;
+      const blown = def.flies ? 1 : 0.5 * (1 - def.heft);
+      e.x += (wx * speed + e.kx + sx * 6 * cap + this.wind.x * blown) * dt;
+      e.z += (wz * speed + e.kz + sz * 6 * cap + this.wind.z * blown) * dt;
       if (!def.flies) {
-        for (const o of OBSTACLES) {
+        for (const o of this.place.obstacles) {
           const ox = e.x - o.x;
           const oz = e.z - o.z;
           const od = Math.hypot(ox, oz);
@@ -732,22 +850,25 @@ export class Sim {
         }
       }
       e.y = Math.max(g.height(e.x, e.z), def.flies ? -0.6 : -1.3);
-      const face = e.mode === 'aim' || e.mode === 'charge' ? Math.atan2(e.az, e.ax) : Math.atan2(dz, dx);
-      let turn = face - e.heading;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      e.heading += turn * Math.min(1, 9 * dt);
+      if (!slides) {
+        const locked = e.mode === 'aim' || e.mode === 'charge';
+        const face = locked ? Math.atan2(e.az, e.ax) : e.kind === 'crow' ? Math.atan2(wz, wx) : Math.atan2(dz, dx);
+        let turn = face - e.heading;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        e.heading += turn * Math.min(1, 9 * dt);
+      }
 
       // Bump.
-      if (d < e.r + HAGGIS.radius && !this.over) {
+      if (d < e.r + HAGGIS.radius && !this.over && !(e.kind === 'crow' && e.mode !== 'charge')) {
         if (this.tumble > 0) {
           if (e.cut <= 0) {
             e.cut = 0.4;
-            const pow = HAGGIS.tumbleDamage * (this.passive('boots') >= 3 ? 2 : 1) * (1 + this.level * 0.05) * this.might;
+            const pow = HAGGIS.tumbleDamage * this.breed.tumble * (this.passive('boots') >= 3 ? 2 : 1) * (1 + this.level * 0.05) * this.might;
             this.hit(e, pow, (-dx / d) * 13, (-dz / d) * 13, 'tumble');
           }
-        } else if (high && e.kind !== 'midge') {
+        } else if (high && !def.flies) {
           // Sailed right over.
-        } else if (this.stride >= HAGGIS.ramAt && !this.airborne) {
+        } else if (this.tilting && !this.airborne) {
           if (e.cut <= 0) {
             e.cut = 0.35;
             this.stats.rams++;
@@ -756,11 +877,11 @@ export class Sim {
               e, HAGGIS.ramDamage * (1 + this.level * 0.06) * this.might,
               (this.vx / sp) * 15 - (dx / d) * 6, (this.vz / sp) * 15 - (dz / d) * 6, 'ram',
             );
-            this.stride -= e.kind === 'coo' ? 0.2 : e.kind === 'midge' ? 0.006 : 0.022;
+            this.stride -= e.kind === 'coo' || e.kind === 'snowman' ? 0.2 : def.flies ? 0.006 : 0.022;
             this.events.push({ t: 'ram', x: e.x, z: e.z, v: 1 });
           }
         } else if (this.grace <= 0) {
-          this.hurt(def.damage * sting(this.time));
+          this.hurt(def.damage * sting(this.time) * (this.dreich ? DREICH.sting : 1));
           e.kx -= (dx / d) * 8;
           e.kz -= (dz / d) * 8;
         }
@@ -768,120 +889,13 @@ export class Sim {
     }
   }
 
-  // --- the bus -----------------------------------------------------------
-  /** Distance from a point to the coach's bodywork. */
-  busGap(x: number, z: number): number {
-    const b = this.bus!;
-    const c = Math.cos(b.heading);
-    const s = Math.sin(b.heading);
-    const lx = Math.abs((x - b.x) * c + (z - b.z) * s) - BUS.halfLength;
-    const lz = Math.abs(-(x - b.x) * s + (z - b.z) * c) - BUS.halfWidth;
-    return Math.hypot(Math.max(0, lx), Math.max(0, lz)) + Math.min(0, Math.max(lx, lz));
+  // --- the boss ----------------------------------------------------------
+  /** Distance from a point to whatever the boss is made of. */
+  bossGap(x: number, z: number): number {
+    return bossGap(this.boss!, x, z);
   }
-  hitBus(damage: number, by: string): void {
-    const b = this.bus;
-    if (!b || this.over) return;
-    const n = damage * (b.mode === 'beached' ? BUS.beachedDamage : 1);
-    this.stats.damage[by] = (this.stats.damage[by] ?? 0) + n;
-    b.hp -= n;
-    b.flash = 0.1;
-    if (b.hp <= 0) {
-      b.hp = 0;
-      this.over = 'won';
-      this.events.push({ t: 'win' });
-    }
-  }
-  private stepBus(dt: number): void {
-    const b = this.bus;
-    if (!b) return;
-    const g = this.ground;
-    b.px = b.x; b.py = b.y; b.pz = b.z;
-    b.flash = Math.max(0, b.flash - dt);
-    b.cut = Math.max(0, b.cut - dt);
-    b.t -= dt;
-    const dx = this.x - b.x;
-    const dz = this.z - b.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const angry = b.hp < BUS.hp * 0.5;
-    const turnTo = (rate: number): void => {
-      let turn = Math.atan2(dz, dx) - b.heading;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      b.heading += Math.sign(turn) * Math.min(Math.abs(turn), rate * dt);
-    };
-    const hx = Math.cos(b.heading);
-    const hz = Math.sin(b.heading);
-    const grade = hx * g.gradX(b.x + hx * 2, b.z + hz * 2) + hz * g.gradZ(b.x + hx * 2, b.z + hz * 2);
-    let want = 0;
-    if (b.mode === 'cruise') {
-      turnTo(1.7);
-      want = BUS.cruiseSpeed / (1 + Math.max(0, grade) * 3);
-      if (b.t <= 0 && d < 36) {
-        b.mode = 'aim';
-        b.t = BUS.aimTime * (angry ? 0.75 : 1);
-        this.events.push({ t: 'busaim' });
-      }
-    } else if (b.mode === 'aim') {
-      if (b.t > 0.32) turnTo(3.4);
-      if (b.t <= 0) {
-        b.mode = 'charge';
-        b.t = BUS.chargeTime;
-        b.charges++;
-        this.events.push({ t: 'buscharge' });
-      }
-    } else if (b.mode === 'charge') {
-      want = BUS.chargeSpeed * (angry ? 1.12 : 1);
-      const stuck = grade > BUS.beachGrade && b.speed > 12;
-      if (stuck) {
-        b.mode = 'beached';
-        b.t = BUS.beachedTime;
-        b.speed = 0;
-        this.events.push({ t: 'beached' });
-        for (let i = 0; i < 6; i++) {
-          this.spawn('tourist', b.x - hz * 2.6 + this.rng.range(-3, 3) * hx, b.z + hx * 2.6 + this.rng.range(-3, 3) * hz);
-        }
-      } else if (b.t <= 0 || Math.hypot(b.x + hx * 6, b.z + hz * 6) > WORLD_R) {
-        const again = angry && b.charges % 3 !== 0;
-        b.mode = again ? 'aim' : 'cruise';
-        b.t = again ? 0.95 : 2.1;
-        if (again) this.events.push({ t: 'busaim' });
-      }
-    } else if (b.mode === 'beached') {
-      if (b.t <= 0) { b.mode = 'reverse'; b.t = 0.9; }
-    } else {
-      want = -9;
-      if (b.t <= 0) { b.mode = 'cruise'; b.t = 1.6; }
-    }
-    b.speed += (want - b.speed) * Math.min(1, (b.mode === 'charge' ? 3.4 : 4.5) * dt);
-    if (b.mode === 'beached') b.speed = 0;
-    b.x += hx * b.speed * dt;
-    b.z += hz * b.speed * dt;
-    const out = Math.hypot(b.x, b.z);
-    if (out > WORLD_R - 2) { b.x *= (WORLD_R - 2) / out; b.z *= (WORLD_R - 2) / out; }
-    b.y = Math.max(g.height(b.x, b.z), -1);
-
-    // It is not careful with its own passengers.
-    if (Math.abs(b.speed) > 7) {
-      this.near(b.x, b.z, 5, (e) => {
-        if (this.busGap(e.x, e.z) < e.r) this.hit(e, 400, hx * 16 - hz * 6, hz * 16 + hx * 6, 'bus');
-      });
-    }
-    if (this.busGap(this.x, this.z) < HAGGIS.radius) {
-      if (this.tumble > 0 || (this.stride >= HAGGIS.ramAt && b.mode === 'beached')) {
-        if (b.cut <= 0) {
-          b.cut = 0.5;
-          this.hitBus(70 * this.might * (1 + this.level * 0.05), this.tumble > 0 ? 'tumble' : 'ram');
-          this.events.push({ t: 'ram', x: this.x, z: this.z, v: 2 });
-        }
-      } else if (Math.abs(b.speed) > 5 && this.grace <= 0 && !(this.airborne && this.y > b.y + 2.6)) {
-        this.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8));
-        this.grace = Math.max(this.grace, 0.9);
-      }
-      // Solid either way.
-      const side = -dx * -hz + -dz * hx > 0 ? -1 : 1;
-      const slip = Math.abs(b.speed) * 0.7 + 5;
-      this.x += -hz * side * slip * dt;
-      this.z += hx * side * slip * dt;
-    }
+  hitBoss(damage: number, by: string): void {
+    hitBoss(this, damage, by);
   }
 
   // --- loose things ------------------------------------------------------
@@ -898,18 +912,20 @@ export class Sim {
       };
       if (w.max > 14) for (const e of this.enemies) visit(e, Math.hypot(e.x - w.x, e.z - w.z));
       else this.near(w.x, w.z, w.r, visit);
-      if (this.bus) {
-        const gap = this.busGap(w.x, w.z);
-        if (gap > from && gap <= w.r) this.hitBus(w.damage, name);
-        else if (gap <= 0.4 && from < 1.01) this.hitBus(w.damage, name);
+      if (this.boss) {
+        const gap = this.bossGap(w.x, w.z);
+        if ((gap > from && gap <= w.r) || (gap <= 0.4 && from < 1.01)) {
+          if (w.kind === 'lap') thaw(this);
+          this.hitBoss(w.damage, name);
+        }
       }
     }
     this.waves = this.waves.filter((w) => w.r < w.max);
   }
   private stepNets(dt: number): void {
     for (const n of this.nets) {
-      n.x += n.vx * dt;
-      n.z += n.vz * dt;
+      n.x += (n.vx + this.wind.x * 0.8) * dt;
+      n.z += (n.vz + this.wind.z * 0.8) * dt;
       n.life -= dt;
       n.y += (this.ground.height(n.x, n.z) + 1 - n.y) * Math.min(1, 6 * dt);
       if (Math.hypot(n.x - this.x, n.z - this.z) < HAGGIS.radius + 0.35 && Math.abs(n.y - this.y) < 2) {

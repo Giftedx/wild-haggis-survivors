@@ -9,12 +9,20 @@ const TUNE: readonly (readonly (number | null)[])[] = [
   [12, _, 7, 12, 14, 12], [10, _, 7, 10, _, _], [9, _, 5, 7, 4, 0], [2, 5, 4, 2, _, 7],
   [12, _, 7, 12, 14, 16], [14, 12, 10, 7, _, 4], [5, 9, 7, 5, 2, -2], [0, _, 2, 0, _, _],
 ];
+/** Up in the snow: the same hills in the minor, with more room in it. */
+const COLD: readonly (readonly (number | null)[])[] = [
+  [0, _, 3, 7, _, 5], [3, _, 2, 0, _, -2], [0, _, 3, 7, _, 10], [9, _, 7, 5, _, _],
+  [0, _, 3, 7, _, 5], [3, _, 5, 7, 9, 10], [12, _, 10, 7, _, 3], [2, _, -2, 0, _, _],
+  [12, _, 10, 12, 14, 15], [14, _, 12, 10, _, 7], [9, _, 10, 12, _, 7], [5, _, 3, 2, _, _],
+  [12, _, 10, 12, 14, 15], [14, 12, 10, 9, _, 5], [7, _, 3, 5, _, 2], [0, _, _, 0, _, _],
+];
+const COLD_ROOTS = [0, -2, 0, 5, 0, 3, 0, -2, 0, -2, 5, -2, 0, 5, 3, 0];
 const ROOTS = [0, 0, -2, 0, 0, 5, -2, 0, 0, -2, 5, -2, 0, -2, -2, 0];
 const hz = (semi: number): number => 293.66 * Math.pow(2, semi / 12);
 /** The bus brings the minor with it. */
 const dark = (n: number): number => ({ 4: 3, 9: 8, 16: 15 })[n] ?? n;
 
-export interface Mood { stride: number; crowd: number; boss: boolean; quiet: boolean }
+export interface Mood { stride: number; crowd: number; boss: boolean; quiet: boolean; winter: boolean; wind: number }
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -23,11 +31,12 @@ export class Sound {
   private layers!: Record<'drone' | 'harp' | 'drum' | 'whistle', GainNode>;
   private drones: OscillatorNode[] = [];
   private noise!: AudioBuffer;
+  private howl!: { gain: GainNode; tone: BiquadFilterNode };
   private next = 0;
   private beat = 0;
   private last = new Map<string, number>();
   private pitch = 0;
-  private mood: Mood = { stride: 0, crowd: 0, boss: false, quiet: true };
+  private mood: Mood = { stride: 0, crowd: 0, boss: false, quiet: true, winter: false, wind: 0 };
   private vol = { music: 0.7, fx: 0.8 };
 
   /** Browsers only allow sound after a tap or a key, so this is called from one. */
@@ -86,6 +95,17 @@ export class Sound {
       o.start();
       this.drones.push(o);
     }
+    // The wind is always there. Mostly you can't hear it.
+    const air = ctx.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'bandpass';
+    tone.frequency.value = 380;
+    tone.Q.value = 2.2;
+    this.howl = { gain: gain(0, this.fx), tone };
+    air.connect(tone).connect(this.howl.gain);
+    air.start();
     this.next = ctx.currentTime + 0.1;
   }
 
@@ -108,27 +128,31 @@ export class Sound {
     to(this.layers.harp, m.quiet ? 0.5 : 0.42 + heat * 0.2);
     to(this.layers.drum, m.quiet ? 0 : Math.min(1, 0.15 + heat * 1.1));
     to(this.layers.whistle, m.quiet ? 0 : Math.max(0, Math.min(1, (heat - 0.42) * 2.4)));
+    to(this.howl.gain, m.winter ? (m.quiet ? 0.05 : 0.07 + m.wind * 0.42) : 0);
+    this.howl.tone.frequency.setTargetAtTime(360 + m.wind * 420 + Math.sin(now * 1.3) * 90, now, 0.25);
     if (this.next < now - 0.3) this.next = now + 0.05;
     while (this.next < now + 0.14) {
       this.quaver(this.next, this.beat++);
-      this.next += m.boss ? 0.148 : 0.178 - m.stride * 0.012;
+      this.next += (m.boss ? 0.148 : 0.178 - m.stride * 0.012) * (m.winter ? 1.1 : 1);
     }
   }
 
   private quaver(t: number, n: number): void {
     const bar = Math.floor(n / 6) % 16;
     const i = n % 6;
-    const flat = this.mood.boss ? dark : (x: number): number => x;
-    const root = ROOTS[bar]!;
+    const cold = this.mood.winter;
+    const flat = this.mood.boss || cold ? dark : (x: number): number => x;
+    const root = (cold ? COLD_ROOTS : ROOTS)[bar]!;
+    const tune = cold ? COLD : TUNE;
     const chord = [0, 7, 12, 16, 12, 7][i]!;
     this.pluck(t, hz(flat(chord) + root - 12), i % 3 === 0 ? 0.2 : 0.11, 0.7);
     if (i === 0) this.pluck(t, hz(root - 24), 0.26, 1.3);
-    const lead = TUNE[bar]![i];
+    const lead = tune[bar]![i];
     if (lead !== null && lead !== undefined) {
       let len = 1;
-      while (i + len < 6 && TUNE[bar]![i + len] === _) len++;
-      this.whistle(t, hz(flat(lead) + 12), len * 0.17);
-      if (this.mood.quiet && Math.floor(n / 96) % 2 === 1) this.pluck(t, hz(flat(lead)), 0.18, 0.9);
+      while (i + len < 6 && tune[bar]![i + len] === _) len++;
+      this.whistle(t, hz((cold ? lead : flat(lead)) + 12), len * 0.17);
+      if (this.mood.quiet && Math.floor(n / 96) % 2 === 1) this.pluck(t, hz((cold ? lead : flat(lead))), 0.18, 0.9);
     }
     const hit = [1, 0, 0.35, 0.7, 0.2, 0.5][i]!;
     if (hit) this.drum(t, hit, i === 0);
@@ -197,7 +221,11 @@ export class Sound {
         if (this.often('hit', 0.04)) this.hiss(t, 0.05, e.big ? 0.22 : 0.1, 1500 * r, o, 1.4);
         break;
       case 'kill':
-        if (e.kind === 'coo') {
+        if (e.kind === 'snowman' || e.kind === 'snowball') {
+          if (this.often('snow', 0.06)) this.hiss(t, e.kind === 'snowman' ? 0.4 : 0.12, 0.24, 900 * r, o, 0.6, 260);
+        } else if (e.kind === 'crow') {
+          if (this.often('crow', 0.09)) this.osc('sawtooth', t, 620 * r, 0.13, this.env(t, 0.08, 0.12, o), 330);
+        } else if (e.kind === 'coo') {
           const g = this.env(t, 0.24, 0.6, o, 0.05);
           this.osc('sawtooth', t, 165 * r, 0.6, g, 92);
         } else if (this.often('kill', 0.05)) this.osc('triangle', t, 520 * r, 0.11, this.env(t, 0.14, 0.1, o), 190);
@@ -286,9 +314,53 @@ export class Sound {
       case 'moment':
         [0, 0.24].forEach((d) => this.osc('sawtooth', t + d, 220, 0.2, this.env(t + d, 0.13, 0.22, o, 0.02), 233));
         break;
-      case 'busarrives':
+      case 'arrives':
+        if (this.mood.winter) {
+          for (const [f, d] of [[110, 0], [116.5, 0.1], [73.4, 0.5]] as const) this.osc('sawtooth', t + d, f, 2.2, this.env(t + d, 0.13, 2.2, o, 0.5), f * 0.94);
+          this.hiss(t, 2.6, 0.3, 300, o, 3, 1300);
+          break;
+        }
+        for (const f of [277, 349]) this.osc('square', t, f, 0.9, this.env(t, 0.1, 0.9, o, 0.02));
+        break;
       case 'busaim':
-        for (const f of [277, 349]) this.osc('square', t, f, 0.42, this.env(t, 0.1, e.t === 'busarrives' ? 0.9 : 0.42, o, 0.02));
+        for (const f of [277, 349]) this.osc('square', t, f, 0.42, this.env(t, 0.1, 0.42, o, 0.02));
+        break;
+      case 'skelp':
+        this.osc('square', t, 880 * r, 0.05, this.env(t, 0.1, 0.05, o), 420);
+        this.hiss(t, 0.05, 0.16, 2400, o, 1.5);
+        break;
+      case 'bark':
+        if (this.often('bark', 0.16)) {
+          for (const d of [0, 0.03]) this.osc('sawtooth', t + d, 430 * r, 0.09, this.env(t + d, 0.09, 0.09, o, 0.008), 210);
+          this.hiss(t, 0.07, 0.1, 900, o, 1.6);
+        }
+        break;
+      case 'gustwarn':
+        this.hiss(t, 1.8, 0.16, 420, o, 4, 1100);
+        break;
+      case 'slam':
+        this.osc('sine', t, 105, 0.7, this.env(t, 0.65, 0.7, o), 34);
+        this.hiss(t, 0.8, 0.26, 3600, o, 1.2, 900);
+        break;
+      case 'hail':
+        for (let i = 0; i < 4; i++) this.osc('sine', t + i * 0.08, 1900 - i * 190, 0.4, this.env(t + i * 0.08, 0.035, 0.4, o), 700);
+        break;
+      case 'hailhit':
+        if (this.often('hail', 0.05)) {
+          this.hiss(t, 0.16, 0.24, 2900 * r, o, 1);
+          this.osc('triangle', t, 1250 * r, 0.08, this.env(t, 0.08, 0.1, o), 500);
+        }
+        break;
+      case 'snuffing':
+        this.hiss(t, 2.4, 0.13, 2600, o, 3, 700);
+        break;
+      case 'snuff':
+        this.hiss(t, 1.1, 0.3, 4200, o, 0.7, 240);
+        [12, 7, 3].forEach((n, i) => this.osc('triangle', t + i * 0.12, hz(n), 0.4, this.env(t + i * 0.12, 0.15, 0.4, o)));
+        break;
+      case 'thaw':
+        [0, 5, 9, 12, 17].forEach((n, i) => this.osc('triangle', t + i * 0.06, hz(n + 12), 0.5, this.env(t + i * 0.06, 0.13, 0.6, o)));
+        this.hiss(t, 1.2, 0.22, 5200, o, 1.2, 1500);
         break;
       case 'buscharge':
         this.osc('sawtooth', t, 52, 1.4, this.env(t, 0.32, 1.5, o, 0.1), 130);

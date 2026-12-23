@@ -1,33 +1,35 @@
 /** The wee map in the corner, contours and all, drawn from the same hills you run on. */
 import type { Sim } from '../sim/sim.ts';
-import { CROFT, HILLS, LOCH, moor, WORLD_R } from '../sim/terrain.ts';
+import { terrain, WORLD_R } from '../sim/terrain.ts';
+import type { Place } from '../sim/terrain.ts';
 
 const SIZE = 320;
 const at = (v: number): number => ((v / (WORLD_R + 3) + 1) * SIZE) / 2;
 
-function sheet(): HTMLCanvasElement {
+function sheet(place: Place): HTMLCanvasElement {
+  const { croft, loch, winter } = place;
   const c = document.createElement('canvas');
   c.width = c.height = SIZE;
   const g = c.getContext('2d')!;
-  const m = moor();
+  const m = terrain(place);
   g.beginPath();
   g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, 7);
   g.clip();
-  g.fillStyle = '#f4ecd6';
+  g.fillStyle = winter ? '#eef3f8' : '#f4ecd6';
   g.fillRect(0, 0, SIZE, SIZE);
-  for (const h of HILLS) {
+  for (const h of place.hills) {
     const x = at(h.x);
     const y = at(h.z);
     const r = (h.r / (WORLD_R + 3)) * SIZE * 0.55;
     const f = g.createRadialGradient(x, y, 0, x, y, r);
-    f.addColorStop(0, 'rgba(214,160,84,.55)');
-    f.addColorStop(1, 'rgba(190,196,120,0)');
+    f.addColorStop(0, winter ? 'rgba(120,150,200,.5)' : 'rgba(214,160,84,.55)');
+    f.addColorStop(1, winter ? 'rgba(170,190,220,0)' : 'rgba(190,196,120,0)');
     g.fillStyle = f;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  g.fillStyle = '#8cc4de';
+  g.fillStyle = winter ? '#a9dcec' : '#8cc4de';
   g.beginPath();
-  g.ellipse(at(LOCH.x), at(LOCH.z), (LOCH.r / WORLD_R) * SIZE * 0.44, (LOCH.r / WORLD_R) * SIZE * 0.4, 0, 0, 7);
+  g.ellipse(at(loch.x), at(loch.z), (loch.r / WORLD_R) * SIZE * 0.44, (loch.r / WORLD_R) * SIZE * 0.4, 0, 0, 7);
   g.fill();
   // Contours by marching squares.
   const n = 130;
@@ -55,26 +57,28 @@ function sheet(): HTMLCanvasElement {
         }
       }
     }
-    g.strokeStyle = level % 5 === 0 ? 'rgba(176,92,36,.95)' : 'rgba(190,110,50,.62)';
+    g.strokeStyle = winter ? (level % 5 === 0 ? 'rgba(50,84,140,.95)' : 'rgba(80,116,170,.6)') : level % 5 === 0 ? 'rgba(176,92,36,.95)' : 'rgba(190,110,50,.62)';
     g.lineWidth = level % 5 === 0 ? 2 : 1.1;
     g.stroke();
   }
   g.fillStyle = '#2b2028';
-  g.fillRect(at(CROFT.x) - 5, at(CROFT.z) - 4, 10, 8);
+  g.fillRect(at(croft.x) - 5, at(croft.z) - 4, 10, 8);
   return c;
 }
 
 export class MiniMap {
   readonly canvas = document.createElement('canvas');
-  private readonly base = sheet();
+  private readonly sheets = new Map<string, HTMLCanvasElement>();
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
   }
   draw(sim: Sim, time: number): void {
     const g = this.canvas.getContext('2d')!;
     g.clearRect(0, 0, SIZE, SIZE);
-    g.drawImage(this.base, 0, 0);
-    HILLS.forEach((h, i) => {
+    let base = this.sheets.get(sim.place.id);
+    if (!base) this.sheets.set(sim.place.id, (base = sheet(sim.place)));
+    g.drawImage(base, 0, 0);
+    sim.hills.forEach((h, i) => {
       const x = at(h.x);
       const y = at(h.z);
       const lit = sim.lit[i];
@@ -95,15 +99,16 @@ export class MiniMap {
       g.stroke();
       g.fill();
     });
-    if (sim.bus && !sim.over) {
+    if (sim.boss && !sim.over) {
       g.save();
-      g.translate(at(sim.bus.x), at(sim.bus.z));
-      g.rotate(sim.bus.heading);
+      g.translate(at(sim.boss.x), at(sim.boss.z));
+      g.rotate(sim.boss.heading);
       g.fillStyle = Math.sin(time * 8) > 0 ? '#d3124f' : '#8a0c34';
       g.strokeStyle = '#fff8e6';
       g.lineWidth = 3;
       g.beginPath();
-      g.rect(-13, -7, 26, 14);
+      if (sim.boss.kind === 'bus') g.rect(-13, -7, 26, 14);
+      else g.arc(0, 0, 11, 0, 7);
       g.stroke();
       g.fill();
       g.restore();

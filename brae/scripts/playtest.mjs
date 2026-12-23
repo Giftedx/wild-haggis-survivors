@@ -1,6 +1,6 @@
 /**
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
- *   npm run build && npm run playtest            both screens
+ *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -36,6 +36,14 @@ async function play(name, options) {
 
   // Nobody is looking unless pictures were asked for.
   if (!dir) await page.evaluate(() => brae.view.renderer.setPixelRatio(0.25));
+  await page.click('text=Settings');
+  await page.click('[name=open]');
+  await page.click('text=Done');
+  check('the settings can open everything', await get(() => document.querySelectorAll('.title .shut').length === 0));
+  await page.click('text=Settings');
+  await page.click('[name=open]');
+  await page.click('text=Done');
+  check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 4));
   await page.click('.title .btn');
   check('Run starts a run', await until(() => brae.state === 'play' && brae.sim.time > 0.2));
 
@@ -99,16 +107,59 @@ async function play(name, options) {
   check('Again starts clean', await until(() => brae.state === 'play' && brae.sim.time > 0.3 && brae.sim.level === 1 && brae.sim.stats.laps === 0));
 
   await page.evaluate(() => { brae.sim.time = 239.9; brae.sim.hp = brae.sim.maxHp = 1e6; });
-  check('the bus arrives', await until(() => brae.sim.bus !== null));
-  check('and charges', await until(() => brae.sim.bus.charges > 0 || brae.state === 'offer', 25000));
+  check('the bus arrives', await until(() => brae.sim.boss !== null));
+  check('and charges', await until(() => brae.sim.boss.charges > 0 || brae.state === 'offer', 25000));
   await shot('bus');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
-  await page.evaluate(() => brae.sim.hitBus(1e9, 'test'));
+  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
   check('beating it shows the win', await until(() => brae.state === 'over'));
   await page.waitForTimeout(450);
   await shot('won');
   await page.click('text=Title');
   check('and back to the title', await until(() => brae.state === 'title'));
+
+  // Beating the bus opens the other moor and brings a haggis with it. Both should outlast a reload.
+  await page.reload();
+  check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 0 && document.querySelectorAll('.faces .shut').length === 2));
+  await page.click('.faces .shut');
+  check('a locked haggis says how to meet it', await get(() => document.querySelector('.about').textContent.includes('To meet this one') && brae.sim.breed.id === 'classic'));
+  await page.click('text=Gran’s list');
+  await shot('list');
+  check('Gran’s list has it ticked off', await get(() => document.querySelectorAll('.list .done').length === 1));
+  await page.click('text=Right you are');
+  await page.click('[aria-label="Widdershins"]');
+  await page.click('text=The Cauld Corrie');
+  await page.waitForTimeout(300);
+  check('picks a haggis and a moor', await get(() => brae.sim.breed.id === 'widdershins' && brae.sim.place.id === 'corrie'));
+  check('the title fits', await get(() => [...document.querySelectorAll('.title button, .title h1')].every((b) => {
+    const r = b.getBoundingClientRect();
+    return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  })));
+  await shot('corrie-title');
+  if (!dir) await page.evaluate(() => brae.view.renderer.setPixelRatio(0.25));
+  await page.click('.title .btn');
+  await until(() => brae.state === 'play' && brae.sim.time > 0.2);
+  await page.evaluate(() => {
+    const s = brae.sim;
+    s.time = 239.95;
+    s.hp = s.maxHp = 1e6;
+    s.lit[0] = true;
+  });
+  check('the Cailleach arrives', await until(() => brae.sim.boss?.kind === 'cailleach'));
+  await page.evaluate(() => { const { boss, hills } = brae.sim; boss.x = hills[0].x + 5; boss.z = hills[0].z; });
+  // Anything he picks up on the way can stop play for a card, so keep clearing those.
+  for (let i = 0; i < 80 && (await get(() => brae.sim.lit[0])); i++) {
+    if (await get(() => brae.state === 'offer')) await page.click('.card');
+    await page.waitForTimeout(450);
+  }
+  check('and puts out the cairn', await get(() => !brae.sim.lit[0]));
+  await shot('cailleach');
+  while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
+  await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
+  check('beating her opens dreich days', await until(() => brae.state === 'over' && document.querySelector('.got')?.textContent.includes('Dreich')));
+  await page.waitForTimeout(450);
+  await shot('cailleach-won');
+  check('the whole result fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   check('no errors', errors.length === 0);
   for (const e of errors) console.log(e);
 }
@@ -135,15 +186,18 @@ async function thumb(page) {
       on = false;
       return;
     }
-    if (!on) await send('touchStart', [{ x: 120, y: 560 }]);
+    if (!on) await send('touchStart', [{ x: 120, y: page.viewportSize().height - 140 }]);
     on = true;
-    await send('touchMove', [{ x: 120 + x * 50, y: 560 + z * 50 }]);
+    await send('touchMove', [{ x: 120 + x * 50, y: page.viewportSize().height - 140 + z * 50 }]);
   };
 }
 
-const runs = [];
-if (only !== 'phone') runs.push(play('desktop', { viewport: { width: 1000, height: 600 } }));
-if (only !== 'desktop') runs.push(play('phone', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }));
+const screens = {
+  desktop: { viewport: { width: 1000, height: 600 } },
+  phone: { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true },
+  landscape: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true },
+};
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).map(([name, o]) => play(name, o));
 await Promise.all(runs);
 await browser.close();
 await server.close();

@@ -76,7 +76,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
         sim.near(e.x, e.z, 2.5, () => c++);
         if (c > most) { most = c; best = e; }
       }
-      if (!best && sim.bus && sim.busGap(sim.x, sim.z) < 13) best = sim.bus;
+      if (!best && sim.boss && sim.bossGap(sim.x, sim.z) < 13) best = sim.boss;
       if (!best) continue;
       thrown++;
       sim.bottles.push({ x0: sim.x, z0: sim.z, y0: sim.y + 1.2, x1: best.x + sim.rng.range(-0.8, 0.8), z1: best.z + sim.rng.range(-0.8, 0.8), t: 0, time: 0.62 });
@@ -102,15 +102,67 @@ export function stepWeapons(sim: Sim, dt: number): void {
           e.cut = 0.28;
           sim.hit(e, power, c * 6 - s * 5, s * 6 + c * 5, 'claymore');
         });
-        if (sim.bus && sim.bus.cut <= 0 && sim.busGap(x, z) < 0.5) {
-          sim.bus.cut = 0.28;
-          sim.hitBus(power, 'claymore');
+        if (sim.boss && sim.boss.cut <= 0 && sim.bossGap(x, z) < 0.5) {
+          sim.boss.cut = 0.28;
+          sim.hitBoss(power, 'claymore');
         }
       }
     }
   }
 
+  const shinty = sim.weapons.get('shinty') ?? 0;
+  if (shinty && ready('shinty', by(shinty, 1.7, 1.7, 1.25, 1.25, 1.2))) {
+    const target = sim.nearest(sim.x, sim.z, 15);
+    if (target) {
+      const a = Math.atan2(target.z - sim.z, target.x - sim.x);
+      const n = shinty >= 5 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const b = a + (n === 2 ? (i - 0.5) * 0.7 : 0);
+        sim.balls.push({
+          x: sim.x, y: sim.y + 0.5, z: sim.z, vx: Math.cos(b) * 19, vz: Math.sin(b) * 19, life: 1.1,
+          damage: by(shinty, 15, 15, 16, 24, 26) * sim.might, bounces: by(shinty, 3, 5, 5, 7, 14), last: -1,
+        });
+      }
+      sim.events.push({ t: 'skelp', x: sim.x, z: sim.z });
+    } else sim.wait.shinty = 0.15;
+  }
+
+  const collie = sim.weapons.get('collie') ?? 0;
+  while (sim.dogs.length < (collie ? by(collie, 1, 1, 2, 2, 3) : 0)) {
+    sim.dogs.push({ x: sim.x - 1, z: sim.z + 1, px: sim.x - 1, pz: sim.z + 1, heading: 0, wait: 0.3 * sim.dogs.length, prey: -1, speed: 0 });
+  }
+  if (sim.dogs.length) stepDogs(sim, dt, collie);
+
   // --- things in flight
+  for (const b of sim.balls) {
+    b.vx -= g.gradX(b.x, b.z) * 9 * dt;
+    b.vz -= g.gradZ(b.x, b.z) * 9 * dt;
+    b.x += (b.vx + sim.wind.x) * dt;
+    b.z += (b.vz + sim.wind.z) * dt;
+    b.y += (g.height(b.x, b.z) + 0.55 - b.y) * Math.min(1, 12 * dt);
+    b.life -= dt;
+    let struck = -1;
+    sim.near(b.x, b.z, 0.45, (e) => {
+      if (struck >= 0 || e.id === b.last) return;
+      struck = e.id;
+      sim.hit(e, b.damage, b.vx * 0.35, b.vz * 0.35, 'shinty');
+    });
+    if (struck < 0 && b.last !== 0 && sim.boss && sim.bossGap(b.x, b.z) < 0.4) {
+      struck = 0;
+      sim.hitBoss(b.damage, 'shinty');
+      sim.events.push({ t: 'hit', x: b.x, y: b.y + 0.5, z: b.z, big: false });
+    }
+    if (struck < 0) continue;
+    b.last = struck;
+    b.life = 0.75;
+    if (--b.bounces <= 0) { b.life = 0; continue; }
+    const next = sim.nearest(b.x, b.z, 11, struck);
+    const a = next ? Math.atan2(next.z - b.z, next.x - b.x) : Math.atan2(-b.vz, -b.vx) + sim.rng.range(-0.8, 0.8);
+    b.vx = Math.cos(a) * 20;
+    b.vz = Math.sin(a) * 20;
+  }
+  sim.balls = sim.balls.filter((b) => b.life > 0);
+
   for (let i = sim.darts.length - 1; i >= 0; i--) {
     const p = sim.darts[i]!;
     p.x += p.vx * dt;
@@ -123,9 +175,9 @@ export function stepWeapons(sim: Sim, dt: number): void {
       struck = e.id;
       sim.hit(e, p.damage, p.vx * 0.16, p.vz * 0.16, 'thistle');
     });
-    if (struck === -2 && sim.bus && sim.busGap(p.x, p.z) < 0.2) {
+    if (struck === -2 && sim.boss && sim.bossGap(p.x, p.z) < 0.2) {
       struck = 0;
-      sim.hitBus(p.damage, 'thistle');
+      sim.hitBoss(p.damage, 'thistle');
       sim.events.push({ t: 'hit', x: p.x, y: p.y, z: p.z, big: false });
     }
     if (struck !== -2 && p.splits > 0) {
@@ -153,9 +205,9 @@ export function stepWeapons(sim: Sim, dt: number): void {
       sim.hit(e, c.damage * Math.min(1.8, Math.max(0.6, sp / 11.5)), c.vx * 0.9, c.vz * 0.9, 'caber');
     });
     c.busAt -= dt;
-    if (sim.bus && c.busAt <= 0 && sim.busGap(c.x, c.z) < c.half * 0.6) {
+    if (sim.boss && c.busAt <= 0 && sim.bossGap(c.x, c.z) < c.half * 0.6) {
       c.busAt = 9;
-      sim.hitBus(c.damage * 1.6, 'caber');
+      sim.hitBoss(c.damage * 1.6, 'caber');
     }
   }
   sim.cabers = sim.cabers.filter((c) => c.life > 0);
@@ -177,7 +229,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
     if (f.tick <= 0) {
       f.tick += 0.35;
       sim.near(f.x, f.z, f.r, (e) => sim.hit(e, f.damage, 0, 0, 'whisky'));
-      if (sim.bus && sim.busGap(f.x, f.z) < f.r) sim.hitBus(f.damage * 1.4, 'whisky');
+      if (sim.boss && sim.bossGap(f.x, f.z) < f.r) sim.hitBoss(f.damage * 1.4, 'whisky');
     }
   }
   sim.fires = sim.fires.filter((f) => f.life > 0);
@@ -188,5 +240,58 @@ function dart(sim: Sim, x: number, z: number, a: number, level: number, splits: 
   sim.darts.push({
     x, y: sim.ground.height(x, z) + 0.9, z, vx: Math.cos(a) * 21, vz: Math.sin(a) * 21, life: damage ? 0.45 : 0.85,
     damage: damage ?? by(level, 9.5, 9.5, 15, 15, 17) * sim.might, splits, seen,
+  });
+}
+
+/** Out to whoever is nearest you, a nip, and on to the next. Back to heel when it's quiet. */
+function stepDogs(sim: Sim, dt: number, level: number): void {
+  const bite = by(level, 15, 23, 23, 34, 38) * sim.might;
+  const top = level >= 4 ? 19 : 15.5;
+  sim.dogs.forEach((dog, i) => {
+    dog.px = dog.x;
+    dog.pz = dog.z;
+    dog.wait -= dt;
+    const heel = sim.blade * 0.2 + (i / sim.dogs.length) * 6.28 + sim.time * 0.8;
+    let tx = sim.x + Math.cos(heel) * 2.4;
+    let tz = sim.z + Math.sin(heel) * 2.4;
+    let prey = sim.enemies.find((e) => e.id === dog.prey && e.hp > 0);
+    if (dog.wait <= 0 && !prey) {
+      let best = 13;
+      for (const e of sim.enemies) {
+        // Not one a sister is already after.
+        if (e.hp <= 0 || sim.dogs.some((o) => o !== dog && o.prey === e.id)) continue;
+        const d = Math.hypot(e.x - sim.x, e.z - sim.z) + Math.hypot(e.x - dog.x, e.z - dog.z) * 0.4;
+        if (d < best) { best = d; prey = e; }
+      }
+      dog.prey = prey?.id ?? -1;
+    }
+    const boss = !prey && dog.wait <= 0 && sim.boss && sim.bossGap(sim.x, sim.z) < 12 ? sim.boss : null;
+    if (prey) { tx = prey.x; tz = prey.z; }
+    else if (boss) { tx = boss.x; tz = boss.z; }
+    const dx = tx - dog.x;
+    const dz = tz - dog.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const far = Math.hypot(dog.x - sim.x, dog.z - sim.z);
+    const want = far > 40 ? 60 : prey || boss ? top : Math.min(sim.topSpeed + 4, d * 5);
+    dog.speed += (want - dog.speed) * Math.min(1, 9 * dt);
+    if (d > 0.3) {
+      let turn = Math.atan2(dz, dx) - dog.heading;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      dog.heading += turn * Math.min(1, 12 * dt);
+      const step = Math.min(d, dog.speed * dt);
+      dog.x += (dx / d) * step;
+      dog.z += (dz / d) * step;
+    }
+    const caught = prey ? d < prey.r + 0.6 : boss ? sim.bossGap(dog.x, dog.z) < 0.6 : false;
+    if (!caught) return;
+    const ax = dog.x - sim.x;
+    const az = dog.z - sim.z;
+    const an = Math.hypot(ax, az) || 1;
+    if (prey) sim.hit(prey, bite, (ax / an) * 11, (az / an) * 11, 'collie');
+    else sim.hitBoss(bite, 'collie');
+    if (level >= 5) sim.waves.push({ x: dog.x, z: dog.z, r: 0.4, max: 3.4, speed: 16, damage: bite * 0.4, push: 11, kind: 'pipes' });
+    sim.events.push({ t: 'bark', x: dog.x, z: dog.z });
+    dog.prey = -1;
+    dog.wait = by(level, 0.5, 0.5, 0.45, 0.3, 0.28) * sim.haste;
   });
 }

@@ -29,8 +29,8 @@ export const HAGGIS = {
   hurtGrace: 0.7,
 } as const;
 
-export type EnemyKind = 'tourist' | 'guide' | 'midge' | 'hunter' | 'coo';
-export const ENEMY_KINDS: readonly EnemyKind[] = ['tourist', 'guide', 'midge', 'hunter', 'coo'];
+export type EnemyKind = 'tourist' | 'guide' | 'midge' | 'hunter' | 'coo' | 'walker' | 'crow' | 'skier' | 'snowman' | 'snowball';
+export const ENEMY_KINDS: readonly EnemyKind[] = ['tourist', 'guide', 'midge', 'hunter', 'coo', 'walker', 'crow', 'skier', 'snowman', 'snowball'];
 
 export interface EnemyDef {
   hp: number;
@@ -49,6 +49,11 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   midge: { hp: 5, speed: 6.1, damage: 4, radius: 0.45, oats: 1, heft: 0, flies: true },
   hunter: { hp: 30, speed: 3.5, damage: 12, radius: 0.6, oats: 3, heft: 0.2, flies: false },
   coo: { hp: 150, speed: 2.9, damage: 20, radius: 1.35, oats: 9, heft: 0.75, flies: false },
+  walker: { hp: 12, speed: 3.8, damage: 8, radius: 0.6, oats: 1, heft: 0.05, flies: false },
+  crow: { hp: 7, speed: 6.4, damage: 7, radius: 0.5, oats: 1, heft: 0, flies: true },
+  skier: { hp: 20, speed: 6, damage: 11, radius: 0.65, oats: 3, heft: 0.15, flies: false },
+  snowman: { hp: 170, speed: 2.4, damage: 17, radius: 1.15, oats: 6, heft: 0.8, flies: false },
+  snowball: { hp: 14, speed: 5, damage: 9, radius: 0.7, oats: 1, heft: 0.1, flies: false },
 };
 
 export const BUS = {
@@ -66,7 +71,31 @@ export const BUS = {
   beachedDamage: 2,
 } as const;
 
-export type WeaponKey = 'thistle' | 'pipes' | 'caber' | 'whisky' | 'claymore';
+/** The auld woman of winter. Not a villain. She just thinks it should be winter. */
+export const CAILLEACH = {
+  hp: 4600,
+  radius: 1.7,
+  damage: 20,
+  speed: 4.4,
+  /** Seconds to put a cairn out once she reaches it. */
+  snuffTime: 2.6,
+  slamTime: 0.95,
+  ringSpeed: 12.5,
+  ringMax: 17,
+  ringDamage: 17,
+  hailTime: 1.05,
+  hailRadius: 2.1,
+  hailDamage: 15,
+  /** Frozen through, she hardly feels a thing. A cairn's blast thaws her. */
+  frozenDamage: 0.5,
+  thawedDamage: 1.7,
+  thawTime: 5.5,
+  kneelTime: 3.2,
+} as const;
+
+export const WIND = { first: 26, every: 19, warn: 1.7, blow: 4.2, force: 5.4 } as const;
+
+export type WeaponKey = 'thistle' | 'pipes' | 'caber' | 'whisky' | 'claymore' | 'shinty' | 'collie';
 export type PassiveKey = 'oatcakes' | 'boots' | 'shortleg' | 'dram' | 'sporran' | 'tweed' | 'kiltpin' | 'lungs';
 export type CardKey = WeaponKey | PassiveKey;
 
@@ -137,6 +166,28 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Three blades, and a wide, wide swing.',
     ],
   },
+  shinty: {
+    name: 'Shinty Ball',
+    weapon: true,
+    levels: [
+      'Skelp a ball that bounces from head to head.',
+      'It bounces twice more.',
+      'You skelp them more often.',
+      'It hits harder and bounces again.',
+      'Two balls at once, and they hardly ever stop.',
+    ],
+  },
+  collie: {
+    name: 'Jess the Collie',
+    weapon: true,
+    levels: [
+      'A good dog. She nips whoever gets close.',
+      'She bites harder.',
+      'She brings her brother.',
+      'Faster paws, sharper teeth.',
+      'Three dogs, and a bark that clears a space.',
+    ],
+  },
   oatcakes: { name: "Gran's Oatcakes", weapon: false, levels: ['+25 health, and a good feed.', '+25 more health.', '+25 more health.'] },
   boots: { name: 'Tackety Boots', weapon: false, levels: ['You can run the wrong way for longer.', 'Longer still.', 'Tumbles hit twice as hard.'] },
   shortleg: { name: 'Shorter Short Leg', weapon: false, levels: ['Stride builds a third faster.', 'Faster again.', 'And you run faster at full tilt.'] },
@@ -165,3 +216,42 @@ export function sting(t: number): number {
   return Math.min(1, 0.55 + t / 150) + Math.max(0, t - 90) / 500;
 }
 export const CROWD_MAX = 300;
+
+export type BreedId = 'classic' | 'runner' | 'belly' | 'widdershins';
+export interface Breed {
+  id: BreedId;
+  name: string;
+  /** One line for the title screen. */
+  line: string;
+  hp: number;
+  speed: number;
+  /** +1: short legs on the right, runs sunwise. -1: the other way about. */
+  side: 1 | -1;
+  gain: number;
+  fade: number;
+  ramAt: number;
+  tumble: number;
+  weapon: WeaponKey;
+}
+export const BREEDS: Record<BreedId, Breed> = {
+  classic: {
+    id: 'classic', name: 'Common Haggis', line: 'Good at everything, best at stew. Avoids stew.',
+    hp: 100, speed: 1, side: 1, gain: 1, fade: 1, ramAt: 0.86, tumble: 1, weapon: 'thistle',
+  },
+  runner: {
+    id: 'runner', name: 'Moor Runner', line: 'All legs. Keeps its stride on the flat, but one good dunt and it’s over.',
+    hp: 70, speed: 1.1, side: 1, gain: 1.15, fade: 0.35, ramAt: 0.86, tumble: 1, weapon: 'claymore',
+  },
+  belly: {
+    id: 'belly', name: 'Iron Belly', line: 'Slow to start and hard to stop. Does its best work rolling downhill.',
+    hp: 150, speed: 0.9, side: 1, gain: 0.85, fade: 1, ramAt: 0.7, tumble: 2.6, weapon: 'caber',
+  },
+  widdershins: {
+    id: 'widdershins', name: 'Widdershins', line: 'Short legs on the left. Everything goes the ither wey.',
+    hp: 100, speed: 1.03, side: -1, gain: 1.1, fade: 0.9, ramAt: 0.84, tumble: 1.2, weapon: 'shinty',
+  },
+};
+export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
+
+/** A dreich day: more folk, and hardier. */
+export const DREICH = { arrivals: 1.25, toughness: 1.35, sting: 1.25, boss: 1.35 } as const;

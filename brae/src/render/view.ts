@@ -5,12 +5,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOSS_AT, BUS, HAGGIS } from '../sim/data.ts';
+import { BOSS_AT, BUS, CAILLEACH } from '../sim/data.ts';
 import type { EnemyKind } from '../sim/data.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
-import { HILLS, moor } from '../sim/terrain.ts';
+import { PLACES, terrain } from '../sim/terrain.ts';
+import type { PlaceId, Terrain } from '../sim/terrain.ts';
 import { claymoreShape } from '../sim/weapons.ts';
 import { CoachModel } from './coach.ts';
+import { CroneModel } from './crone.ts';
 import { Folk } from './folk.ts';
 import { Particles, Swarm } from './fx.ts';
 import { shared } from './glsl.ts';
@@ -21,21 +23,32 @@ export type Detail = 0 | 1 | 2;
 interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number }
 
 const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0 } as const;
+/** Steps a second, how high they bob, and how big they are drawn. */
+const GAIT: Record<EnemyKind, [number, number, number]> = {
+  tourist: [9, 0.1, 1.12], guide: [9, 0.1, 1.12], midge: [21, 0, 1.15], hunter: [9, 0.1, 1.12], coo: [5.5, 0.05, 1.12],
+  walker: [8, 0.1, 1.14], crow: [13, 0, 1.05], skier: [3, 0, 1.15], snowman: [6, 0.16, 1.1], snowball: [0, 0, 1.1],
+};
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.5, 600);
-  private readonly world = new World();
+  private world: World;
+  private readonly worlds = new Map<PlaceId, World>();
+  private ground: Terrain;
   private readonly folk = new Folk();
   private readonly haggis = new HaggisModel();
   private readonly coach = new CoachModel();
+  private readonly crone = new CroneModel();
+  /** How far the wind has carried things. */
+  private readonly blow = new THREE.Vector2();
+  private gust = 0;
   private readonly glow = new Particles(true);
   private readonly dust = new Particles(false);
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
-  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade', Swarm>;
+  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail', Swarm>;
   private readonly arc: THREE.Mesh;
   private readonly focus = new THREE.Vector3();
   private flung: Flung[] = [];
@@ -60,6 +73,9 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
+    this.world = new World(PLACES.brae);
+    this.ground = terrain(PLACES.brae);
+    this.worlds.set('brae', this.world);
     this.scene.fog = this.world.fog;
 
     const lam = (o: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial(o);
@@ -88,6 +104,8 @@ export class View {
       oat: new Swarm(new THREE.OctahedronGeometry(1, 0).scale(0.6, 1.25, 0.6), hot(0xffc840, 1.35), 420),
       food: new Swarm(new THREE.BoxGeometry(0.75, 0.24, 0.45), lam({ color: 0xf5d58a, emissive: 0x9a5a20 }), 30, true),
       net: new Swarm(new THREE.TorusGeometry(0.34, 0.07, 6, 10), hot(0xff5a48, 1.7), 40),
+      ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 24),
+      hail: new Swarm(new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.9, 0.7), hot(0xbfeaff, 1.3), 24, true),
       blade: new Swarm(sword, lam({ vertexColors: true, emissive: 0x445066 }), 3, true),
     };
     this.arc = new THREE.Mesh(
@@ -100,7 +118,7 @@ export class View {
       }),
     );
     this.scene.add(
-      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.glow.points, this.dust.points, this.arc,
+      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.glow.points, this.dust.points, this.arc,
       ...Object.values(this.swarms).map((s) => s.mesh),
     );
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
@@ -132,6 +150,27 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Puts the right moor under him and the right coat on him. */
+  setRun(sim: Sim, gold: boolean): void {
+    const { place } = sim;
+    shared.uWinter.value = place.winter ? 1 : 0;
+    shared.uSide.value = sim.breed.side;
+    this.haggis.dress(sim.breed.id, sim.breed.side, gold);
+    if (this.world.place !== place) {
+      let w = this.worlds.get(place.id);
+      if (!w) {
+        w = new World(place);
+        this.worlds.set(place.id, w);
+      }
+      w.setDetail(this.detail === 2);
+      this.scene.remove(this.world.root);
+      this.scene.add(w.root);
+      this.world = w;
+      this.ground = terrain(place);
+      this.scene.fog = w.fog;
+    }
+    this.newRun();
+  }
   newRun(): void {
     this.flung = [];
     this.shake = this.wreck = 0;
@@ -142,13 +181,17 @@ export class View {
 
   onEvent(e: SimEvent, sim: Sim): void {
     const { glow, dust } = this;
-    const g = moor();
+    const g = this.ground;
+    const snow = sim.place.winter;
+    const dirt = snow ? [0xf4f8fc, 0xd4e0ee] : [0xb59a6a, 0x8c7448];
     switch (e.t) {
       case 'kill': {
-        const n = e.kind === 'coo' ? 14 : e.kind === 'midge' ? 3 : 5;
-        dust.burst(n, e.x, e.y + 0.7, e.z, 3, 3, 6, 0.6, e.kind === 'coo' ? 1.3 : 0.7, [0xe8dcc0, 0xc7b490]);
+        const big = e.kind === 'coo' || e.kind === 'snowman';
+        const n = big ? 14 : e.kind === 'midge' ? 3 : 5;
+        dust.burst(n, e.x, e.y + 0.7, e.z, 3, 3, 6, 0.6, big ? 1.3 : 0.7, snow ? dirt : [0xe8dcc0, 0xc7b490]);
         glow.burst(e.kind === 'midge' ? 2 : 4, e.x, e.y + 0.9, e.z, 5, 5, 12, 0.4, 0.4, [0xffd070, 0xffffff]);
-        if (this.flung.length < 90) {
+        // Snow just bursts.
+        if (this.flung.length < 90 && e.kind !== 'snowman' && e.kind !== 'snowball') {
           const sp = Math.hypot(e.vx, e.vz);
           this.flung.push({
             kind: e.kind, id: (e.x * 31) & 7, x: e.x, y: e.y, z: e.z, vx: e.vx * 0.8, vz: e.vz * 0.8,
@@ -163,7 +206,7 @@ export class View {
       case 'lap': {
         const y = g.height(e.x, e.z) + 2.6;
         glow.burst(e.first ? 90 : 40, e.x, y, e.z, 9, 15, 14, 1.5, 1.1, [0xffb040, 0xff7a20, 0xfff0b0]);
-        const r = HILLS[e.hill]!.r;
+        const r = sim.hills[e.hill]!.r;
         for (let i = 0; i < 60; i++) {
           const a = (i / 60) * 6.283;
           const x = e.x + Math.cos(a) * r * 0.8;
@@ -178,14 +221,14 @@ export class View {
         glow.burst(8, sim.x, sim.y + 1, sim.z, 5, 4, 10, 0.4, 0.5, [0xff5040, 0xffa080]);
         break;
       case 'tumble':
-        dust.burst(16, e.x, sim.y + 0.4, e.z, 5, 3, 6, 0.8, 1.4, [0xb59a6a, 0x8c7448]);
+        dust.burst(16, e.x, sim.y + 0.4, e.z, 5, 3, 6, 0.8, 1.4, dirt);
         this.kick(0.3);
         break;
       case 'leap':
-        dust.burst(8, e.x, sim.y + 0.2, e.z, 3, 1.2, 1, 0.5, 1.1, [0xc9b48a]);
+        dust.burst(8, e.x, sim.y + 0.2, e.z, 3, 1.2, 1, 0.5, 1.1, dirt);
         break;
       case 'land':
-        dust.burst(14 + e.v * 3, e.x, sim.y + 0.2, e.z, 6 + e.v, 1.6, 2, 0.6, 1.3, [0xc9b48a, 0xa89468]);
+        dust.burst(14 + e.v * 3, e.x, sim.y + 0.2, e.z, 6 + e.v, 1.6, 2, 0.6, 1.3, dirt);
         this.kick(0.12 + e.v * 0.05);
         break;
       case 'ram':
@@ -202,16 +245,41 @@ export class View {
         glow.burst(160, sim.x, sim.y + 1, sim.z, 14, 16, 12, 1.8, 1, [0xffd060, 0x60e0c0, 0xffffff]);
         break;
       case 'beached':
-        if (sim.bus) dust.burst(40, sim.bus.x, sim.bus.y + 0.5, sim.bus.z, 9, 5, 5, 1.2, 2.6, [0xb59a6a, 0x8c7448]);
+        if (sim.boss) dust.burst(40, sim.boss.x, sim.boss.y + 0.5, sim.boss.z, 9, 5, 5, 1.2, 2.6, dirt);
         this.kick(0.9);
         break;
       case 'buscharge':
         this.kick(0.35);
         break;
+      case 'slam':
+        if (sim.boss) glow.burst(40, sim.boss.x, sim.boss.y + 0.5, sim.boss.z, 10, 5, 12, 0.8, 0.9, [0x9fe4ff, 0xffffff]);
+        this.kick(0.5);
+        break;
+      case 'snuff':
+        glow.burst(50, e.x, g.height(e.x, e.z) + 3, e.z, 8, 8, 9, 1.2, 0.9, [0x9fe4ff, 0x4aa0ff]);
+        dust.burst(24, e.x, g.height(e.x, e.z) + 2.8, e.z, 3, 6, -2, 1.8, 2.2, [0x9aa4b0, 0xd0d8e0]);
+        this.kick(0.35);
+        break;
+      case 'thaw':
+        if (sim.boss) glow.burst(110, sim.boss.x, sim.boss.y + 3, sim.boss.z, 11, 12, 13, 1.3, 1.1, [0xffb060, 0xfff0c0, 0x9fe4ff]);
+        this.kick(0.7);
+        break;
+      case 'hailhit': {
+        const y = g.height(e.x, e.z);
+        glow.burst(9, e.x, y + 0.3, e.z, 8, 7, 18, 0.45, 0.6, [0xbfeaff, 0xffffff]);
+        dust.burst(7, e.x, y + 0.2, e.z, 5, 3, 5, 0.6, 1.4, [0xf4f8fc]);
+        this.kick(0.1);
+        break;
+      }
+      case 'bark':
+        glow.burst(3, e.x, g.height(e.x, e.z) + 0.8, e.z, 5, 4, 10, 0.3, 0.45, [0xffffff, 0xffe0a0]);
+        break;
       case 'win':
-        if (sim.bus) {
-          glow.burst(220, sim.bus.x, sim.bus.y + 2, sim.bus.z, 18, 20, 16, 1.7, 1.6, [0xffa030, 0xffe080, 0xffffff, 0xff5030]);
-          dust.burst(60, sim.bus.x, sim.bus.y + 1.5, sim.bus.z, 9, 8, 3, 2.2, 4, [0x4a4038, 0x7a6a58]);
+        if (sim.boss) {
+          const { x, y, z, kind } = sim.boss;
+          const cold = kind === 'cailleach';
+          glow.burst(220, x, y + 2, z, 18, 20, 16, 1.7, 1.6, cold ? [0x9fe4ff, 0xffffff, 0xffd9a0, 0x6ab0ff] : [0xffa030, 0xffe080, 0xffffff, 0xff5030]);
+          dust.burst(60, x, y + 1.5, z, 9, 8, 3, 2.2, 4, cold ? [0xffffff, 0xcfe4f6] : [0x4a4038, 0x7a6a58]);
         }
         this.kick(1.3);
         break;
@@ -225,18 +293,18 @@ export class View {
   draw(sim: Sim, alpha: number, dt: number, scene: 'title' | 'play'): void {
     this.time += dt;
     const t = this.time;
-    const g = moor();
+    const g = this.ground;
     const x = lerp(sim.px, sim.x, alpha);
     const y = lerp(sim.py, sim.y, alpha);
     const z = lerp(sim.pz, sim.z, alpha);
 
     // Dusk falls over four minutes; the bus comes at night; winning brings the morning.
-    const want = scene === 'title' ? 0.62 : sim.over === 'won' ? 4 : Math.min(3, (sim.time / BOSS_AT) * 2.55 + (sim.bus ? 0.45 : 0));
+    const want = scene === 'title' ? (sim.place.winter ? 0.12 : 0.62) : sim.over === 'won' ? 4 : Math.min(3, (sim.time / BOSS_AT) * 2.55 + (sim.boss ? 0.45 : 0));
     this.mood = this.fresh || scene === 'title' ? want : this.mood + Math.sign(want - this.mood) * Math.min(Math.abs(want - this.mood), dt * 0.4);
     this.world.setMood(this.mood);
 
     this.haggis.update({
-      x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t,
+      x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t, hot: sim.tilting,
       stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
       hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? 0.35 + 0.35 * Math.sin(t * 24) : 0, dead: sim.over === 'dead',
     });
@@ -244,14 +312,24 @@ export class View {
     this.drawFolk(sim, alpha, dt);
     this.drawKit(sim, x, y, z, alpha, t);
     if (sim.over === 'won') this.wreck += dt;
-    const b = sim.bus;
-    this.coach.update(b, alpha, dt, t, b ? Math.cos(b.heading) * g.gradX(b.x, b.z) + Math.sin(b.heading) * g.gradZ(b.x, b.z) : 0, this.wreck);
+    const b = sim.boss;
+    const bus = b?.kind === 'bus' ? b : null;
+    this.coach.update(bus, alpha, dt, t, bus ? Math.cos(bus.heading) * g.gradX(bus.x, bus.z) + Math.sin(bus.heading) * g.gradZ(bus.x, bus.z) : 0, this.wreck);
+    const crone = b?.kind === 'cailleach' ? b : null;
+    this.crone.update(crone, alpha, dt, t, this.wreck);
+    if (crone && dt > 0 && !sim.over) {
+      const { tip } = this.crone;
+      const warm = crone.thaw > 0;
+      if (Math.random() < 0.6) this.glow.add(tip.x + Math.random() - 0.5, tip.y, tip.z + Math.random() - 0.5, 0, 1, 0, 2, 0.9, 0.5, warm ? 0xffb060 : 0x9fe4ff);
+      if (warm) this.dust.add(crone.x + (Math.random() - 0.5) * 2.6, crone.y + 1 + Math.random() * 3, crone.z + (Math.random() - 0.5) * 2.6, 0, 0, 0, 12, 0.6, 0.3, 0xbfe6ff);
+      else if (Math.random() < 0.5) this.dust.add(crone.x + (Math.random() - 0.5) * 3.5, crone.y + 0.3, crone.z + (Math.random() - 0.5) * 3.5, 0, 0.8, 0, 0, 1.1, 1.6, 0xe6f0fa);
+    }
 
     // --- light on the ground
     shared.uTime.value = t;
     shared.uPlay.value.set(x, y, z, sim.stride);
     if (sim.hill >= 0) this.lastHill = sim.hill;
-    const h = HILLS[this.lastHill]!;
+    const h = sim.hills[this.lastHill]!;
     this.onHill += ((sim.hill >= 0 && !sim.over ? 1 : 0) - this.onHill) * Math.min(1, dt * 5);
     shared.uHill.value.set(h.x, h.z, h.r, this.onHill);
     const needHint = scene === 'title' ? 0.4 : sim.stats.laps < 2 ? 1 : 0.35;
@@ -277,11 +355,26 @@ export class View {
         this.glow.add(fx, g.height(fx, fz) + 0.2, fz, 0, 2.6, 0, -1.5, 0.55, 1.25, Math.random() < 0.3 ? 0x5a9cff : 0xff8424);
       }
     }
+    for (let i = 0; i < 4; i++) {
+      const r = sim.rings[i];
+      shared.uRings.value[i]!.set(r?.x ?? 0, r?.z ?? 0, r ? r.r + (CAILLEACH.ringSpeed * alpha) / 60 : 0, r && r.r > 0 ? Math.min(1, (r.max - r.r) / 4) * (r.hit ? 0.5 : 1) : 0);
+    }
+    for (let i = 0; i < 12; i++) {
+      const m = sim.marks[i];
+      shared.uMarks.value[i]!.set(m?.x ?? 0, m?.z ?? 0, m ? Math.max(0, 1 - m.t / CAILLEACH.hailTime) : 0, m ? CAILLEACH.hailRadius : 0);
+    }
+    const w = sim.wind;
+    const push = w.mode === 'warn' ? 0.45 : w.mode === 'blow' ? Math.min(1, w.t) : 0;
+    this.gust += (push - this.gust) * Math.min(1, dt * 3);
+    const drift = sim.place.winter ? 1.2 + this.gust * 17 : 0;
+    this.blow.x += Math.cos(w.angle) * drift * dt;
+    this.blow.y += Math.sin(w.angle) * drift * dt;
+    shared.uGust.value.set(Math.cos(w.angle), Math.sin(w.angle), shared.uGust.value.z + this.gust * 2.6 * dt, this.gust);
     if (b && b.mode === 'aim' && !sim.over) shared.uLane.value.set(b.x, b.z, b.heading, 1);
     else shared.uLane.value.w = Math.max(0, shared.uLane.value.w - dt * 5);
     this.world.burn(sim.lit, sim.heat, t, x, z);
     if (dt > 0) {
-      HILLS.forEach((hill, i) => {
+      sim.hills.forEach((hill, i) => {
         if (sim.lit[i] && Math.random() < 0.35 && Math.hypot(hill.x - x, hill.z - z) < 50) {
           const top = this.world.cairns[i]!.top;
           this.glow.add(top.x + Math.random() - 0.5, top.y + 1, top.z + Math.random() - 0.5, Math.random() * 2, 4, 0, -1, 1.6, 0.35, 0xffa040);
@@ -293,6 +386,7 @@ export class View {
     this.world.follow(this.focus.x, this.focus.y, this.focus.z, this.camera.position);
     const px = this.renderer.getDrawingBufferSize(size).y;
     const k = px / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    this.world.flakes(this.focus, this.blow, k);
     this.glow.tick(t, k);
     this.dust.tick(t, k);
     this.fresh = false;
@@ -306,21 +400,22 @@ export class View {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     if (scene === 'title') {
       this.focus.set(x, y, z);
-      const h = HILLS[0]!;
+      const h = sim.hills[0]!;
+      const way = sim.breed.side;
       // Ahead of him and a bit downhill, looking back, so he is always running into shot.
-      const a = Math.atan2(z - h.z, x - h.x) + 0.62;
+      const a = Math.atan2(z - h.z, x - h.x) + 0.62 * way;
       const r = h.r + 0.5;
       const cx = h.x + Math.cos(a) * r;
       const cz = h.z + Math.sin(a) * r;
-      const pos = tmp.set(cx, Math.max(moor().height(cx, cz) + 1.7, y - 0.3), cz);
+      const pos = tmp.set(cx, Math.max(this.ground.height(cx, cz) + 1.7, y - 0.3), cz);
       cam.position.lerp(pos, this.fresh ? 1 : Math.min(1, dt * 3));
       const wide = this.w > this.h ? 0.34 : 0;
-      cam.lookAt(x + (z - cz) * wide, y + (wide ? 1.4 : 0.2), z - (x - cx) * wide);
+      cam.lookAt(x + (z - cz) * wide, y + (wide ? 1.4 : -1.9), z - (x - cx) * wide);
       this.setFov(this.w > this.h ? 42 : 58, 1);
       return;
     }
     const lead = sim.over ? 0 : 0.32;
-    const b = sim.bus;
+    const b = sim.boss;
     let fx = x + sim.vx * lead;
     let fz = z + sim.vz * lead - 1.2;
     let far = this.zoom * (1 + sim.stride * 0.05);
@@ -351,14 +446,14 @@ export class View {
   private trail(sim: Sim, x: number, y: number, z: number, dt: number): void {
     if (dt <= 0 || sim.airborne || sim.over) return;
     const speed = Math.hypot(sim.vx, sim.vz);
-    if (sim.y < -0.75) {
+    if (sim.y < -0.75 && !sim.place.winter) {
       if (speed > 2 && Math.random() < 0.6) this.dust.add(x, -0.6, z, (Math.random() - 0.5) * 3, 3.5, (Math.random() - 0.5) * 3, 10, 0.5, 0.45, 0xd8ecf5);
       return;
     }
     if (speed > 4 && Math.random() < 0.3 + sim.stride * 0.4) {
-      this.dust.add(x - sim.vx * 0.06, y + 0.15, z - sim.vz * 0.06, -sim.vx * 0.12, 1, -sim.vz * 0.12, 1, 0.5, 0.75 + sim.stride * 0.6, 0xc4ad80);
+      this.dust.add(x - sim.vx * 0.06, y + 0.15, z - sim.vz * 0.06, -sim.vx * 0.12, 1, -sim.vz * 0.12, 1, 0.5, 0.75 + sim.stride * 0.6, sim.place.winter ? 0xf2f7fc : 0xc4ad80);
     }
-    if (sim.stride >= HAGGIS.ramAt) {
+    if (sim.tilting) {
       for (let i = 0; i < 2; i++) {
         this.glow.add(
           x + (Math.random() - 0.5) * 1.1, y + 0.3 + Math.random() * 1.1, z + (Math.random() - 0.5) * 1.1,
@@ -366,25 +461,51 @@ export class View {
         );
       }
     }
-    if (sim.tumble > 0) this.dust.add(x, y + 0.3, z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, 5, 0.7, 1.1, 0xb59a6a);
+    if (sim.tumble > 0) this.dust.add(x, y + 0.3, z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, 5, 0.7, 1.1, sim.place.winter ? 0xf2f7fc : 0xb59a6a);
     if (sim.wobble > 0.35 && Math.random() < 0.3) this.glow.add(x, y + 2.2, z, (Math.random() - 0.5) * 5, 4, (Math.random() - 0.5) * 5, 14, 0.5, 0.4, 0xbfe6ff);
   }
 
   private drawFolk(sim: Sim, a: number, dt: number): void {
     const f = this.folk;
-    const g = moor();
+    const g = this.ground;
     f.begin();
     for (const e of sim.enemies) {
       const x = lerp(e.px, e.x, a);
       const y = lerp(e.py, e.y, a);
       const z = lerp(e.pz, e.z, a);
-      const pace = e.kind === 'midge' ? 21 : e.mode === 'charge' ? 19 : e.mode === 'aim' ? 0 : e.kind === 'coo' ? 5.5 : 9 * (e.hurry > 0 ? 1.4 : 1);
+      const [beat, lift, size] = GAIT[e.kind];
+      const pace = beat * (e.mode === 'charge' ? 2.4 : e.mode === 'aim' ? 0 : e.hurry > 0 ? 1.4 : 1);
       const ph = sim.time * pace + e.phase;
-      const bob = e.kind === 'midge' ? 0.35 + Math.sin(ph * 0.3) * 0.25 : Math.abs(Math.sin(ph)) * (e.kind === 'coo' ? 0.05 : 0.1);
+      const flash = e.flash > 0 ? 1 : e.mode === 'aim' ? 0.25 + 0.25 * Math.sin(sim.time * 26) : 0;
+      if (e.kind === 'snowball') {
+        f.put(e.kind, e.id, x, y + 0.6, z, e.heading, 0, flash, size, sim.time * e.pace * 1.5 + e.phase);
+        if (dt > 0 && Math.random() < 0.1) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);
+        continue;
+      }
+      if (e.kind === 'skier') {
+        // Lie to the slope, or the skis stick out of it.
+        const lean = -Math.atan(Math.cos(e.heading) * g.gradX(x, z) + Math.sin(e.heading) * g.gradZ(x, z));
+        f.put(e.kind, e.id, x, y + 0.05, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
+        if (dt > 0 && e.pace > 5 && Math.random() < 0.25) this.dust.add(x, y + 0.2, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 5, 0.6, 0.9, 0xf4f8fc);
+        continue;
+      }
+      if (e.kind === 'crow') {
+        const swoop = e.mode === 'charge' ? Math.sin(Math.min(1, e.t / 0.95) * Math.PI) : 0;
+        f.put(e.kind, e.id, x, y + 1.3 - swoop * 1.7 + Math.sin(ph * 0.3) * 0.2, z, e.heading, e.mode === 'charge' ? 0.6 : ph, flash, size, swoop * 0.35);
+        continue;
+      }
+      const bob = e.kind === 'midge' ? 0.35 + Math.sin(ph * 0.3) * 0.25 : Math.abs(Math.sin(ph)) * lift;
       const lean = e.mode === 'charge' ? 0.12 : e.mode === 'aim' && e.kind === 'coo' ? 0.16 + Math.sin(sim.time * 34) * 0.03 : 0;
-      const aim = e.mode === 'aim' ? 0.25 + 0.25 * Math.sin(sim.time * 26) : 0;
-      f.put(e.kind, e.id, x, y + bob, z, e.heading, ph, e.flash > 0 ? 1 : aim, e.kind === 'midge' ? 1.15 : 1.12, lean, e.flash > 0 ? 0.6 : 0);
+      f.put(e.kind, e.id, x, y + bob, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
     }
+    sim.dogs.forEach((o, i) => {
+      const x = lerp(o.px, o.x, a);
+      const z = lerp(o.pz, o.z, a);
+      const y = Math.max(g.height(x, z), -0.8);
+      const ph = this.time * (4 + o.speed * 0.95) + i;
+      const lean = -Math.atan(Math.cos(o.heading) * g.gradX(x, z) + Math.sin(o.heading) * g.gradZ(x, z));
+      f.put('collie', i, x, y + Math.abs(Math.sin(ph * 0.5)) * 0.02 * o.speed, z, o.heading, ph, 0, 1.3, lean);
+    });
     let n = 0;
     for (const c of this.flung) {
       c.life -= dt;
@@ -410,7 +531,7 @@ export class View {
 
   private drawKit(sim: Sim, x: number, y: number, z: number, a: number, t: number): void {
     const s = this.swarms;
-    const g = moor();
+    const g = this.ground;
     const ahead = a / 60;
     for (const k of Object.values(s)) k.begin();
     for (const d of sim.darts) s.dart.put(d.x + d.vx * ahead, d.y, d.z + d.vz * ahead, 0, Math.PI / 2 - Math.atan2(d.vz, d.vx), t * 14, 1.25);
@@ -434,6 +555,14 @@ export class View {
       if (o.food) s.food.put(ox, oy + 0.1, oz, 0.3, t * 2, 0, 1.15);
       else s.oat.put(ox, oy, oz, 0, t * 2.4 + o.z, 0.35, 0.15 + Math.min(0.24, o.value * 0.032));
     }
+    for (const o of sim.balls) {
+      s.ball.put(o.x + o.vx * ahead, o.y + 0.2, o.z + o.vz * ahead, t * 20, t * 17, 0, 1.2);
+      this.glow.add(o.x, o.y + 0.2, o.z, 0, 0, 0, 0, 0.22, 0.55, 0xffe2b0);
+    }
+    for (const m of sim.marks) {
+      const up = Math.max(0, m.t - ahead);
+      if (up < 0.8) s.hail.put(m.x + up * 4, g.height(m.x, m.z) + up * 30, m.z - up * 3, 0, m.x, 0.13, 1.2);
+    }
     for (const n of sim.nets) s.net.put(n.x + n.vx * ahead, n.y, n.z + n.vz * ahead, t * 9, t * 12, 0, 1.15);
     const clay = sim.weapons.get('claymore') ?? 0;
     this.arc.visible = clay > 0;
@@ -453,10 +582,10 @@ export class View {
     for (const k of Object.values(s)) k.end();
   }
 
-  /** Where the coach is on screen, for the arrow at the edge. */
-  busOnScreen(sim: Sim): { x: number; y: number; hidden: boolean } | null {
-    if (!sim.bus) return null;
-    const p = tmp.set(sim.bus.x, sim.bus.y + 2, sim.bus.z).project(this.camera);
+  /** Where the boss is on screen, for the arrow at the edge. */
+  bossOnScreen(sim: Sim): { x: number; y: number; hidden: boolean } | null {
+    if (!sim.boss) return null;
+    const p = tmp.set(sim.boss.x, sim.boss.y + 2, sim.boss.z).project(this.camera);
     const pad = BUS.halfLength * 0.02;
     return { x: p.x, y: p.y, hidden: Math.abs(p.x) > 1 + pad || Math.abs(p.y) > 1 + pad };
   }

@@ -5,7 +5,7 @@
 import { CARDS } from './data.ts';
 import type { CardKey } from './data.ts';
 import type { Input, Sim } from './sim.ts';
-import { HILLS, WORLD_R } from './terrain.ts';
+import { WORLD_R } from './terrain.ts';
 
 export type BotKind = 'still' | 'flat' | 'sunwise' | 'widdershins';
 export const BOTS: readonly BotKind[] = ['still', 'flat', 'widdershins', 'sunwise'];
@@ -25,8 +25,22 @@ function fear(sim: Sim, range: number): { x: number; z: number; n: number } {
     z += (dz / d) * w;
     n += w;
   }
-  const b = sim.bus;
-  if (b && (b.mode === 'charge' || b.mode === 'aim')) {
+  for (const m of sim.marks) {
+    const dx = sim.x - m.x;
+    const dz = sim.z - m.z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (d > 3.4) continue;
+    x += (dx / d) * 2;
+    z += (dz / d) * 2;
+    n += 1;
+  }
+  const b = sim.boss;
+  if (b?.kind === 'cailleach') {
+    const dx = sim.x - b.x;
+    const dz = sim.z - b.z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (d < 5 && b.thaw <= 0) { x += (dx / d) * 2; z += (dz / d) * 2; n += 2; }
+  } else if (b && (b.mode === 'charge' || b.mode === 'aim')) {
     // Step out of the coach's lane.
     const hx = Math.cos(b.heading);
     const hz = Math.sin(b.heading);
@@ -44,7 +58,8 @@ function fear(sim: Sim, range: number): { x: number; z: number; n: number } {
 export function think(sim: Sim, kind: BotKind): Input {
   if (kind === 'still') return { x: 0, z: 0, leap: false };
   const f = fear(sim, 6.5);
-  const crowded = f.n > 1.1 && sim.stride < 0.86;
+  const frost = sim.rings.some((r) => !r.hit && Math.abs(Math.hypot(sim.x - r.x, sim.z - r.z) - r.r - 2.2) < 1.2);
+  const crowded = frost || (f.n > 1.1 && !sim.tilting);
   let x = 0;
   let z = 0;
 
@@ -59,17 +74,20 @@ export function think(sim: Sim, kind: BotKind): Input {
     // Head for the nearest hill worth going round, then go round it.
     let best = 0;
     let score = Infinity;
-    HILLS.forEach((h, i) => {
+    // The Cailleach has to be caught in the blast, so go where she is.
+    const crone = sim.boss?.kind === 'cailleach' ? sim.boss : null;
+    sim.hills.forEach((h, i) => {
       const d = Math.hypot(h.x - sim.x, h.z - sim.z) - h.r;
-      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 ? 60 : 0);
+      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 ? 60 : 0) +
+        (crone ? Math.max(0, Math.hypot(h.x - crone.x, h.z - crone.z) - h.r - 9) * 2 : 0);
       if (s < score) { score = s; best = i; }
     });
-    const h = HILLS[best]!;
+    const h = sim.hills[best]!;
     const dx = sim.x - h.x;
     const dz = sim.z - h.z;
     const d = Math.hypot(dx, dz) || 1;
     const lane = h.r * 0.62;
-    const way = kind === 'sunwise' ? 1 : -1;
+    const way = (kind === 'sunwise' ? 1 : -1) * sim.breed.side;
     if (d > h.r) { x = -dx / d; z = -dz / d; }
     else {
       const pull = Math.max(-1, Math.min(1, (lane - d) * 0.35));
@@ -103,10 +121,11 @@ export function playRun(sim: Sim, kind: BotKind, limit = 420): void {
 
 /** Laps of one hill for ever, for the title screen. */
 export function circle(sim: Sim, hill: number): Input {
-  const h = HILLS[hill]!;
+  const h = sim.hills[hill]!;
   const dx = sim.x - h.x;
   const dz = sim.z - h.z;
   const d = Math.hypot(dx, dz) || 1;
   const pull = Math.max(-1, Math.min(1, (h.r * 0.68 - d) * 0.35));
-  return { x: -dz / d + (dx / d) * pull, z: dx / d + (dz / d) * pull, leap: false };
+  const way = sim.breed.side;
+  return { x: (-dz / d) * way + (dx / d) * pull, z: (dx / d) * way + (dz / d) * pull, leap: false };
 }

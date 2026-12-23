@@ -1,7 +1,7 @@
 /** The tour bus. Two headlights, fifty-two seats, no patience. */
 import * as THREE from 'three';
 import { BUS } from '../sim/data.ts';
-import type { Bus } from '../sim/sim.ts';
+import type { Boss } from '../sim/bosses.ts';
 
 function side(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -117,7 +117,7 @@ export class CoachModel {
     this.root.visible = false;
   }
 
-  update(b: Bus | null, a: number, dt: number, time: number, grade: number, wrecked: number): void {
+  update(b: Boss | null, a: number, dt: number, time: number, grade: number, wrecked: number): void {
     this.root.visible = b !== null;
     // Lights stay in the scene at zero so the shaders never have to recompile mid-run.
     for (const l of this.lamps) l.intensity = b && !wrecked ? 150 : 0;

@@ -1,8 +1,21 @@
-/** The star: one round animal, short legs on the right, long legs on the left, and real fur. */
+/** The star: one round animal, two short legs, two long ones, and real fur. */
 import * as THREE from 'three';
+import type { BreedId } from '../sim/data.ts';
 import { lin, shared } from './glsl.ts';
 
 const BODY: [number, number, number] = [0.74, 0.64, 0.92];
+interface Look {
+  /** Shape against the common haggis: width, height, length. */
+  shape: [number, number, number];
+  root: number; tip: number; tip2: number; lid: number; leg: number;
+  hat: number; band: number; long: number; short: number;
+}
+const LOOKS: Record<BreedId, Look> = {
+  classic: { shape: [1, 1, 1], root: 0x4a2a12, tip: 0xc07e2e, tip2: 0xe8b45a, lid: 0x8a5a26, leg: 0x5a3418, hat: 0x1f4fa8, band: 0xe9e2d2, long: 0.92, short: 0.42 },
+  runner: { shape: [0.8, 0.84, 1.02], root: 0x5a2410, tip: 0xc4552a, tip2: 0xf2a060, lid: 0x8a3c1c, leg: 0x4a2214, hat: 0x2f7a4a, band: 0xf4d35e, long: 1.2, short: 0.68 },
+  belly: { shape: [1.26, 1.14, 1.12], root: 0x343843, tip: 0x7d8694, tip2: 0xc4ccd6, lid: 0x464c58, leg: 0x2c2e36, hat: 0x8f1d2c, band: 0xb8bec6, long: 0.8, short: 0.36 },
+  widdershins: { shape: [1, 1, 1], root: 0x5c4a34, tip: 0xd9c79c, tip2: 0xfff3d6, lid: 0xa08a62, leg: 0x6a5238, hat: 0x6a2f8f, band: 0xe9e2d2, long: 0.92, short: 0.42 },
+};
 /** How far the uneven legs tip the body over on level ground. */
 const LEAN = 0.36;
 
@@ -10,9 +23,13 @@ export class HaggisModel {
   readonly root = new THREE.Group();
   private readonly tilt = new THREE.Group();
   private readonly spin = new THREE.Group();
-  private readonly legs: { pivot: THREE.Group; phase: number }[] = [];
-  private readonly eyes: THREE.Group[] = [];
-  private readonly lids: THREE.Mesh[] = [];
+  private legs: { pivot: THREE.Group; phase: number }[] = [];
+  private eyes: THREE.Group[] = [];
+  private lids: THREE.Mesh[] = [];
+  private readonly parts = new THREE.Group();
+  private readonly coat = { uRoot: { value: new THREE.Color() }, uTip: { value: new THREE.Color() }, uTip2: { value: new THREE.Color() } };
+  private side = 1;
+  private worn = '';
   private fur: THREE.InstancedMesh | null = null;
   private readonly wind = { value: new THREE.Vector3() };
   private readonly hot = { value: 0 };
@@ -27,8 +44,33 @@ export class HaggisModel {
     this.root.add(this.tilt);
     this.tilt.add(this.spin);
     this.spin.position.y = 1.02;
+    this.spin.add(this.parts);
+    this.setDetail(true);
+    this.dress('classic', 1, false);
+  }
+
+  dress(breed: BreedId, side: number, gold: boolean): void {
+    const key = breed + side + gold;
+    if (key === this.worn) return;
+    this.worn = key;
+    const look = LOOKS[breed];
+    this.side = side;
+    this.parts.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      (o.geometry as THREE.BufferGeometry).dispose();
+      (o.material as THREE.Material).dispose();
+    });
+    this.parts.clear();
+    this.legs = [];
+    this.eyes = [];
+    this.lids = [];
+    this.coat.uRoot.value.set(look.root);
+    this.coat.uTip.value.set(look.tip);
+    this.coat.uTip2.value.set(look.tip2);
+    const [wide, tall, deep] = look.shape;
+    this.fur!.scale.set(wide, tall, deep);
     const lam = (c: number): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color: c });
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = this.spin): THREE.Mesh => {
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = this.parts): THREE.Mesh => {
       const o = new THREE.Mesh(g, m);
       o.position.set(x, y, z);
       o.castShadow = true;
@@ -36,13 +78,13 @@ export class HaggisModel {
       return o;
     };
     // Facing +z, so his right is -x.
-    for (const [side, z, phase] of [[-1, 0.42, 0], [-1, -0.42, Math.PI], [1, 0.42, Math.PI], [1, -0.42, 0]] as const) {
+    for (const [at, z, phase] of [[-1, 0.42, 0], [-1, -0.42, Math.PI], [1, 0.42, Math.PI], [1, -0.42, 0]] as const) {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.44, -0.3, z);
-      const len = side < 0 ? 0.42 : 0.92;
-      add(new THREE.CylinderGeometry(0.13, 0.1, len, 8).translate(0, -len / 2, 0), lam(0x5a3418), 0, 0, 0, pivot);
+      pivot.position.set(at * 0.44 * wide, -0.3, z * deep);
+      const len = at * side < 0 ? look.short : look.long;
+      add(new THREE.CylinderGeometry(0.13, 0.1, len, 8).translate(0, -len / 2, 0), lam(look.leg), 0, 0, 0, pivot);
       add(new THREE.SphereGeometry(0.16, 8, 6).scale(1, 0.6, 1.35), lam(0x2a1a12), 0, -len, 0.05, pivot);
-      this.spin.add(pivot);
+      this.parts.add(pivot);
       this.legs.push({ pivot, phase });
     }
     const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x555048 });
@@ -50,29 +92,29 @@ export class HaggisModel {
     const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (const s of [-1, 1]) {
       const e = new THREE.Group();
-      e.position.set(s * 0.29, 0.5, 0.6);
+      e.position.set(s * 0.29, 0.5 * tall, 0.6 * deep);
       add(new THREE.SphereGeometry(0.27, 16, 12), white, 0, 0, 0, e);
       add(new THREE.SphereGeometry(0.15, 12, 10), black, -s * 0.03, 0.07, 0.17, e);
       add(new THREE.SphereGeometry(0.05, 6, 6), glint, 0.05, 0.19, 0.27, e);
-      const lid = add(new THREE.SphereGeometry(0.29, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x8a5a26), 0, 0, 0, e);
+      const lid = add(new THREE.SphereGeometry(0.29, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(look.lid), 0, 0, 0, e);
       this.lids.push(lid);
       this.eyes.push(e);
-      this.spin.add(e);
+      this.parts.add(e);
     }
-    add(new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.9), lam(0xe8927c), 0, 0.12, 0.98);
-    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.04, 6, 5), black, s * 0.08, 0.15, 1.15);
-    // A blue bonnet with a red toorie, so you can find him in any crowd.
+    add(new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.9), lam(0xe8927c), 0, 0.12, 0.98 * deep);
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.04, 6, 5), black, s * 0.08, 0.15, 0.98 * deep + 0.17);
+    // A bonnet with a bright toorie, so you can find him in any crowd.
     const hat = new THREE.Group();
-    hat.position.set(-0.04, 0.72, 0.06);
-    hat.rotation.set(-0.2, 0, 0.2);
-    add(new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), lam(0xe9e2d2), 0, 0, 0, hat);
-    add(new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1), lam(0x1f4fa8), 0.03, 0.12, 0, hat);
-    add(new THREE.SphereGeometry(0.15, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
-    this.spin.add(hat);
-    this.setDetail(true);
+    hat.position.set(-0.04 * side, 0.72 * tall, 0.06);
+    hat.rotation.set(-0.2, 0, 0.2 * side);
+    add(new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), lam(look.band), 0, 0, 0, hat);
+    add(new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1), lam(look.hat), 0.03, 0.12, 0, hat);
+    add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
+    this.parts.add(hat);
   }
 
   setDetail(high: boolean): void {
+    const shape = this.fur?.scale.clone();
     if (this.fur) {
       this.spin.remove(this.fur);
       this.fur.geometry.dispose();
@@ -87,7 +129,7 @@ export class HaggisModel {
     geo.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(shells).map((_, i) => i / (shells - 1)), 1));
     const mat = new THREE.MeshLambertMaterial();
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uWind: this.wind, uHot: this.hot, uHurt: this.hurt, uRim: shared.uRim, uTime: shared.uTime });
+      Object.assign(s.uniforms, this.coat, { uWind: this.wind, uHot: this.hot, uHurt: this.hurt, uRim: shared.uRim, uTime: shared.uTime });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float aShell; varying float vS; varying vec3 vP; uniform vec3 uWind; uniform float uTime;')
         .replace('#include <begin_vertex>', /* glsl */ `
@@ -96,18 +138,18 @@ export class HaggisModel {
           vec3 transformed = position + (normal*0.25 + bend*aShell*0.8) * aShell;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying float vS; varying vec3 vP; uniform float uHot; uniform float uHurt; uniform vec3 uRim;
+          varying float vS; varying vec3 vP; uniform float uHot; uniform float uHurt; uniform vec3 uRim, uRoot, uTip, uTip2;
           float h31(vec3 p){ p = fract(p*0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }`)
         .replace('#include <color_fragment>', /* glsl */ `
           vec3 q = normalize(vP) * 21.0; vec3 id = floor(q); vec3 f = fract(q) - 0.5;
           float strand = h31(id);
           if (vS > 0.02 && (strand < vS*0.92 || length(f) > mix(0.78, 0.2, vS))) discard;
           float patchy = 0.5 + 0.5*sin(vP.x*5.0 + sin(vP.z*4.0)*2.0);
-          vec3 root = ${lin(0x4a2a12)}, tip = mix(${lin(0xc07e2e)}, ${lin(0xe8b45a)}, patchy*0.6 + strand*0.4);
+          vec3 root = uRoot, tip = mix(uTip, uTip2, patchy*0.6 + strand*0.4);
           diffuseColor.rgb = mix(root, tip, pow(vS, 0.8)) * (0.75 + 0.35*strand);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.0);
-          totalEmissiveRadiance += uRim*rim*vS*0.35 + ${lin(0xffa23a)}*uHot*vS*vS*(0.5 + rim*1.4) + vec3(1.0,0.35,0.25)*uHurt*0.9;`);
+          totalEmissiveRadiance += diffuseColor.rgb*0.24 + uRim*rim*vS*0.35 + ${lin(0xffa23a)}*uHot*vS*vS*(0.5 + rim*1.4) + vec3(1.0,0.35,0.25)*uHurt*0.9;`);
     };
     const fur = new THREE.InstancedMesh(geo, mat, shells);
     const id = new THREE.Matrix4();
@@ -119,12 +161,13 @@ export class HaggisModel {
     core.castShadow = true;
     fur.add(core);
     this.spin.add(fur);
+    if (shape) fur.scale.copy(shape);
     this.fur = fur;
   }
 
   update(o: {
     x: number; y: number; z: number; vx: number; vz: number; heading: number; gx: number; gz: number; dt: number; time: number;
-    stride: number; wobble: number; tumbling: boolean; dizzy: boolean; airborne: boolean; vy: number; hurt: number; dead: boolean;
+    hot: boolean; stride: number; wobble: number; tumbling: boolean; dizzy: boolean; airborne: boolean; vy: number; hurt: number; dead: boolean;
   }): void {
     const speed = Math.hypot(o.vx, o.vz);
     this.root.position.set(o.x, o.y, o.z);
@@ -138,7 +181,7 @@ export class HaggisModel {
     const jog = Math.min(1, speed / 5);
 
     // Ground up on the short-legged side cancels the lean exactly. Up on the other side doubles it.
-    const lean = o.airborne ? -0.1 : Math.atan(right) - LEAN;
+    const lean = o.airborne ? -0.1 : Math.atan(right) - LEAN * this.side;
     this.roll += (lean - this.roll) * ease;
     this.pitch += ((o.airborne ? -o.vy * 0.05 : -Math.atan(ahead)) - this.pitch) * ease;
     const shake = o.wobble * Math.sin(o.time * 38) * 0.22 + (o.dizzy ? Math.sin(o.time * 14) * 0.2 : 0);
@@ -163,7 +206,7 @@ export class HaggisModel {
     for (const l of this.lids) l.rotation.x = -0.75 + Math.max(blink, squint) * 1.55;
     for (const e of this.eyes) e.scale.setScalar(1 + o.wobble * 0.28);
     this.wind.value.set(0, 0.02, -Math.min(0.42, speed * 0.03));
-    this.hot.value += ((o.stride > 0.86 ? 0.55 + 0.12 * Math.sin(o.time * 9) : 0) - this.hot.value) * Math.min(1, o.dt * 6);
+    this.hot.value += ((o.hot ? 0.55 + 0.12 * Math.sin(o.time * 9) : 0) - this.hot.value) * Math.min(1, o.dt * 6);
     this.hurt.value = o.hurt;
   }
 }

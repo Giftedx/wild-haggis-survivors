@@ -4,11 +4,13 @@ import { View } from './render/view.ts';
 import type { Detail } from './render/view.ts';
 import type { BotKind } from './sim/bots.ts';
 import { circle, pick, think } from './sim/bots.ts';
-import { TICK } from './sim/data.ts';
+import { TICK, WIND } from './sim/data.ts';
+import { DEEDS, unlocked } from './sim/deeds.ts';
+import type { Deed, DeedId } from './sim/deeds.ts';
 import { Sim } from './sim/sim.ts';
 import { Controls } from './ui/input.ts';
 import { Ui } from './ui/ui.ts';
-import type { Settings } from './ui/ui.ts';
+import type { Choice, Settings } from './ui/ui.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#moor')!;
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!);
@@ -34,9 +36,22 @@ function start(view: View): void {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, detail: 'auto', ...store.get<Partial<Settings>>('settings', {}) };
+  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
   let state: 'title' | 'play' | 'offer' | 'paused' | 'over' = 'title';
+  let done = store.get<DeedId[]>('deeds', []).filter((id) => DEEDS.some((d) => d.id === id));
+  let earned: Deed[] = [];
+  const have = (): ReturnType<typeof unlocked> => unlocked(settings.open ? DEEDS.map((d) => d.id) : done);
+  let choice: Choice = { breed: 'classic', place: 'brae', dreich: false, ...store.get<Partial<Choice>>('choice', {}) };
+  /** Never start as someone, or somewhere, still to be found. */
+  const allow = (): void => {
+    const { breeds, places, dreich } = have();
+    if (!breeds.includes(choice.breed)) choice.breed = 'classic';
+    if (!places.includes(choice.place)) choice.place = 'brae';
+    choice.dreich &&= dreich;
+  };
   let sim = new Sim(1);
+  /** Fastest wins are kept for each moor, fair weather and dreich. */
+  const bestKey = (): string => `best${choice.place === 'brae' ? '' : `.${choice.place}`}${choice.dreich ? '.dreich' : ''}`;
   let owed = 0;
   let last = performance.now();
   let hold = 0;
@@ -68,21 +83,43 @@ function start(view: View): void {
     }
   };
 
-  const title = (): void => {
+  const title = (focus?: string): void => {
     state = 'title';
     controls.live = false;
-    sim = new Sim(5);
-    view.newRun();
-    ui.title({ best: store.get('best', 0), onRun: run, onSettings: () => open(false) });
+    allow();
+    sim = new Sim(5, choice);
+    view.setRun(sim, have().gold);
+    ui.title({
+      best: store.get(bestKey(), 0), done, have: have(), choice, onRun: run,
+      onSettings: () => open(false),
+      onList: () => ui.list(done, () => title('list')),
+      onChoose: (c) => {
+        const key = c.breed !== choice.breed ? c.breed : c.place !== choice.place ? c.place : c.dreich !== choice.dreich ? 'dreich' : c.breed;
+        choice = c;
+        store.set('choice', c);
+        title(key);
+      },
+    }, focus);
+  };
+  /** Tick off anything on the list this run has just managed. */
+  const tally = (): void => {
+    for (const d of DEEDS) {
+      if (done.includes(d.id) || d.done(sim) < 1) continue;
+      done = [...done, d.id];
+      earned.push(d);
+      store.set('deeds', done);
+      ui.deed(d);
+    }
   };
   const run = (): void => {
     sound.start();
-    sim = new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    sim = new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0, { ...choice, locked: have().locked });
     owed = hold = 0;
-    view.newRun();
+    earned = [];
+    view.setRun(sim, have().gold);
     controls.clear();
     controls.live = true;
-    ui.begin();
+    ui.begin(sim);
     state = 'play';
   };
   const open = (paused: boolean): void => {
@@ -91,8 +128,8 @@ function start(view: View): void {
     ui.settings(settings, {
       paused,
       onChange: (s) => { settings = s; store.set('settings', s); apply(); },
-      onClose: () => (paused ? resume() : title()),
-      onQuit: title,
+      onClose: () => (paused ? resume() : title('settings')),
+      onQuit: () => title(),
     });
   };
   const pause = (): void => {
@@ -111,10 +148,10 @@ function start(view: View): void {
   const finish = (): void => {
     state = 'over';
     controls.live = false;
-    const best = store.get('best', 0);
+    const best = store.get(bestKey(), 0);
     const fastest = sim.over === 'won' && (!best || sim.time < best);
-    if (fastest) store.set('best', sim.time);
-    ui.end(sim, { best: fastest && best > 0, onAgain: run, onTitle: title });
+    if (fastest) store.set(bestKey(), sim.time);
+    ui.end(sim, { best: fastest && best > 0, earned, done, onAgain: run, onTitle: () => title() });
   };
 
   ui.onPause = pause;
@@ -149,11 +186,12 @@ function start(view: View): void {
       ui.onEvent(e, sim);
       // A few frames of stillness make a big blow land.
       if (e.t === 'lap') hold = 0.07;
-      else if (e.t === 'beached' || e.t === 'win') hold = 0.14;
+      else if (e.t === 'beached' || e.t === 'win' || e.t === 'thaw') hold = 0.14;
       else if (e.t === 'hurt') hold = 0.05;
     }
     if (sim.events.some((e) => e.t === 'dead')) endIn = 1.5;
     if (sim.events.some((e) => e.t === 'win')) endIn = 3.6;
+    if (state !== 'title') tally();
     sim.events.length = 0;
   };
 
@@ -183,7 +221,7 @@ function start(view: View): void {
         }
         drain();
       }
-      if (state === 'title' && sim.time > 200) { sim = new Sim(5); view.newRun(); }
+      if (state === 'title' && sim.time > 200) { sim = new Sim(5, choice); view.newRun(); }
       if (state === 'play' && sim.offer) {
         state = 'offer';
         controls.live = false;
@@ -197,8 +235,9 @@ function start(view: View): void {
       }
     }
     view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
-    if (state !== 'title') ui.frame(sim, drawn, clock, view.busOnScreen(sim), state === 'play' ? controls.thumb : null);
-    sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.bus !== null && !sim.over, quiet: state !== 'play' || sim.over !== '' });
+    if (state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null);
+    sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, winter: sim.place.winter,
+      wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
   title();
   requestAnimationFrame(frame);
@@ -213,7 +252,7 @@ function start(view: View): void {
       }
       view.newRun();
     };
-    Object.assign(window, { brae: { get sim() { return sim; }, get state() { return state; }, view, skip, set autopilot(b: BotKind) { autopilot = b; } } });
+    Object.assign(window, { brae: { get sim() { return sim; }, get state() { return state; }, view, skip, run, title, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
   }
 }
 

@@ -1,5 +1,5 @@
 /**
- * The moor. One height function, baked once into a grid that both the rules and
+ * The moors. One height function, baked once into a grid that both the rules and
  * the renderer read, so what you see is exactly what you run on.
  *
  * Axes: +x is right on screen, +z is down the screen, y is up.
@@ -26,36 +26,86 @@ export interface Obstacle {
 
 export const WORLD_R = 90;
 export const WATER_Y = -0.7;
-export const LOCH = { x: -21, z: 21, r: 13 };
-export const CROFT = { x: -20, z: -48, angle: 0.5 };
-export const START = { x: 0, z: 5.5 };
 
-export const HILLS: readonly Hill[] = [
-  { name: 'The Wee Brae', x: 0, z: -14, r: 16, h: 6.2, a: 0.4, b: 2.1 },
-  { name: 'Ben Tatty', x: 45, z: -31, r: 25, h: 11.5, a: 1.9, b: 0.2 },
-  { name: "Gran's Knowe", x: -46, z: -19, r: 19, h: 8, a: 3.0, b: 1.4 },
-  { name: 'Sheep Law', x: 35, z: 25, r: 18.5, h: 8.2, a: 5.1, b: 3.3 },
-  { name: 'The Muckle Dod', x: -2, z: 55, r: 18, h: 7.6, a: 0.9, b: 5.0 },
-  { name: 'Auld Baldy', x: -55, z: 33, r: 20, h: 8.8, a: 2.4, b: 4.2 },
-];
+export type PlaceId = 'brae' | 'corrie';
+export interface Place {
+  id: PlaceId;
+  name: string;
+  /** One line for the title screen. */
+  line: string;
+  hills: readonly Hill[];
+  loch: { x: number; z: number; r: number };
+  croft: { x: number; z: number; angle: number };
+  start: { x: number; z: number };
+  obstacles: readonly Obstacle[];
+  /** Snow, wind, and a loch frozen hard enough to run on. */
+  winter: boolean;
+  boss: 'bus' | 'cailleach';
+}
 
-const STONES: Obstacle[] = Array.from({ length: 7 }, (_, i) => {
-  const t = (i / 7) * Math.PI * 2 + 0.3;
-  return { x: 62 + Math.cos(t) * 6.5, z: 2 + Math.sin(t) * 6.5, r: 0.8, kind: 'stone' as const };
-});
-const PINES: Obstacle[] = (
-  [
-    [-4, -58], [1, -62], [6, -57], [12, -63], [-1, -68], [-33, -52], [-37, -58], [-30, -60],
-    [68, 38], [72, 32], [64, 43], [73, 42], [24, 62], [29, 66], [22, 69], [33, 60],
-    [-72, 4], [-76, -2], [-74, 11], [-38, 62], [-32, 67], [-41, 68],
-  ] as const
-).map(([x, z]) => ({ x, z, r: 0.7, kind: 'pine' as const }));
+const at = (kind: Obstacle['kind'], r: number, spots: readonly (readonly [number, number])[]): Obstacle[] => spots.map(([x, z]) => ({ x, z, r, kind }));
+const ring = (cx: number, cz: number): Obstacle[] =>
+  at('stone', 0.8, Array.from({ length: 7 }, (_, i) => {
+    const t = (i / 7) * Math.PI * 2 + 0.3;
+    return [cx + Math.cos(t) * 6.5, cz + Math.sin(t) * 6.5] as const;
+  }));
 
-export const OBSTACLES: readonly Obstacle[] = [
-  { x: CROFT.x, z: CROFT.z, r: 4.4, kind: 'croft' },
-  ...STONES,
-  ...PINES,
-];
+export const PLACES: Record<PlaceId, Place> = {
+  brae: {
+    id: 'brae',
+    name: 'The Home Moor',
+    line: 'Heather, midges and a coach park. The tour bus is due.',
+    hills: [
+      { name: 'The Wee Brae', x: 0, z: -14, r: 16, h: 6.2, a: 0.4, b: 2.1 },
+      { name: 'Ben Tatty', x: 45, z: -31, r: 25, h: 11.5, a: 1.9, b: 0.2 },
+      { name: "Gran's Knowe", x: -46, z: -19, r: 19, h: 8, a: 3.0, b: 1.4 },
+      { name: 'Sheep Law', x: 35, z: 25, r: 18.5, h: 8.2, a: 5.1, b: 3.3 },
+      { name: 'The Muckle Dod', x: -2, z: 55, r: 18, h: 7.6, a: 0.9, b: 5.0 },
+      { name: 'Auld Baldy', x: -55, z: 33, r: 20, h: 8.8, a: 2.4, b: 4.2 },
+    ],
+    loch: { x: -21, z: 21, r: 13 },
+    croft: { x: -20, z: -48, angle: 0.5 },
+    start: { x: 0, z: 5.5 },
+    obstacles: [
+      ...at('croft', 4.4, [[-20, -48]]),
+      ...ring(62, 2),
+      ...at('pine', 0.7, [
+        [-4, -58], [1, -62], [6, -57], [12, -63], [-1, -68], [-33, -52], [-37, -58], [-30, -60],
+        [68, 38], [72, 32], [64, 43], [73, 42], [24, 62], [29, 66], [22, 69], [33, 60],
+        [-72, 4], [-76, -2], [-74, 11], [-38, 62], [-32, 67], [-41, 68],
+      ]),
+    ],
+    winter: false,
+    boss: 'bus',
+  },
+  corrie: {
+    id: 'corrie',
+    name: 'The Cauld Corrie',
+    line: 'Snow, a frozen loch and a wind that shoves. The Cailleach is out walking.',
+    hills: [
+      { name: 'The Bothy Brae', x: 0, z: -20, r: 17, h: 7.6, a: 1.1, b: 3.7 },
+      { name: 'Ben Baltic', x: -48, z: -32, r: 26, h: 12.8, a: 0.3, b: 2.6 },
+      { name: 'The Cold Shoulder', x: 45, z: -36, r: 23, h: 11.2, a: 2.2, b: 0.9 },
+      { name: "Auld Wife's Lap", x: 57, z: 19, r: 19, h: 8.8, a: 4.4, b: 1.8 },
+      { name: 'The Snell Neb', x: -42, z: 29, r: 20, h: 10.2, a: 5.6, b: 4.9 },
+      { name: 'Meikle Drift', x: 23, z: 62, r: 18.5, h: 8.4, a: 3.3, b: 0.4 },
+    ],
+    loch: { x: 9, z: 21, r: 20 },
+    croft: { x: -13, z: -62, angle: 0.35 },
+    start: { x: 0, z: 0 },
+    obstacles: [
+      ...at('croft', 4.4, [[-13, -62]]),
+      ...ring(-12, 66),
+      ...at('pine', 0.7, [
+        [8, -58], [13, -63], [19, -59], [16, -69], [6, -66], [-76, 0], [-72, 6], [-79, 7], [-70, -1],
+        [78, -10], [74, -5], [80, -3], [48, 52], [53, 57], [46, 60], [57, 51], [-52, 60], [-46, 64], [-57, 54],
+      ]),
+    ],
+    winter: true,
+    boss: 'cailleach',
+  },
+};
+export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
 export function hillRadius(hill: Hill, angle: number): number {
   return hill.r * (1 + 0.05 * Math.sin(2 * angle + hill.a) + 0.035 * Math.sin(3 * angle + hill.b));
@@ -67,9 +117,9 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 
 /** The true surface. Only used to bake the grid. */
-export function rawHeight(x: number, z: number): number {
+export function rawHeight(place: Place, x: number, z: number): number {
   let y = 0;
-  for (const hill of HILLS) {
+  for (const hill of place.hills) {
     const dx = x - hill.x;
     const dz = z - hill.z;
     const d = Math.hypot(dx, dz);
@@ -80,8 +130,9 @@ export function rawHeight(x: number, z: number): number {
   // Rough ground, calmer on the hills so their flanks stay readable.
   const rough = 0.22 * Math.sin(x * 0.19 + 1.3) * Math.cos(z * 0.23) + 0.16 * Math.sin(x * 0.41 - z * 0.33);
   y += rough * (1 - Math.min(1, y / 2) * 0.8);
-  const dl = Math.hypot(x - LOCH.x, (z - LOCH.z) * 1.15);
-  y -= 2.1 * (1 - smooth(LOCH.r * 0.35, LOCH.r, dl));
+  const dl = Math.hypot(x - place.loch.x, (z - place.loch.z) * 1.15);
+  y -= 2.1 * (1 - smooth(place.loch.r * 0.35, place.loch.r, dl));
+  if (place.winter) y = Math.max(y, WATER_Y);
   // The rim: bigger hills all round, too steep to be part of the moor.
   const dw = Math.hypot(x, z);
   const ang = Math.atan2(z, x);
@@ -99,10 +150,13 @@ export class Terrain {
   readonly gx = new Float32Array(GRID_N * GRID_N);
   readonly gz = new Float32Array(GRID_N * GRID_N);
 
-  constructor() {
+  readonly place: Place;
+
+  constructor(place: Place) {
+    this.place = place;
     for (let j = 0; j < GRID_N; j++) {
       for (let i = 0; i < GRID_N; i++) {
-        this.h[j * GRID_N + i] = rawHeight(i * GRID_STEP - GRID_HALF, j * GRID_STEP - GRID_HALF);
+        this.h[j * GRID_N + i] = rawHeight(place, i * GRID_STEP - GRID_HALF, j * GRID_STEP - GRID_HALF);
       }
     }
     for (let j = 0; j < GRID_N; j++) {
@@ -143,21 +197,24 @@ export class Terrain {
   inWater(x: number, z: number): boolean {
     return this.height(x, z) < WATER_Y - 0.12;
   }
+  onIce(x: number, z: number): boolean {
+    return this.place.winter && this.height(x, z) < WATER_Y + 0.02;
+  }
 }
 
-/** The moor never changes, so every run shares one bake. */
-let shared: Terrain | null = null;
-export function moor(): Terrain {
-  return (shared ??= new Terrain());
+/** A moor never changes, so every run on it shares one bake. */
+const baked = new Map<PlaceId, Terrain>();
+export function terrain(place: Place): Terrain {
+  let t = baked.get(place.id);
+  if (!t) baked.set(place.id, (t = new Terrain(place)));
+  return t;
 }
 
 /** Index of the hill underfoot, or -1. */
-export function hillAt(x: number, z: number): number {
-  for (let i = 0; i < HILLS.length; i++) {
-    const hill = HILLS[i]!;
+export function hillAt(place: Place, x: number, z: number): number {
+  return place.hills.findIndex((hill) => {
     const dx = x - hill.x;
     const dz = z - hill.z;
-    if (Math.hypot(dx, dz) < hillRadius(hill, Math.atan2(dz, dx))) return i;
-  }
-  return -1;
+    return Math.hypot(dx, dz) < hillRadius(hill, Math.atan2(dz, dx));
+  });
 }
