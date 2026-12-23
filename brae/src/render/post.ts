@@ -37,6 +37,15 @@ const FINISH = /* glsl */ `
     gl_FragColor = vec4(texture2D(uFrom, vUv).rgb + texture2D(uGlow, vUv).rgb * uStrength, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    // Warm where it is light, cool where it is dark, a touch more snap, and the corners let go.
+    vec3 c = gl_FragColor.rgb;
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.07);
+    c = mix(c, c*c*(3.0 - 2.0*c), 0.22);
+    c += mix(vec3(-0.012, 0.0, 0.026), vec3(0.018, 0.006, -0.016), smoothstep(0.1, 0.75, l));
+    vec2 q = vUv - 0.5;
+    c *= 1.0 - 0.26 * smoothstep(0.18, 0.62, dot(q, q));
+    gl_FragColor.rgb = clamp(c, 0.0, 1.0);
     gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   }`;
 

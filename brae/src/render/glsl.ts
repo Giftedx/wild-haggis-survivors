@@ -118,6 +118,12 @@ uniform vec4 uRings[4];  // frost: x, z, r, strength
 uniform vec4 uMarks[12]; // hail to come: x, z, 0..1 how near, radius
 uniform vec4 uGust;      // wind heading x, z, how far it has blown, strength
 uniform float uTime;
+uniform float uCloud;    // how dark a cloud's shadow is
+// Clouds going over. Read before the sun is added in, so only the sun is lost.
+float overcast(vec2 p){
+  vec2 q = p*0.052 + vec2(uTime*0.045, uTime*0.016);
+  return 1.0 - uCloud * smoothstep(0.47, 0.62, cloudy(q) + (cloudy(q*3.1 + 4.0) - 0.5)*0.22);
+}
 vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 done0, vec3 ahead0){
   // A wee pool of light at his feet, so you never lose him in the crowd.
   float pd = length(w.xz - at.xz);
@@ -130,8 +136,10 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
       float off = abs(w.y - at.y) / max(slope, 0.16);
       float ang = mod((atan(q.y, q.x) - lap.x) * side, 6.28318);
       float done = step(ang, lap.y);
+      // It starts from nothing, and doesn't end on a line until it is a whole one.
+      float fade = smoothstep(0.0, 0.14, ang);
       float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
-      c += done0 * band * done * near * 1.35;
+      c += done0 * band * done * fade * near * 1.35;
       float ahead = 1.0 - done;
       float ch = fract((ang + off*0.9/max(rho,1.0))*max(3.0, floor(rho*0.62)) - uTime*1.15);
       float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
@@ -217,6 +225,7 @@ export const shared = {
   /** Where the water stands. */
   uSea: { value: -0.7 },
   uTime: { value: 0 },
+  uCloud: { value: 0.5 },
   uMist: { value: new THREE.Color(0xc9a9b0) },
   uRim: { value: new THREE.Color(0xffc890) },
 };

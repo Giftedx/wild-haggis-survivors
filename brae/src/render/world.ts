@@ -71,6 +71,7 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
         float bold = 1.0 - smoothstep(0.8, 2.2, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
         float show = smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
         diffuseColor.rgb = mix(diffuseColor.rgb, uWinter > 0.5 ? ${lin(0x5f86b4)} : ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= overcast(vW.xz);')
       .replace('#include <emissivemap_fragment>', 'if (vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
         float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
@@ -223,7 +224,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
           sh.xyz /= sh.w;
           if (sh.x > 0.0 && sh.x < 1.0 && sh.y > 0.0 && sh.y < 1.0 && sh.z < 1.0) sun *= texture(directionalShadowMap[0], vec3(sh.xy, sh.z + directionalLightShadows[0].shadowBias));
         #endif
-        light += directionalLights[0].color * sun;
+        light += directionalLights[0].color * sun * overcast(gp);
         #if NUM_POINT_LIGHTS > 0
           for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
             vec3 to = pointLights[i].position - mv.xyz;
@@ -391,6 +392,44 @@ function capped(geo: THREE.BufferGeometry, hex: number, cap: number, from = 0.45
   return g;
 }
 
+/** A spike from the middle of a plant out past its edge. `up` is how steeply it points, `wide` and `long` are its size. */
+function spike(a: number, up: number, from: number, wide: number, long: number, flat = 1): THREE.BufferGeometry {
+  return new THREE.ConeGeometry(wide, long, 3, 1, true).scale(1, 1, flat).translate(0, from + long / 2, 0).rotateZ(up - Math.PI / 2).rotateY(a);
+}
+/** Whin: all jags, and yellow with flowers nearly all year. Or juniper, with snow lying on it. */
+function bush(r: number, seed: number, snow: boolean): THREE.BufferGeometry[] {
+  const out = [capped(new THREE.IcosahedronGeometry(r * 0.8, 1).scale(1, 0.8, 1).translate(0, r * 0.35, 0), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3)];
+  for (let i = 0; i < 30; i++) {
+    const a = i * 2.4 + seed;
+    // Evenly all over a dome.
+    const up = Math.asin((i + 0.6) / 30);
+    const s = spike(a, up, r * 0.55, r * 0.15, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)).translate(0, r * 0.35, 0);
+    out.push(paintedGeometry(s, snow ? (i % 4 ? 0x5c7f78 : 0xf0f5fa) : i % 3 ? 0x4d6a30 : 0x6a8a3c));
+    if (snow || i % 5 === 4) continue;
+    const d = r * (0.93 + (i % 3) * 0.07);
+    out.push(paintedGeometry(new THREE.OctahedronGeometry(r * (0.13 + (i % 4) * 0.02)).translate(Math.cos(a) * Math.cos(up) * d, r * 0.35 + Math.sin(up) * d, -Math.sin(a) * Math.cos(up) * d), i % 4 ? 0xf0c22e : 0xffdf5a));
+  }
+  return out;
+}
+/** Bracken on the turn: fronds arching out of the one spot. */
+function bracken(r: number, seed: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4 + seed;
+    const up = 0.35 + (i % 3) * 0.32;
+    const long = r * (1.5 - (i % 3) * 0.2);
+    const tone = [0xb9793a, 0x9a5c26, 0xc98f3e, 0x7c7a34][(i + seed) % 4]!;
+    out.push(paintedGeometry(spike(a, up, 0, r * 0.06, long, 1), 0x6e4420));
+    // Leaves in pairs, shorter all the way up.
+    for (let k = 1; k < 5; k++) for (const side of [-1, 1]) {
+      const at = (long * k) / 5.4;
+      const leaf = new THREE.ConeGeometry(r * 0.1, r * (0.52 - k * 0.085), 3, 1, true).scale(1, 1, 0.35).translate(0, r * (0.26 - k * 0.042), 0).rotateX(Math.PI / 2).rotateY(side > 0 ? 0.5 : Math.PI - 0.5);
+      out.push(paintedGeometry(leaf.translate(at, 0, 0).rotateZ(up).rotateY(a), tone));
+    }
+  }
+  return out;
+}
+
 function standing(place: Place): THREE.Mesh {
   const g = terrain(place);
   const { winter: snow, tidal } = place;
@@ -408,9 +447,15 @@ function standing(place: Place): THREE.Mesh {
       for (let k = 0; k < 6; k++) {
         const a = k * 2.4 + i;
         const rr = 1.55 - k * 0.16;
+        // Needles, in bunches, all round the edge of each layer.
+        for (let n = 0; n < 16; n++) {
+          const b = n * 2.4 + k;
+          const s = spike(b, 0.15 + (n % 4) * 0.28, rr * 0.55, rr * 0.13, rr * 0.75).scale(1, 0.62, 1).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09) + 0.1, o.z + Math.sin(a) * 0.95);
+          parts.push(paintedGeometry(s, snow ? (n % 3 ? 0x6f9088 : 0xf0f5fa) : n % 3 ? 0x56803f : 0x86a052));
+        }
         parts.push(
           capped(
-            wobbleRock(rr, i + k, 0.42).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95),
+            wobbleRock(rr * 0.86, i + k, 0.42).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95),
             snow ? (k % 2 ? 0x6f9088 : 0x7d9c8c) : k % 2 ? 0x47704a : 0x567e4a, snow ? 0xf0f5fa : k % 2 ? 0x6f8c48 : 0x86a052, snow ? 0.3 : 0.55,
           ),
         );
@@ -445,7 +490,7 @@ function standing(place: Place): THREE.Mesh {
       const y = g.height(x, z);
       const r = 0.34 + rnd() * 0.4;
       if (y < (tidal ? 1.1 : -0.35) || !clear(x, z, 1.2) || place.tracks.some((t) => t.along.some(([px, pz]) => Math.hypot(px - x, pz - z) < t.wide * 0.8))) continue;
-      parts.push(capped(wobbleRock(r, i + k, 0.72).translate(x, y + r * 0.34, z), snow ? 0x5c7f78 : whin ? 0x4d6a30 : 0x8a5a26, snow ? 0xf0f5fa : whin ? 0xe8bc2c : 0xb9793a, snow ? 0.4 : whin ? 0.5 : 0.35));
+      parts.push(...(snow || whin ? bush(r, i * 7 + k, snow) : bracken(r * 1.25, i * 7 + k)).map((p) => p.translate(x, y, z)));
     }
   }
   for (let i = 0; i < 170; i++) {
@@ -733,7 +778,7 @@ const COLD: readonly Mood[] = [
 const SHORE: readonly Mood[] = [
   { sun: 0xfff0d0, power: 3.7, dir: [-0.7, 0.72, 0.42], high: 0xa9cbea, low: 0x8f8668, fill: 1.6, fog: 0xc4dde6, top: 0x4a95cc, rim: 0xfff2d0, mist: 0xe6f0f0, night: 0 },
   { sun: 0xffbe84, power: 3.6, dir: [-0.88, 0.42, 0.3], high: 0xa3aede, low: 0x8a7068, fill: 1.8, fog: 0xf0bfa0, top: 0x5a86c0, rim: 0xffd6a0, mist: 0xf4d0b8, night: 0 },
-  { sun: 0xf08c94, power: 2.7, dir: [-0.8, 0.36, 0.1], high: 0x8f9ad8, low: 0x6a5e74, fill: 2.2, fog: 0xa47c9c, top: 0x35458c, rim: 0xffb0b0, mist: 0xc09ab4, night: 0.4 },
+  { sun: 0xff9a68, power: 3.2, dir: [-0.8, 0.36, 0.1], high: 0x7f92e2, low: 0x5c5c84, fill: 2.0, fog: 0xa47c9c, top: 0x35458c, rim: 0xffb0b0, mist: 0xc09ab4, night: 0.4 },
   { sun: 0xc4dcff, power: 2.7, dir: [0.45, 0.8, -0.35], high: 0x7fa6e4, low: 0x40546e, fill: 1.9, fog: 0x35557e, top: 0x0e2350, rim: 0xcfe6ff, mist: 0x6a8cb4, night: 1.1 },
   { sun: 0xffe2b0, power: 4.0, dir: [0.85, 0.5, 0.3], high: 0xb4d4f2, low: 0x8f866c, fill: 1.6, fog: 0xf0dcc4, top: 0x68aedc, rim: 0xfff0cc, mist: 0xfaeadc, night: 0 },
 ];
@@ -857,6 +902,7 @@ export class World {
     (u.uSunC!.value as THREE.Color).copy(this.sun.color);
     (u.uSun!.value as THREE.Vector3).copy(this.dir).setY(this.dir.y * 0.45);
     u.uNight!.value = a.night + (b.night - a.night) * f;
+    shared.uCloud.value = (this.place.winter ? 0.3 : 0.44) * (1 - 0.5 * Math.min(1, u.uNight!.value as number));
     for (const m of [this.loch, this.streams]) if (m) this.wash((m.material as THREE.ShaderMaterial).uniforms, u.uTop!.value as THREE.Color);
   }
   /** Water takes its colours from the sky. */
