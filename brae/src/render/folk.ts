@@ -15,15 +15,17 @@ const SORTS = 4;
 /** Part of a model. `limb` = [pivot height, pivot depth, swing, phase]; a swing below zero flaps like a wing. `tint` parts take the instance's coat colour. `only` is for one sort of person. */
 interface Part { geo: THREE.BufferGeometry; color: number; limb?: [number, number, number, number]; tint?: boolean; only?: number }
 
-function build(parts: Part[]): THREE.BufferGeometry {
-  const out = parts.map((p) => {
-    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+/** `sort` leaves out the hats of everybody else. */
+function build(parts: Part[], sort = 0): THREE.BufferGeometry {
+  const out = parts.filter((p) => (p.only ?? sort) === sort).map((p) => {
+    // Corners stay shared, so each is worked out once and not once for every face that meets there. In a crowd that is most of the cost.
+    const g = p.geo;
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position!.count }, (_, i) => i));
     g.deleteAttribute('uv');
     const n = g.attributes.position!.count;
     const c = new THREE.Color(p.color);
     const col = new Float32Array(n * 4);
     const limb = new Float32Array(n * 4);
-    const who = new Float32Array(n).fill(p.only ?? -1);
     for (let i = 0; i < n; i++) {
       // Half way between painted and tinted is skin, which comes in every shade.
       col.set([c.r, c.g, c.b, p.tint ? 1 : p.color === SKIN ? 0.5 : 0], i * 4);
@@ -31,7 +33,6 @@ function build(parts: Part[]): THREE.BufferGeometry {
     }
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 4));
     g.setAttribute('aLimb', new THREE.BufferAttribute(limb, 4));
-    g.setAttribute('aWho', new THREE.BufferAttribute(who, 1));
     return g;
   });
   return mergeGeometries(out)!;
@@ -59,8 +60,8 @@ function arm(side: number, color: number, tint: boolean, swing = 0.6): Part[] {
   ];
 }
 
-const MODELS: Record<Body, () => THREE.BufferGeometry> = {
-  tourist: () => build([
+const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
+  tourist: (sort) => build([
     ...legs(0xe6c9a8, 0xf4f4f0),
     { geo: tube(0.27, 0.42, 0.74, 0, 0.95, 0), color: 0xffffff, tint: true },
     { geo: ball(0.26, 0, 1.32, -0.03, 1.1, 0.75, 1), color: 0xffffff, tint: true },
@@ -89,7 +90,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     { geo: box(0.34, 0.22, 0.14, 0, 1.06, 0.42), color: 0x23262e },
     { geo: tube(0.09, 0.1, 0.14, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, 1.06, 0.53), color: 0x86c6e8 },
     { geo: box(0.44, 0.52, 0.24, 0, 1.05, -0.38), color: 0x2f5f8f },
-  ]),
+  ], sort),
   guide: () => build([
     ...legs(0x32405c, 0x5a3a26, 0.15),
     { geo: tube(0.3, 0.46, 0.86, 0, 1.0, 0), color: 0xffffff, tint: true },
@@ -155,7 +156,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     p.push({ geo: tube(0.05, 0.05, 0.9, 0, 1.2, -1.28, 5), color: 0xffffff, tint: true, limb: [1.6, -1.2, 0.3, 0] });
     return build(p);
   },
-  walker: () => build([
+  walker: (sort) => build([
     ...legs(0x3a4656, 0x6a4a30, 0.15),
     { geo: tube(0.3, 0.42, 0.8, 0, 0.97, 0), color: 0xffffff, tint: true },
     { geo: tube(0.31, 0.31, 0.12, 0, 1.36, 0.02, 10), color: 0xf4d35e },
@@ -174,7 +175,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     { geo: box(0.16, 0.11, 0.08, 0, 1.74, 0.26), color: 0xfff2b0, only: 3 },
     { geo: box(0.54, 0.74, 0.32, 0, 1.12, -0.42), color: 0x2a5a4a },
     { geo: tube(0.12, 0.12, 0.66, 0, 0, 0, 8).rotateZ(Math.PI / 2).translate(0, 1.56, -0.42), color: 0xe08a3c },
-  ]),
+  ], sort),
   crow: () => build([
     { geo: ball(0.26, 0, 1.5, 0, 0.85, 0.8, 1.6, 8), color: 0x8f95a0 },
     { geo: ball(0.18, 0, 1.6, 0.48, 1, 1, 1.1, 8), color: 0x1c1d26 },
@@ -226,7 +227,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     { geo: new THREE.ConeGeometry(0.07, 0.34, 6).rotateX(Math.PI / 2).translate(0, 0.02, 0.74), color: 0xff8a24 },
   ]),
   // Straight out of the sea, and not dressed for a fight.
-  bather: () => build([
+  bather: (sort) => build([
     ...legs(SKIN, SKIN, 0.13),
     { geo: tube(0.3, 0.36, 0.3, 0, 0.68, 0), color: 0xffffff, tint: true },
     { geo: ball(0.36, 0, 1.02, 0.03, 1, 1.05, 0.92), color: SKIN },
@@ -252,7 +253,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     ...[0, 1, 2, 3].map((k): Part => ({ geo: ball(0.065, Math.cos(k * 1.57 + 0.78) * 0.25, 1.68, Math.sin(k * 1.57 + 0.78) * 0.25, 1, 1, 1, 5), color: 0xffffff, only: 3 })),
     { geo: new THREE.ConeGeometry(0.1, 0.32, 7).rotateX(Math.PI).translate(0.44, 0.86, 0.3), color: 0xd9a050, only: 3 },
     { geo: ball(0.14, 0.44, 1.08, 0.3, 1, 1.15, 1, 7), color: 0xffe8f0, only: 3 },
-  ]),
+  ], sort),
   // Always with somebody's chip.
   gull: () => build([
     { geo: ball(0.27, 0, 1.5, 0, 0.9, 0.85, 1.6, 8), color: 0xf8f8f4 },
@@ -267,7 +268,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
       { geo: new THREE.ConeGeometry(0.17, 0.5, 4).rotateZ(-k * Math.PI / 2).scale(1, 0.12, 1).rotateY(k * 0.3).translate(k * 1.42, 1.58, -0.14), color: 0x22222a, limb: [1.56, 0, -0.72, 0] },
     ]),
   ]),
-  jet: () => build([
+  jet: (sort) => build([
     { geo: ball(0.5, 0, 0.42, 0.0, 0.95, 0.62, 2.1, 10), color: 0xffffff, tint: true },
     { geo: box(0.94, 0.1, 1.8, 0, 0.42, -0.1), color: 0xf6f4ee },
     { geo: new THREE.ConeGeometry(0.42, 0.9, 6).rotateX(Math.PI / 2).scale(1, 0.6, 1).translate(0, 0.5, 1.25), color: 0xffffff, tint: true },
@@ -286,7 +287,7 @@ const MODELS: Record<Body, () => THREE.BufferGeometry> = {
     { geo: ball(0.28, 0, 1.93, -0.12, 1, 0.9, 1), color: 0x3a2418, only: 2 },
     { geo: ball(0.28, 0, 1.95, -0.1, 1.02, 0.85, 1.05), color: 0x2fae8c, only: 3 },
     { geo: box(0.38, 0.12, 0.1, 0, 1.89, 0.15), color: 0x1c1d26 },
-  ]),
+  ], sort),
   // Comes at you sideways, the only way it knows.
   partan: () => {
     const p: Part[] = [
@@ -391,12 +392,14 @@ const COATS: Record<Body, number[]> = {
 
 const SHADES = [0, 0.08, 0.5, 0, 0.2, 0.85, 0.04, 0.32, 0, 0.62, 0.12];
 const CAP = 360;
+interface Lot { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; tint: THREE.InstancedBufferAttribute; n: number }
+const SORTED: readonly Body[] = ['tourist', 'walker', 'bather', 'jet'];
+
 export class Folk {
   readonly root = new THREE.Group();
-  private readonly mesh = {} as Record<Body, THREE.InstancedMesh>;
-  private readonly fx = {} as Record<Body, THREE.InstancedBufferAttribute>;
-  private readonly tint = {} as Record<Body, THREE.InstancedBufferAttribute>;
-  private readonly n = {} as Record<Body, number>;
+  /** One for each sort of each kind. */
+  private readonly lots = {} as Record<Body, Lot[]>;
+  private readonly all: Lot[] = [];
   private readonly coats = {} as Record<Body, THREE.Color[]>;
 
   constructor() {
@@ -405,7 +408,7 @@ export class Folk {
       s.uniforms.uRim = shared.uRim;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec4 aCol; attribute vec4 aLimb; attribute float aWho; attribute vec4 iFx; attribute vec3 iTint; varying vec3 vC; varying float vF;`)
+          attribute vec4 aCol; attribute vec4 aLimb; attribute vec3 iFx; attribute vec3 iTint; varying vec3 vC; varying float vF;`)
         .replace('#include <beginnormal_vertex>', /* glsl */ `
           float sw = sin(iFx.x + aLimb.w) * aLimb.z; float cs = cos(sw), sn = sin(sw);
           mat2 R = mat2(cs, sn, -sn, cs);
@@ -416,9 +419,7 @@ export class Folk {
           vec3 transformed = position;
           if (flap) { transformed.y -= aLimb.x; transformed.xy = R * transformed.xy; transformed.y += aLimb.x; }
           else transformed.yz = R * (transformed.yz - aLimb.xy) + aLimb.xy;
-          // Somebody else's hat.
-          if (aWho >= 0.0 && aWho != iFx.z) transformed = vec3(0.0);
-          vec3 tone = aCol.a > 0.4 && aCol.a < 0.6 ? mix(vec3(1.0), vec3(0.3, 0.2, 0.15), iFx.w) : mix(vec3(1.0), iTint, aCol.a);
+          vec3 tone = aCol.a > 0.4 && aCol.a < 0.6 ? mix(vec3(1.0), vec3(0.3, 0.2, 0.15), iFx.z) : mix(vec3(1.0), iTint, aCol.a);
           vC = aCol.rgb * tone; vF = iFx.y;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vF; uniform vec3 uRim;')
@@ -428,33 +429,39 @@ export class Folk {
           totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*1.1;`);
     };
     for (const k of BODIES) {
-      const geo = MODELS[k]();
-      const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-      const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-      geo.setAttribute('iFx', fx);
-      geo.setAttribute('iTint', tint);
-      const mesh = new THREE.InstancedMesh(geo, mat, CAP);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.castShadow = k !== 'midge' && k !== 'puffin';
-      mesh.receiveShadow = false;
-      mesh.frustumCulled = false;
-      this.mesh[k] = mesh;
-      this.fx[k] = fx;
-      this.tint[k] = tint;
       this.coats[k] = COATS[k].map((c) => new THREE.Color(c));
-      this.root.add(mesh);
+      this.lots[k] = Array.from({ length: SORTED.includes(k) ? SORTS : 1 }, (_, sort) => {
+        const geo = MODELS[k](sort);
+        const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+        const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+        geo.setAttribute('iFx', fx);
+        geo.setAttribute('iTint', tint);
+        const mesh = new THREE.InstancedMesh(geo, mat, CAP);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = k !== 'midge' && k !== 'puffin';
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        this.root.add(mesh);
+        const lot = { mesh, fx, tint, n: 0 };
+        this.all.push(lot);
+        return lot;
+      });
     }
   }
   begin(): void {
-    for (const k of BODIES) this.n[k] = 0;
+    for (const l of this.all) l.n = 0;
   }
   /** `spin` tips the model over, for folk who have been sent flying. */
   put(kind: Body, id: number, x: number, y: number, z: number, heading: number, phase: number, flash: number, scale: number, spin = 0, squash = 0): void {
-    const i = this.n[kind];
+    // Their number settles which hat and whose skin.
+    const luck = (id * 7919) % 101;
+    const lots = this.lots[kind];
+    const lot = lots[luck % lots.length]!;
+    const i = lot.n;
     if (i >= CAP) return;
-    this.n[kind] = i + 1;
+    lot.n = i + 1;
     // Turn, then tip, written straight in: this runs for everybody, every frame.
-    const m = this.mesh[kind].instanceMatrix.array;
+    const m = lot.mesh.instanceMatrix.array;
     const o = i * 16;
     const ca = Math.sin(heading);
     const sa = Math.cos(heading);
@@ -466,21 +473,18 @@ export class Folk {
     m[o + 4] = sa * sb * tall; m[o + 5] = cb * tall; m[o + 6] = ca * sb * tall; m[o + 7] = 0;
     m[o + 8] = sa * cb * wide; m[o + 9] = -sb * wide; m[o + 10] = ca * cb * wide; m[o + 11] = 0;
     m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
-    // Their number settles which hat and whose skin.
-    const luck = (id * 7919) % 101;
-    this.fx[kind].setXYZW(i, phase, flash, luck % SORTS, SHADES[luck % SHADES.length]!);
+    lot.fx.setXYZ(i, phase, flash, SHADES[luck % SHADES.length]!);
     const c = this.coats[kind][id % this.coats[kind].length]!;
-    this.tint[kind].setXYZ(i, c.r, c.g, c.b);
+    lot.tint.setXYZ(i, c.r, c.g, c.b);
   }
   end(): void {
-    for (const k of BODIES) {
-      const m = this.mesh[k];
-      m.count = this.n[k];
-      m.visible = m.count > 0;
-      if (!m.count) continue;
-      send(m.instanceMatrix, m.count);
-      send(this.fx[k], m.count);
-      send(this.tint[k], m.count);
+    for (const { mesh, fx, tint, n } of this.all) {
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n) continue;
+      send(mesh.instanceMatrix, n);
+      send(fx, n);
+      send(tint, n);
     }
   }
 }
