@@ -37,7 +37,7 @@ import type { RunSummary, RunResult, RunHistoryContext } from '../../utils/save'
 import { isBellRow } from '../../utils/save';
 import type { RoutePick } from '../../data/routes';
 import type { ReplayBlobAny } from '../../replay/replayBlob';
-import { currentDailyDateKey } from '../../utils/rng';
+import { createRNG, currentDailyDateKey, dailyChallengeSeed } from '../../utils/rng';
 import { getActiveSeasonalEventKey } from '../../systems/SeasonalEventManager';
 import { makeChallengeId } from '../../utils/save/friendChallenges';
 import type { SharedRunSetup } from '../../utils/sharedRunUrl';
@@ -203,7 +203,9 @@ export class RunHistoryRecorder {
       ...(name ? { name } : {}),
       ...(seasonalEvent ? { seasonalEvent } : {}),
     }, ...(afterBell ? [true] : []));
-    if (h.isDailyRun()) {
+    // A daily run that began before midnight, or was resumed on another day, is
+    // not an attempt at today's challenge.
+    if (h.isDailyRun() && h.getRunRng().seed === createRNG(dailyChallengeSeed()).seed) {
       this.recordDailyChallengeResult(summary, afterBell);
     }
     // The win was already the answer to the challenge.
@@ -228,8 +230,7 @@ export class RunHistoryRecorder {
   /**
    * Update the per-day Daily Challenge record. Bumps attempts, updates
    * best-time/kill records, and marks completion on the first victory
-   * today. If the record is for a past date (e.g. player left the run
-   * open overnight), start a fresh record for today.
+   * today. If the record is for a past date, start a fresh record for today.
    */
   private recordDailyChallengeResult(summary: RunSummary, afterBell: boolean): void {
     const todayKey = currentDailyDateKey();

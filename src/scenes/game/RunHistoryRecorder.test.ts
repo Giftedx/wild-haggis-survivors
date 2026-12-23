@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RunHistoryRecorder, type RunHistoryHooks } from './RunHistoryRecorder';
-import { currentDailyDateKey } from '../../utils/rng';
+import { currentDailyDateKey, dailyChallengeSeed } from '../../utils/rng';
 
 function buildMocks(overrides: {
   variantKey?: string;
@@ -37,7 +37,7 @@ function buildMocks(overrides: {
     getActiveVariant: () => ({ key: overrides.variantKey ?? 'classic' }) as never,
     getActiveCurseKey: () => (overrides.curseKey ?? null) as never,
     getBossKillCount: () => overrides.bossKills ?? 3,
-    getRunRng: () => ({ seed: overrides.runSeed ?? 42 }) as never,
+    getRunRng: () => ({ seed: overrides.runSeed ?? (overrides.isDaily ? dailyChallengeSeed() : 42) }) as never,
     isDailyRun: () => overrides.isDaily ?? false,
     getRoutePicks: () => overrides.routes ?? [],
     isIronmoor: () => overrides.ironmoor ?? false,
@@ -61,7 +61,7 @@ describe('RunHistoryRecorder', () => {
       dateKey: currentDailyDateKey(), bestTimeSec: 900, bestEnemiesKilled: 1000, attempts: 1, completedVictory: true,
     };
     const { hooks, saveManager } = buildMocks({ isDaily: true, dailyChallenge });
-    Object.assign(saveManager, { getRunHistory: () => [{ isVictory: true, runSeed: 42 }] });
+    Object.assign(saveManager, { getRunHistory: () => [{ isVictory: true, runSeed: dailyChallengeSeed() }] });
     new RunHistoryRecorder(hooks).record(
       { timeSurvivedSec: 1000, enemiesKilled: 1200, bossGold: 0, victory: false, pastBell: true },
       { goldEarned: 5 } as never,
@@ -300,6 +300,17 @@ describe('RunHistoryRecorder', () => {
         attempts: 1,
         completedVictory: false,
       });
+    });
+
+    it("does not count yesterday's daily, finished today, as today's", () => {
+      const yesterday = dailyChallengeSeed(new Date(new Date().setHours(-12)));
+      const { hooks, saveManager } = buildMocks({ isDaily: true, runSeed: yesterday });
+      new RunHistoryRecorder(hooks).record(
+        { timeSurvivedSec: 300, enemiesKilled: 120, victory: true } as never,
+        { goldEarned: 0 } as never,
+      );
+      expect(saveManager.recordRunToHistory).toHaveBeenCalled();
+      expect(saveManager.update).not.toHaveBeenCalled();
     });
 
     it('merges with today-keyed prior record (max time/kills, attempts++)', () => {
