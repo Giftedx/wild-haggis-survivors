@@ -17,6 +17,7 @@
     "playtest": "node scripts/playtest.mjs",
     "flashes": "node scripts/flashes.mjs",
     "changeover": "node scripts/changeover.mjs",
+    "hands": "node scripts/hands.mjs",
     "speed": "node scripts/speed.mjs"
   },
   "dependencies": {

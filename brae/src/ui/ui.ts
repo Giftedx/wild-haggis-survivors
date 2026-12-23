@@ -740,7 +740,8 @@ export class Ui {
     for (const j of Object.keys(JOBS) as Job[]) {
       const line = el('div', 'pair', `<span>${say(JOBS[j])}</span>`);
       all[j] = el('button', 'key');
-      all[j].onclick = () => { asking = j; show(say('Press a key for {job}. Escape to leave it.', { job: say(JOBS[j]).toLowerCase() })); };
+      // Not every browser gives a button the focus when it is clicked, and without it the key would never be heard.
+      all[j].onclick = () => { asking = j; all[j].focus(); show(say('Press a key for {job}. Escape to leave it.', { job: say(JOBS[j]).toLowerCase() })); };
       line.append(all[j]);
       box.append(line);
     }
@@ -769,6 +770,8 @@ export class Ui {
     row.append(close, reset);
     box.append(hint, row);
     veil.append(box);
+    // A click on the sheet itself has to keep the focus somewhere in here too.
+    veil.tabIndex = -1;
     show();
     this.open(veil, close, o.onClose);
   }

@@ -41,6 +41,15 @@ describe('a dare', () => {
     // Four and a half minutes.
     expect(text.length / g.time * 270).toBeLessThan(1600);
   });
+  it('still comes through after more than twenty minutes, though the ghost has gone by then', () => {
+    const long = new Sim(4021, OPTIONS);
+    const trail = new Trail(long, 4021, OPTIONS);
+    for (; long.time < 1500; long.time += 0.25) { long.x = Math.sin(long.time / 9) * 20; trail.feed(long); }
+    const got = unpack(trail.pack(long));
+    expect(got?.time).toBeCloseTo(1500, 0);
+    expect(ghostAt(got!, long.place.start, 1199)).not.toBeNull();
+    expect(ghostAt(got!, long.place.start, 1300)).toBeNull();
+  });
   it('is thrown out if there is anything wrong with it', () => {
     for (const bad of ['', 'x', text.slice(0, -9), `${text}AAAA`, `B${text.slice(1)}`, `${text}!`, '<img src=x>', 'A'.repeat(99999)]) expect(unpack(bad)).toBeNull();
   });

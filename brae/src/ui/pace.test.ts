@@ -33,6 +33,11 @@ describe('picture quality', () => {
     play(p, 100, () => 16.7);
     expect(p.rung).toBe(0);
   });
+  it('helps a device so slow that every frame is a very long one', () => {
+    const p = new Pace(0, null);
+    play(p, 1000, (r) => 900 - r * 150);
+    expect(p.rung).toBe(RUNGS.length - 1);
+  });
   it('starts near where it ended last time, and never better than usual', () => {
     expect(new Pace(0, 3).rung).toBe(2);
     expect(new Pace(2, 0).rung).toBe(2);

@@ -12,7 +12,7 @@ import type { Deed, DeedId } from './sim/deeds.ts';
 import { ghostAt, sameAgain, Trail, unpack } from './sim/ghost.ts';
 import type { Ghost } from './sim/ghost.ts';
 import { Sim } from './sim/sim.ts';
-import type { SimEvent } from './sim/sim.ts';
+import type { RunOptions, SimEvent } from './sim/sim.ts';
 import { LIVE, oldRun } from './ui/hub.ts';
 import { Controls } from './ui/input.ts';
 import { KEYS, mend } from './ui/keys.ts';
@@ -133,7 +133,9 @@ async function start(): Promise<void> {
     ui.sorry();
     return;
   }
-  let sim = new Sim(5, choice);
+  /** Who is running about behind the title, and where. */
+  let demo: Partial<RunOptions> = choice;
+  let sim = new Sim(5, demo);
   /** Fastest wins are kept for each moor, fair weather and dreich. */
   const bestKey = (): string => `best${choice.place === 'brae' ? '' : `.${choice.place}`}${choice.dreich ? '.dreich' : ''}`;
   const quickest = (): number => Number(store.get(bestKey(), 0)) || 0;
@@ -182,7 +184,7 @@ async function start(): Promise<void> {
   const openToday = (): void => {
     const d = daily(dayOf(new Date()));
     // Show where it is, and have it ready, behind the sheet.
-    sim = new Sim(5, d);
+    sim = new Sim(5, (demo = d));
     view.setRun(sim, have());
     void view.warmBoss();
     ui.today(d, bestToday(d.day), { have: have(), onRun: () => run(d), onClose: () => title('today') });
@@ -191,7 +193,7 @@ async function start(): Promise<void> {
     const g = unpack(sent);
     sent = '';
     if (g) {
-      sim = new Sim(5, g);
+      sim = new Sim(5, (demo = g));
       view.setRun(sim, have());
       void view.warmBoss();
     }
@@ -206,7 +208,7 @@ async function start(): Promise<void> {
     controls.live = false;
     controls.setPair(false);
     allow();
-    sim = new Sim(5, choice);
+    sim = new Sim(5, (demo = choice));
     view.setRun(sim, have());
     if (going) void view.warmBoss();
     ui.title({
@@ -354,6 +356,8 @@ async function start(): Promise<void> {
     if (e.key === 'brae.settings') { settings = tidy(settings, store.get('settings', {})); apply(); void speakUp(); }
   });
   addEventListener('keydown', (e) => {
+    // Held down, it would stop and start him thirty times a second.
+    if (e.repeat && (e.code === 'Escape' || controls.pauses(e.code))) return;
     if (e.code === 'Escape' && ui.back) ui.back();
     else if (controls.pauses(e.code)) state === 'paused' ? resume() : pause();
     else if (state === 'offer') {
@@ -437,7 +441,7 @@ async function start(): Promise<void> {
         }
         drain();
       }
-      if (state === 'title' && sim.time > 200) { sim = new Sim(5, choice); view.newRun(); }
+      if (state === 'title' && sim.time > 200) { sim = new Sim(5, demo); view.newRun(); }
       if (state === 'play' && sim.offer) {
         state = 'offer';
         controls.live = false;
