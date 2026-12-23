@@ -110,3 +110,69 @@ test('hiding the page saves the run, and a finished run is not kept', async ({ p
   await game(page, '(g) => { g.timeManager.request("RUN_END", { pausePhysics: true, timeScale: 0 }); }');
   expect(await hide()).toBeNull();
 });
+
+/** Close the page and carry on with the saved run, as many times as asked. */
+async function resume(page: Page, times: number): Promise<void> {
+  for (let i = 0; i < times; i++) {
+    await page.reload();
+    await openRun(page, undefined);
+  }
+}
+
+test('a slow does not stick, and the Iron Brew limit holds, over resumes', async ({ page }) => {
+  await page.goto('./');
+  await openRun(page, { seed: 777, forceVariantKey: 'iron_brew' });
+  const state = '(g) => ({ speed: g.player.getBonuses().speed, damage: g.player.getDamageMultiplier(), hits: g.player.getIronBrewStacks() })';
+  await game(page, '(g) => { g.player.addMaxHp(1e6); g.player.heal(1e6); for (let i = 0; i < 25; i++) g.player.takeDamage(1); }');
+  const before = await game<{ hits: number }>(page, state);
+  expect(before.hits).toBe(20);
+  await game(page, '(g) => { g.player.applyNetSlow(600000); }');
+
+  await resume(page, 2);
+  await game(page, '(g) => { g.player.takeDamage(1); }');
+  const after = await game<Record<string, number>>(page, state);
+  for (const [k, v] of Object.entries(before)) expect(after[k], k).toBeCloseTo(v, 6);
+});
+
+test('what a run gives once does not come back after a resume', async ({ page }) => {
+  await page.addInitScript(() => {
+    const save = JSON.parse(localStorage.getItem('whs_meta_save')!) as Record<string, unknown>;
+    if (save.fallenCairns) return;
+    const cairn = { x: 900, y: 900, cause: 'enemy', variantKey: 'classic', timeSurvivedMs: 60_000, inheritedStat: 'critChance', savedAt: 1 };
+    localStorage.setItem('whs_meta_save', JSON.stringify({ ...save, fallenCairns: [cairn] }));
+  });
+  await page.goto('./');
+  await openRun(page, { seed: 777, forceVariantKey: 'classic' });
+  // Late enough for every landmark. Then walk into each of them.
+  await game(page, '(g) => { g.blackClootieSpawnSec = 800; g.player.addMaxHp(1e6); g.player.heal(1e6); g.spawnSystem.timeTravelToSeconds(870); }');
+  const spots = '(g) => [g.standingStones, g.reliquary, g.clootieTree, g.blackClootieTree].filter((l) => l && !l.isResolved()).length';
+  await expect.poll(() => game(page, spots), { timeout: 15_000 }).toBe(4);
+  await game(page, `(g) => {
+    const at = (x, y, tick) => { g.player.setPosition(x, y); tick(); };
+    at(g.standingStones.stones[0].x, g.standingStones.stones[0].y, () => g.standingStones.tick());
+    for (const l of [g.reliquary, g.clootieTree, g.blackClootieTree]) at(l.instance.x, l.instance.y, () => l.tick());
+    at(900, 900, () => g.cairnOfEchoesScheduler.tick(0, 900, 900));
+    g.moorMomentsState.mercyLuckGranted = true;
+  }`);
+
+  await resume(page, 1);
+  await page.waitForTimeout(2500);
+  expect(await game(page, `(g) => ({
+    landmarks: [g.standingStones, g.reliquary, g.clootieTree, g.blackClootieTree].filter(Boolean).length,
+    cairns: g.cairnOfEchoesScheduler.getTouchedThisRun().map((c) => c.savedAt),
+    mercy: g.moorMomentsState.mercyLuckGranted,
+  })`)).toEqual({ landmarks: 0, cairns: [1], mercy: true });
+});
+
+test('route cards that were open when the page closed are offered again', async ({ page }) => {
+  await page.goto('./');
+  await openRun(page, { seed: 777 });
+  await game(page, '(g) => { g.player.addMaxHp(1e6); g.launchActIntermission(1); }');
+  await resume(page, 1);
+  const cards = '(g) => g.scene.manager.isActive("ActIntermission")';
+  await expect.poll(() => game(page, cards), { timeout: 10_000 }).toBe(true);
+  await page.keyboard.press('1');
+  await expect.poll(() => game(page, '(g) => g.runActState.currentAct'), { timeout: 10_000 }).toBe(2);
+  await resume(page, 1);
+  expect(await game(page, '(g) => [g.runActState.currentAct, g.runActState.pickerHistory.length, g.scene.manager.isActive("ActIntermission")]')).toEqual([2, 1, false]);
+});

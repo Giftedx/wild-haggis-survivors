@@ -66,6 +66,8 @@ export function buildRunBookkeepingHooks(scene: GameScene): InstallRunBookkeepin
       ...(scene.runIsDaily ? { isDaily: true } : {}),
       ...(scene.activeSharedRun ? { sharedRun: scene.activeSharedRun } : {}),
     }),
+    getUsedLandmarks: () => scene.getUsedLandmarks(),
+    getTouchedCairns: () => scene.cairnOfEchoesScheduler?.getTouchedThisRun().map((c) => c.savedAt) ?? [],
     getBellTimeSec: () => scene.runLifecycle?.getBellTimeSec() ?? null,
     suppressNextNodeMapRoll: () => { scene.suppressNextNodeMapRoll = true; },
     updateBossBar: (data) => scene.hud.updateBossBar(data),

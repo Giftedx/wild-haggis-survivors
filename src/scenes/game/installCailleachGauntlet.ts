@@ -32,6 +32,8 @@ export interface CailleachGauntletInstallDeps {
   readonly getSpawnSystem: () => SpawnSystem;
   readonly getBanter: () => BanterSystem | null;
   readonly getCairnScheduler: () => CairnOfEchoesScheduler;
+  /** The run was resumed, and its gauntlet was over before that. */
+  readonly alreadyOver: boolean;
   readonly metaSaveManager: SaveManager;
   readonly caption: (id: string, message: string, color?: string, durationMs?: number) => void;
   readonly showToast: (message: string, color?: string) => void;
@@ -89,7 +91,7 @@ export function installCailleachGauntlet(
   };
 
   const hooks: CailleachGauntletSchedulerHooks = {
-    getTouchedThisRun: () => deps.getCairnScheduler().getTouchedThisRun(),
+    getTouchedThisRun: () => (deps.alreadyOver ? [] : deps.getCairnScheduler().getTouchedThisRun()),
     getGameTimeMs: () => Math.floor(deps.getSpawnSystem().getGameTimeSec() * 1000),
     getPlayerPosition: () => {
       const p = deps.getPlayer();

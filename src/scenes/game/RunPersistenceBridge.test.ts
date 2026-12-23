@@ -90,7 +90,7 @@ function buildHooks(
         getMaxHp: () => 100,
         getDashCharges: () => 1,
         getDashCooldownMs: () => 500,
-        getShieldCooldownMs: () => 0,
+        getShieldCooldownMs: () => 0, getIronBrewStacks: () => 0,
         onLevelUp: vi.fn(),
         setResumeHealth: vi.fn(),
         setResumeShieldCooldown: vi.fn(),
@@ -114,6 +114,8 @@ function buildHooks(
     getMoorMoments: () => ({ pushAfterResume: vi.fn() }) as never,
     getRunSetup: () => ({ runSeed: 77 }),
     getBellTimeSec: () => null,
+    getUsedLandmarks: () => [],
+    getTouchedCairns: () => [],
     getSaveManager: () => saveManager as never,
     getActiveVariant: () => ({ key: 'moor_runner' }) as never,
     getRunScore: () => score,
@@ -247,6 +249,15 @@ describe('RunPersistenceBridge', () => {
       expect(snapshot.cairnSpawnedCount).toBe(2);
       expect(snapshot.cairnNextSpawnAtSec).toBe(540);
     });
+
+    it('leaves a blessing that is not picked yet to be earned with one more stone', () => {
+      const { hooks, timeManager } = buildHooks(buildState());
+      timeManager.has.mockImplementation((k: string) => k === 'CAIRN_BOON');
+      hooks.getCairnStacking = () => ({
+        getStoneCount: () => 3, getSpawnedCount: () => 3, getNextSpawnAtSec: () => 540,
+      }) as never;
+      expect(new RunPersistenceBridge(hooks).collect()).toMatchObject({ cairnStackCount: 2, cairnSpawnedCount: 2 });
+    });
   });
 
   describe('persist', () => {
@@ -330,7 +341,7 @@ describe('RunPersistenceBridge', () => {
       const player = {
         x: 0, y: 0,
         getHp: () => 0, getMaxHp: () => 0,
-        getDashCharges: () => 0, getDashCooldownMs: () => 0, getShieldCooldownMs: () => 0,
+        getDashCharges: () => 0, getDashCooldownMs: () => 0, getShieldCooldownMs: () => 0, getIronBrewStacks: () => 0,
         onLevelUp: vi.fn(),
         setResumeHealth: vi.fn(() => { calls.push('setResumeHealth'); }),
         setResumeShieldCooldown: vi.fn(),
@@ -734,7 +745,7 @@ describe('RunPersistenceBridge', () => {
         x: 0, y: 0,
         getHp: () => 60, getMaxHp: () => 100,
         getDashCharges: () => 0, getDashCooldownMs: () => 0,
-        getShieldCooldownMs: () => 0,
+        getShieldCooldownMs: () => 0, getIronBrewStacks: () => 0,
         onLevelUp: vi.fn(),
         setResumeHealth: vi.fn(),
         setResumeShieldCooldown: vi.fn(),

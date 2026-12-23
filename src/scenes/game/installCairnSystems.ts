@@ -43,6 +43,8 @@ export interface InstallCairnSystemsDeps {
     spawnedCount: number;
     nextSpawnAtSec?: number;
   } | null;
+  /** `savedAt` of the cairns that a resumed run has walked over. */
+  readonly touchedCairns: readonly number[];
   // CairnOfEchoesScheduler hooks
   readonly getCairns: () => readonly FallenCairn[];
   readonly getRngSample: () => number;
@@ -87,6 +89,7 @@ export function installCairnSystems(
   });
   cairnOfEchoesScheduler.reset();
   cairnOfEchoesScheduler.load();
+  cairnOfEchoesScheduler.restoreTouched(deps.touchedCairns);
 
   return { cairnStacking, cairnOfEchoesScheduler };
 }

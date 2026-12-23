@@ -1478,6 +1478,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Iron Brew variant — stacks a +2% damage bonus per hit, cap 20 stacks. */
   setIronBrewStacking(v: boolean): void { this._ironBrewStacking = v; }
   getIronBrewStacks(): number { return this._ironBrewStacks; }
+  /** Mid-run resume. The damage from these hits comes back with the other bonuses. */
+  setResumeIronBrewStacks(n: number): void { this._ironBrewStacks = n; }
 
   /** Gran's Best variant — true when bonus is active (HP ≤ 40% of the rune-folded cap). */
   setGranBestEnabled(v: boolean): void { this._granBestEnabled = v; }
@@ -1861,10 +1863,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   // ── Upgrade bonuses (accumulated, never wiped) ──
 
-  /** Every accumulated bonus as plain numbers, for the saved run. */
+  /** Every accumulated bonus as plain numbers, for the saved run. A slow that will pass is left out. */
   getBonuses(): PlayerBonuses {
     return {
-      speed: this.bonusSpeed,
+      speed: this.bonusSpeed + (this.netSlowStacks > 0 ? this.NET_SLOW_AMOUNT : 0),
       maxHp: this.bonusMaxHp,
       pickupRadius: this.bonusPickupRadius,
       damage: this.bonusDamageMultiplier,

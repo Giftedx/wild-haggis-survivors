@@ -39,6 +39,7 @@ import { buildNodeMapState } from '../../systems/NodeMapSystem';
 import { restoreShrineBuffs } from '../../systems/shrineBuffRegistry';
 import type { TempBuffBag } from '../../systems/TempBuffBag';
 import { BALANCE } from '../../core/BalanceConfig';
+import type { LandmarkKey } from './usedLandmarks';
 import { addBonusGrowth, bonusGrowth, type PlayerBonuses } from '../../entities/playerBonuses';
 
 /** The parts of a saved run that say how it was set up. */
@@ -119,6 +120,10 @@ export interface RunPersistenceHooks {
 
   /** How this run was set up, so that resume can build it again. */
   getRunSetup(): RunSetupSnapshot;
+  /** What this run gives only once and the player has used. */
+  getUsedLandmarks(): readonly LandmarkKey[];
+  /** `savedAt` of each fallen haggis' cairn walked over in this run. */
+  getTouchedCairns(): readonly number[];
   /** Game time when the bell rang, or null before the bell. */
   getBellTimeSec(): number | null;
 
@@ -154,6 +159,10 @@ export class RunPersistenceBridge {
     const bellTimeSec = h.getBellTimeSec();
     const overchargedWeaponKeys = weapons.getOverchargedKeys();
     const mods = h.getRunModifiers();
+    const timeManager = h.getTimeManager();
+    const ironBrewStacks = player.getIronBrewStacks();
+    const usedLandmarks = h.getUsedLandmarks();
+    const touchedCairns = h.getTouchedCairns();
     return {
       ...h.getRunSetup(),
       ...(bellTimeSec !== null ? { bellTimeSec } : {}),
@@ -161,6 +170,9 @@ export class RunPersistenceBridge {
       ...(this.startBonuses
         ? { bonusGrowth: bonusGrowth(this.startBonuses, player.getBonuses()) }
         : {}),
+      ...(ironBrewStacks > 0 ? { ironBrewStacks } : {}),
+      ...(usedLandmarks.length > 0 ? { usedLandmarks: [...usedLandmarks] } : {}),
+      ...(touchedCairns.length > 0 ? { touchedCairns: [...touchedCairns] } : {}),
       modifiers: {
         goldMult: mods.goldMult,
         damageTakenMult: mods.damageTakenMult,
@@ -200,14 +212,19 @@ export class RunPersistenceBridge {
       shieldCooldownMs: player.getShieldCooldownMs(),
       ...(heldRelicKeys.length > 0 ? { heldRelicKeys: [...heldRelicKeys] } : {}),
       ...(ownedRuneIds.length > 0 ? { ownedRuneIds: [...ownedRuneIds] } : {}),
-      actState: snapshotRunActState(h.getRunActState()),
+      actState: {
+        ...snapshotRunActState(h.getRunActState())!,
+        ...(timeManager.has('ACT_INTERMISSION') ? { routeCardsOpen: true } : {}),
+      },
       ironmoor: h.isIronmoorRun(),
       ...(() => {
         const cs = h.getCairnStacking?.();
         if (!cs) return {};
+        // A blessing that is not picked yet is offered again: one more stone comes.
+        const owed = timeManager.has('CAIRN_BOON') ? 1 : 0;
         return {
-          cairnStackCount: cs.getStoneCount(),
-          cairnSpawnedCount: cs.getSpawnedCount(),
+          cairnStackCount: cs.getStoneCount() - owed,
+          cairnSpawnedCount: cs.getSpawnedCount() - owed,
           cairnNextSpawnAtSec: cs.getNextSpawnAtSec(),
         };
       })(),
@@ -343,6 +360,7 @@ export class RunPersistenceBridge {
     // so it replaces what the steps above added.
     if (run.bonusGrowth && this.startBonuses) {
       player.setResumeBonuses(addBonusGrowth(this.startBonuses, run.bonusGrowth));
+      player.setResumeIronBrewStacks(run.ironBrewStacks ?? 0);
     }
     if (run.modifiers) {
       Object.assign(h.getRunModifiers(), run.modifiers);

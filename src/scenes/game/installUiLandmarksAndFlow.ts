@@ -197,6 +197,7 @@ export function installUiLandmarksAndFlow(
     getSpawnSystem: () => scene.spawnSystem,
     getBanter: () => scene.banter ?? null,
     getCairnScheduler: () => scene.cairnOfEchoesScheduler,
+    alreadyOver: scene.usedLandmarks.has('cailleach_gauntlet'),
     metaSaveManager: scene.metaSaveManager,
     caption: (id, message, color, durationMs) =>
       scene.caption(id, message, color, durationMs),

@@ -42,6 +42,13 @@ export class CairnOfEchoesScheduler {
     this.cairns = [...this.hooks.getCairns()];
   }
 
+  /** Mid-run resume. These cairns have given their buff. Call after `load()`. */
+  restoreTouched(savedAts: readonly number[]): void {
+    this.touchedThisRun = savedAts
+      .map((at) => this.cairns.find((c) => c.savedAt === at))
+      .filter((c): c is FallenCairn => c !== undefined);
+  }
+
   /** Reset per-run state (touched list + rendered set). Call from `create()` before `load()`. */
   reset(): void {
     this.rendered.clear();

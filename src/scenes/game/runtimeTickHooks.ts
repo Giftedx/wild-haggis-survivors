@@ -30,6 +30,7 @@ import type { MoorMomentScheduler } from './MoorMomentScheduler';
 import type { CairnStackingScheduler } from './CairnStackingScheduler';
 import type { Reliquary } from './reliquary';
 import type { ClootieTree } from './clootieTree';
+import type { LandmarkKey } from './usedLandmarks';
 import type { StandingStones } from './standingStones';
 import type { BossHpTracker } from './BossHpTracker';
 import type { GameTickers } from './GameTickers';
@@ -81,6 +82,8 @@ export interface SecondTickHookContext {
   getBlackClootieSpawnSec: () => number;
   getStonesWarned: () => boolean;
   markStonesWarned: () => void;
+  /** Used before this run was resumed. These do not come back. */
+  usedLandmarks: ReadonlySet<LandmarkKey>;
   spawnStandingStones: () => void;
   spawnReliquary: () => void;
   spawnClootieTree: () => void;
@@ -114,16 +117,17 @@ export function tickSecondCounter(
   });
   ctx.moorMoments.tick(runSec);
   ctx.cairnStacking.tick(runSec);
-  if (runSec >= STONE_WARN_SEC && !ctx.getStonesWarned() && !ctx.getStandingStones()) {
+  const used = ctx.usedLandmarks;
+  if (runSec >= STONE_WARN_SEC && !used.has('standing_stones') && !ctx.getStonesWarned() && !ctx.getStandingStones()) {
     ctx.markStonesWarned();
     ctx.juice.showToast(t('ui.standingStones.warn_toast'), '#ffe080');
     ctx.caption('standing_stones_warn', t('ui.standingStones.warn_caption'), '#ffe080', 3000);
   }
-  if (runSec >= STONE_SPAWN_SEC && !ctx.getStandingStones()) {
+  if (runSec >= STONE_SPAWN_SEC && !used.has('standing_stones') && !ctx.getStandingStones()) {
     ctx.spawnStandingStones();
   }
   const reliqSec = ctx.getReliquarySpawnSec();
-  if (reliqSec > 0 && runSec >= reliqSec && !ctx.getReliquary()) {
+  if (reliqSec > 0 && runSec >= reliqSec && !used.has('reliquary') && !ctx.getReliquary()) {
     ctx.spawnReliquary();
   }
   // DESIGN_IDEAS §1 Clootie Rag Wager — sister to reliquary, sits in
@@ -131,14 +135,14 @@ export function tickSecondCounter(
   // null-check; the `>=` tolerance handles a paused-then-resumed
   // counter that skips the exact tick.
   const clootieSec = ctx.getClootieSpawnSec();
-  if (clootieSec > 0 && runSec >= clootieSec && !ctx.getClootieTree()) {
+  if (clootieSec > 0 && runSec >= clootieSec && !used.has('clootie_tree') && !ctx.getClootieTree()) {
     ctx.spawnClootieTree();
   }
   // Black Clootie — rare second wager, late-game window [13:00, 18:00].
   // Disabled (sec === 0) on ~75 % of runs; the once-only guard fires
   // via `getBlackClootieTree()` null-check, same as the standard one.
   const blackClootieSec = ctx.getBlackClootieSpawnSec();
-  if (blackClootieSec > 0 && runSec >= blackClootieSec && !ctx.getBlackClootieTree()) {
+  if (blackClootieSec > 0 && runSec >= blackClootieSec && !used.has('black_clootie_tree') && !ctx.getBlackClootieTree()) {
     ctx.spawnBlackClootieTree();
   }
   return runSec;

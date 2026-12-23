@@ -16,6 +16,7 @@ import {
   type FriendChallengeAttempt,
 } from '../utils/save/friendChallenges';
 import type { SharedRunSetup } from '../utils/sharedRunUrl';
+import { coerceUsedLandmarks, type LandmarkKey } from '../scenes/game/usedLandmarks';
 import { coerceBonusGrowth, type PlayerBonuses } from '../entities/playerBonuses';
 import { isVariantKey } from '../data/variants';
 import { getCurseByKey } from '../data/curses';
@@ -57,6 +58,11 @@ export interface IRunActStateSnapshot {
     atGameTimeSec: number;
     defaultedBySetting: boolean;
   }>;
+  /**
+   * True when the run stopped on the route cards that end this act. The
+   * player has still to pick, so a resumed run shows them again.
+   */
+  routeCardsOpen?: boolean;
   /**
    * Cursor into the current act's node-map. Restored so a resumed run
    * keeps Chronicle / minimap counts coherent. The freshly-rolled map's
@@ -191,6 +197,12 @@ export interface IRunState {
   overchargedWeaponKeys?: string[];
   /** What the run has added to the player's stats since it started. */
   bonusGrowth?: PlayerBonuses;
+  /** Hits that Iron Brew has already turned into damage. The run has a limit of them. */
+  ironBrewStacks?: number;
+  /** What the run gives only once and the player has used. */
+  usedLandmarks?: LandmarkKey[];
+  /** `savedAt` of each fallen haggis' cairn that the player has walked over. */
+  touchedCairns?: number[];
   /** Multipliers that node bargains can change during the run. */
   modifiers?: { goldMult: number; damageTakenMult: number; weaponCooldownMult: number };
 }
@@ -629,6 +641,11 @@ function coerceIRunState(raw: unknown): IRunState | null {
     bellTimeSec: toOptionalNonNegativeInt(o.bellTimeSec),
     overchargedWeaponKeys: toOptionalStringArray(o.overchargedWeaponKeys),
     bonusGrowth: coerceBonusGrowth(o.bonusGrowth),
+    ironBrewStacks: toOptionalNonNegativeInt(o.ironBrewStacks),
+    usedLandmarks: coerceUsedLandmarks(o.usedLandmarks),
+    touchedCairns: Array.isArray(o.touchedCairns)
+      ? o.touchedCairns.filter((x): x is number => typeof x === 'number')
+      : undefined,
     modifiers: coerceModifierSnapshot(o.modifiers),
   };
 }
@@ -678,6 +695,7 @@ function coerceRunActStateSnapshot(raw: unknown): IRunActStateSnapshot | undefin
   if (currentNodeIndex !== undefined) out.currentNodeIndex = currentNodeIndex;
   if (nodeOutcomes !== undefined) out.nodeOutcomes = nodeOutcomes;
   if (nodeMap !== undefined) out.nodeMap = nodeMap;
+  if (o.routeCardsOpen === true) out.routeCardsOpen = true;
   return out;
 }
 

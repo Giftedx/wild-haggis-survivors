@@ -91,6 +91,8 @@ export interface InstallRunBookkeepingOpts {
   restoreOwnedRunes(ids: readonly string[]): void;
   suppressNextNodeMapRoll(): void;
   getRunSetup(): RunSetupSnapshot;
+  getUsedLandmarks: RunPersistenceHooks['getUsedLandmarks'];
+  getTouchedCairns: RunPersistenceHooks['getTouchedCairns'];
   getBellTimeSec(): number | null;
 
   /** Optional — when provided, collect() includes cairn stack state in the run snapshot. */
@@ -167,6 +169,8 @@ export function installRunBookkeeping(
     isSceneActive: opts.isSceneActive,
     suppressNextNodeMapRoll: opts.suppressNextNodeMapRoll,
     getRunSetup: opts.getRunSetup,
+    getUsedLandmarks: opts.getUsedLandmarks,
+    getTouchedCairns: opts.getTouchedCairns,
     getBellTimeSec: opts.getBellTimeSec,
     getCairnStacking: opts.getCairnStacking,
   };
