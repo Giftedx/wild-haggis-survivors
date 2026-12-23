@@ -8,8 +8,9 @@ test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true
 interface Player { x: number; y: number; dashCharges: number; takeDamage(): boolean }
 interface Run {
   player?: Player;
-  timeManager?: { isGameplayPaused(): boolean };
+  timeManager?: { isGameplayPaused(): boolean; request(key: string, spec: object): void; release(key: string): void };
   launchActIntermission(act: number): void;
+  nodePromptUI: { show(opts: object): void; isOpen(): boolean; buttonEntries: { rect: { x: number; y: number } }[] };
 }
 type Win = Window & {
   game?: { scene: { getScene(key: string): Run & { sys: { isActive(): boolean } }; start(key: string, data?: object): void; stop(key: string): void } };
@@ -73,4 +74,36 @@ test('the haggis stops when the steering finger lifts over the route cards', asy
   const { x } = await player(page);
   await page.waitForTimeout(600);
   expect(Math.abs((await player(page)).x - x)).toBeLessThan(5);
+});
+
+test('lifting the steering finger over a roadside prompt does not choose for the player', async ({ page }) => {
+  await startRun(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchEnd', at?: { x: number; y: number }) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
+  const show = () => page.evaluate(() => {
+    const { nodePromptUI: ui, timeManager } = (window as Win).game!.scene.getScene('Game');
+    timeManager!.request('NODE_PROMPT', { pausePhysics: true, timeScale: 0 });
+    ui.show({ title: 'A peddler', body: 'What will ye have?', options: [{ key: 'a', label: 'Ware', subLabel: '10g' }], onResolve: () => timeManager!.release('NODE_PROMPT') });
+    const { x, y } = ui.buttonEntries[0]!.rect;
+    return { x, y };
+  });
+  const isOpen = () => page.evaluate(() => (window as Win).game!.scene.getScene('Game').nodePromptUI.isOpen());
+
+  const at = await show();
+  await page.keyboard.press('Escape');
+  await expect.poll(isOpen).toBe(false);
+
+  await touch('touchStart', at);
+  await page.waitForTimeout(100);
+  await show();
+  await page.waitForTimeout(100);
+  await touch('touchEnd');
+  await page.waitForTimeout(200);
+  expect(await isOpen()).toBe(true);
+
+  await touch('touchStart', at);
+  await page.waitForTimeout(100);
+  await touch('touchEnd');
+  await expect.poll(isOpen).toBe(false);
 });

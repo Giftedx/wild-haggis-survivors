@@ -222,7 +222,14 @@ export class NodePromptUI {
         this.applyFocus();
       });
       rect.on('pointerout', () => this.applyFocus());
-      rect.on('pointerup', onClick);
+      // Only a press that began here counts. The finger that steers the haggis
+      // can be lifted over a button when the prompt has just opened.
+      let pressedBy = -1;
+      rect.on('pointerdown', (p: Phaser.Input.Pointer) => { pressedBy = p.id; });
+      rect.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (p.id === pressedBy) onClick();
+        pressedBy = -1;
+      });
     }
     const textColor = option.disabled ? '#666677' : '#f0f0f8';
     const padX = 12 * scale;
