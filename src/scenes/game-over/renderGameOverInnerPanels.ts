@@ -40,7 +40,7 @@ export interface GameOverInnerPanelLayout {
   unlockPanelY: number;
   /** Height of the unlock panel — used by seed-readout clamp math. */
   unlockPanelH: number;
-  /** The boxes themselves, for the tight layout to resize. */
+  /** The boxes themselves, for `layoutGameOver` to resize. */
   boxes: Record<'stats' | 'weapons' | 'gold' | 'unlock', Phaser.GameObjects.Rectangle>;
 }
 

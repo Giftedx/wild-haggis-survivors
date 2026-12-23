@@ -1,10 +1,10 @@
 /**
- * Phone / large-text layout for the run result screen.
+ * Layout of the run result screen.
  *
- * The desktop layout places every block at a fixed offset, which needs about
- * 700px of height and unwrapped lines. Here the same objects are laid out one
- * block under the other, each panel grows to fit its text, and the page
- * scrolls. The three action buttons stay at the bottom of the screen.
+ * How many lines each block has depends on the run, so fixed places made them
+ * run into each other. Here each block goes under the one before, and each
+ * panel grows to fit its text. A page that fits is centred. A taller one
+ * scrolls, with the three action buttons kept at the bottom of the screen.
  */
 import * as Phaser from 'phaser';
 import { COLORS } from '../../config';
@@ -28,7 +28,7 @@ export function trackAdded(scene: Phaser.Scene): () => Obj[] {
   };
 }
 
-export interface TightGameOverParts {
+export interface GameOverParts {
   panel: Rect;
   /** Title, subtitle, banner, insight and name lines, in reading order. */
   header: Obj[];
@@ -49,7 +49,7 @@ export interface TightGameOverParts {
 
 const GAP = 8;
 
-export function layoutTightGameOver(scene: Phaser.Scene, parts: TightGameOverParts, uiScale: number): void {
+export function layoutGameOver(scene: Phaser.Scene, parts: GameOverParts, uiScale: number): void {
   const { width, height } = scene.scale;
   const { panel, boxes } = parts;
   const centerX = panel.x;
@@ -150,7 +150,10 @@ export function layoutTightGameOver(scene: Phaser.Scene, parts: TightGameOverPar
   for (const o of scrolling) (o as Movable).setScrollFactor(1);
 
   const barH = 62;
-  const barY = Math.min(y + 4 + barH / 2, height - barH / 2);
+  // The camera moves the page, so what is still flying to its place stays in step.
+  const spare = Math.max(0, height - (y + 4 + barH));
+  scene.cameras.main.scrollY = -Math.floor(spare / 2);
+  const barY = Math.min(y + 4 + barH / 2 + Math.floor(spare / 2), height - barH / 2);
   scene.add.rectangle(width / 2, barY, width, barH, COLORS.BG_DARK, 1)
     .setName('sticky-bar')
     .setScrollFactor(0)
