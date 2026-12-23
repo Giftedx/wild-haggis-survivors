@@ -4,7 +4,7 @@
 
 ## Active
 
-No active implementation plans are currently parked here.
+- [`2026-12-23-new-game-at-wild.md`](2026-12-23-new-game-at-wild.md) — Draft. Put the new game (`brae/`) at `/wild/` and move the Phaser game to `/wild-survivors/`.
 
 ## Archived
 

@@ -1,0 +1,84 @@
+# Put the new game at /wild/ and keep the old one playable
+
+> **STATUS:** Draft — nothing here is built or deployed yet. The switch itself waits for the owner's word (step 5).
+
+**Goal.** `ha.ggis.xyz/wild` opens the new game (`brae/`). The current Phaser game moves to its own address with every save intact. Returning players land in the new game by themselves, and the switch can be undone in minutes.
+
+## Decisions for the owner
+
+| Question | Recommendation |
+|---|---|
+| What is the new game called? | **Wild Haggis.** The old one keeps "Wild Haggis Survivors", so the two are easy to tell apart. |
+| Where does the old game live? | **`/wild-survivors/`**, linked from the new title screen. |
+| Do old unlocks carry over? | **No.** The games share no numbers. Old saves stay where they are and the old game keeps using them. |
+| When do we switch? | After the owner has played the new game on a real phone and a real computer and is happy with it. |
+
+## What could go wrong
+
+1. **Returning players would never see the new game.** The old game installs a service worker that serves its own saved copy of the page. The hub answers any missing file under `/wild/` with the game's page, so without a new `/wild/sw.js` the browser's update check gets HTML, fails, and keeps the old worker. Tried here on 2026-12-23 in Chromium, with a small server copying the hub's rule: with no new worker, three visits out of three still opened the old game. With a new worker at the same address, the first visit changed over within six seconds and later visits opened the new game directly, offline too. **The new build must ship `/wild/sw.js`.**
+2. **The old game must sit outside `/wild/`.** At `/wild/classic/` the new game's worker would answer for it. `/wild-survivors/` avoids that.
+3. **Saves are safe if the site stays the same.** Browser storage belongs to `ha.ggis.xyz`, not to a path, so the old game at `/wild-survivors/` reads `whs_save`, `whs_meta_save` and `whs_game_settings` as before. The new game only uses `brae.*`. It must never clear storage.
+4. **Shared run links break.** Links already sent look like `/wild/?run=…&v=…`. The new game has to pass those on to `/wild-survivors/` with the query intact.
+5. **An open old tab reloads at the switch.** The old game already does this on every deploy, so someone mid-run loses that run.
+6. **Installed copies change.** Anyone who installed the old game has an icon that opens `/wild/`, so it will open the new one.
+
+## Steps
+
+### 1. Make the new game ready (`brae/`)
+
+Must have before the switch:
+
+- [ ] Owner plays both moors on a real phone and a real computer. Fix what feels wrong. Measure frame rate there; so far it has only run on a software renderer.
+- [ ] Tune the hardest setting. The best stand-in player won 0 of 8 dreich days in the Cauld Corrie.
+- [ ] Slow the warning blink on enemies about to charge. It runs at about 4 a second (`brae/src/render/view.ts`, `sim.time * 26`). The usual safety limit is 3.
+- [ ] Add a "Reduce flashing" setting, on by default as in the old game.
+- [ ] Add key remapping, and larger text for the HUD and messages.
+- [ ] Offer the old game when WebGL is missing. Today that is a dead end.
+- [ ] Decide the Scots language option. The old game has a full Scots translation and the new one has none. Recommendation: switch without it, and say so in the release note.
+
+Can follow later: assist mode, colour-blind filters, captions, more moors and haggis.
+
+### 2. Make the new build fit for `/wild/`
+
+- [ ] Production base `/wild/`. Leave the one-file page build as it is.
+- [ ] Service worker at `/wild/sw.js`, manifest with id and scope `/wild/`, icons, description and share picture.
+- [ ] Pass on `?run=` links (risk 4).
+- [ ] "The old game" link on the title screen.
+- [ ] Keep the changeover trial from risk 1 as a test: visit with the old build, swap, visit again, expect the new game and an untouched old save.
+- [ ] Add `brae/` checks to the root `npm run ci`. GitHub Actions is switched off for this repository, so these run by hand until the owner turns it back on.
+
+### 3. Move the old game
+
+- [ ] Let its base path be set at build time, default `/wild/` until the switch, then `/wild-survivors/`. Touches `vite.config.ts` (base, manifest id, scope and start address), `index.html` and `playwright.config.ts`.
+- [ ] Fix the freeze on a second run: a shared effects pool outlives its scene (`Projectile.fxPool`, set in `src/systems/WeaponSystem.ts`).
+- [ ] Add a line on its menu pointing to the new game.
+- [ ] After that, fixes only. The code stays where it is in this repository.
+
+### 4. Change the hub (`Giftedx/ha-ggis-hub`, a separate pull request there)
+
+- [ ] `scripts/game-mounts.mjs`: `/wild/` builds from `../wild-haggis-survivors/brae`, and a new `/wild-survivors/` builds from `../wild-haggis-survivors`. `build:all` has to build and copy both.
+- [ ] `public/_redirects`: a `/wild-survivors/*` rule above the hub's catch-all.
+- [ ] `public/_headers`: the same caching for `/wild-survivors/` assets, worker and manifest as `/wild/` has. Its worker must always revalidate.
+- [ ] `scripts/check-production.mjs` looks for the words "Wild Haggis Survivors" at `/wild/` and will fail on the new name. Update it, and add the new route there, in `verify-dist.mjs`, `write-version-manifest.mjs` and the matching tests.
+- [ ] `src/games/registry.ts` and the new 3D hub's door sign: new name.
+
+### 5. Rehearse, then switch
+
+- [ ] Deploy both games to a Cloudflare preview address. Check there: both games load under the hub's security rules, saves survive a reload, the bothy button works both ways, a `?run=` link lands in the old game, and both work offline.
+- [ ] Repeat on an iPhone and an Android phone, with the old game installed first. Safari handles service workers its own way and has not been tried.
+- [ ] Note the current production deployment's ID.
+- [ ] **Owner says go.** Deploy, then run the hub's `pnpm run production:check`.
+- [ ] Open the live site in a browser that last saw the old game.
+
+**Undo.** Roll back to the noted deployment in Cloudflare Pages. The old build carries its own `/wild/sw.js`, so it should take over again the same way; include that in the rehearsal. New-game progress stays in the browser for next time.
+
+### 6. Afterwards
+
+- [ ] Update `README.md`, `docs/PRD.md` and `CLAUDE.md` to describe the new game first.
+- [ ] Record the decision as an ADR.
+
+## Not checked
+
+- The live site. This session's network blocks `ha.ggis.xyz`, so the current setup is taken from the hub repository's `docs/DEPLOYMENT.md` and scripts at `de3221a`.
+- How many people play the old game or have it installed.
+- Whether the older `wild-haggis-survivors.pages.dev` address is still up. `scripts/live-site-check.mjs` still points at it. Saves made there belong to that address and do not appear on `ha.ggis.xyz`.
