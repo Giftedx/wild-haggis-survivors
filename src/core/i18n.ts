@@ -59,6 +59,10 @@ export function ensureLocaleReady(key: LocaleKey): Promise<void> {
     scsLoadPromise = import('./i18n.scs').then((m) => {
       scsOverlay = m.SCS_STRINGS;
       return scsOverlay;
+    }, (err: unknown) => {
+      // English shows in the meantime. The next call can try again.
+      scsLoadPromise = null;
+      throw err;
     });
   }
   return scsLoadPromise.then(() => undefined);
@@ -84,7 +88,7 @@ export const LOCALES: Readonly<Record<LocaleKey, LocaleTree>> = {
  */
 export function setLocale(key: LocaleKey): void {
   activeLocale = key;
-  if (key === 'scs') void ensureLocaleReady('scs');
+  if (key === 'scs') ensureLocaleReady('scs').catch(() => undefined);
 }
 
 /** Read the active locale. */

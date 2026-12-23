@@ -82,8 +82,7 @@ export default defineConfig({
       // Skip the lazy-loaded Scots overlay chunk from precache. English-only
       // players (the default locale) never download `i18n.scs-*.js`; Scots
       // users fetch it on demand via the dynamic `import('./i18n.scs')` in
-      // `ensureLocaleReady` and workbox's default runtime caching keeps it
-      // warm on repeat activations.
+      // `ensureLocaleReady`, and the runtime rule below keeps it for offline play.
       // Dev/tool scenes are also lazy-loaded only when explicitly requested
       // (`?export`, `?devScenes=1`, or dev hotkeys), so keep them out of
       // the install-time production cache.
@@ -92,6 +91,13 @@ export default defineConfig({
           '**/i18n.scs-*.js',
           '**/CombinationsPreviewScene-*.js',
           '**/SpriteExportScene-*.js',
+        ],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/i18n\.scs-[^/]*\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'locale', expiration: { maxEntries: 2 } },
+          },
         ],
       },
       // SW scope + manifest must stay inside the base sub-path so the hub

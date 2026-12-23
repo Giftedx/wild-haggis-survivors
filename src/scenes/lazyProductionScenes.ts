@@ -115,17 +115,22 @@ async function loadProductionSceneClass(key: LazyProductionSceneKey): Promise<Sc
  * 2026-04-29 e2e suite — MainMenu lazy-load failed with `Loading module
  * from "…MainMenuScene-*.js" was blocked because of a disallowed MIME
  * type ("")` on the firefox long-session-smoke). A 250 ms-backoff retry
- * clears the transient case in practice; permanent failures still
- * surface to the existing catch block + console.error trail.
+ * clears the transient case in practice.
+ *
+ * After that it keeps trying, because the scene that asked for this one has
+ * already stopped: giving up would leave a blank screen after a short loss
+ * of the network.
  */
 async function loadProductionSceneClassWithRetry(
   key: LazyProductionSceneKey,
 ): Promise<SceneClass> {
-  try {
-    return await loadProductionSceneClass(key);
-  } catch {
-    await new Promise((r) => setTimeout(r, 250));
-    return loadProductionSceneClass(key);
+  for (let waitMs = 250; ; waitMs = Math.min(waitMs * 2, 4000)) {
+    try {
+      return await loadProductionSceneClass(key);
+    } catch (err) {
+      console.error(`[lazyProductionScenes] Failed to load ${key}, trying again`, err);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
   }
 }
 
@@ -149,10 +154,6 @@ async function ensureLazyProductionScene(
       if (!manager.getScene(key)) {
         manager.add(key, SceneClass, false);
       }
-    })
-    .catch((err) => {
-      console.error(`[lazyProductionScenes] Failed to load ${key}`, err);
-      throw err;
     })
     .finally(() => {
       loading?.delete(key);
