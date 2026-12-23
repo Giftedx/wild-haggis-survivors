@@ -41,6 +41,7 @@ Can follow later: assist mode, colour-blind filters, captions, more moors and ha
 ### 2. Make the new build fit for `/wild/`
 
 - [ ] Production base `/wild/`. Leave the one-file page build as it is.
+- [ ] Pick up new versions on the title screen, never in the middle of a run.
 - [ ] Service worker at `/wild/sw.js`, manifest with id and scope `/wild/`, icons, description and share picture.
 - [ ] Pass on `?run=` links (risk 4).
 - [ ] "The old game" link on the title screen.
@@ -70,7 +71,7 @@ Can follow later: assist mode, colour-blind filters, captions, more moors and ha
 - [ ] **Owner says go.** Deploy, then run the hub's `pnpm run production:check`.
 - [ ] Open the live site in a browser that last saw the old game.
 
-**Undo.** Roll back to the noted deployment in Cloudflare Pages. The old build carries its own `/wild/sw.js`, so it should take over again the same way; include that in the rehearsal. New-game progress stays in the browser for next time.
+**Undo.** Roll back to the noted deployment in Cloudflare Pages. The old build carries its own `/wild/sw.js`, so it takes over again. In the same trial that took one extra visit: the first still opened the new game and the second opened the old one, save intact. New-game progress stays in the browser for next time.
 
 ### 6. Afterwards
 
