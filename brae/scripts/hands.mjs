@@ -305,8 +305,8 @@ await check('the picture fits however the window is turned', async (page) => {
   await run(page);
   for (const [width, height] of [[400, 640], [900, 300], [320, 320], [640, 400]]) {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(250);
-    const fine = await page.evaluate(() => { const c = document.querySelector('#moor'); const r = c.getBoundingClientRect(); return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && Math.abs(c.width / c.height - innerWidth / innerHeight) < 0.02; });
+    // It follows on the next frame, which can be a while coming on a slow machine.
+    const fine = await page.waitForFunction(() => { const c = document.querySelector('#moor'); const r = c.getBoundingClientRect(); return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && Math.abs(c.width / c.height - innerWidth / innerHeight) < 0.02; }, null, { timeout: 5000 }).then(() => true, () => false);
     if (!fine) return false;
   }
   // Minimised, some browsers say there is no window at all.
