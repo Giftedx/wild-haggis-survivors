@@ -22,7 +22,7 @@ export const jobsOf = (keys: Keys): Record<string, Job> => ({
 /** Two at the one keyboard: his keys are his, and his pal has the arrows, or WASD if the arrows are taken. */
 export function pairOf(keys: Keys): { mine: Record<string, Job>; pals: Record<string, Job>; mineSay: string; palsSay: string } {
   const mine: Record<string, Job> = Object.fromEntries((Object.keys(JOBS) as Job[]).map((j) => [keys[j][0], j]));
-  const arrows = { move: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }, leap: ['Enter', 'ShiftRight'], say: 'the arrow keys to run, Enter to leap' };
+  const arrows = { move: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }, leap: ['Enter', 'ShiftRight'], say: 'Arrow keys to run, Enter to leap' };
   const letters = { move: { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' }, leap: ['ShiftLeft', 'KeyQ'], say: 'WASD to run, left Shift to leap' };
   const free = (s: typeof arrows | typeof letters): boolean => Object.keys(s.move).every((k) => !mine[k]);
   const set = free(arrows) || !free(letters) ? arrows : letters;

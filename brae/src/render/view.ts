@@ -565,6 +565,7 @@ export class View {
     }
 
     this.world.mow(this.focus.x, this.focus.z, this.sight);
+    this.world.haze(scene === 'title' ? 1 : this.dist);
     this.world.follow(this.focus.x, this.focus.y, this.focus.z, this.camera.position);
     const px = this.renderer.getDrawingBufferSize(size).y;
     const k = px / (2 * Math.tan((this.camera.fov * Math.PI) / 360));

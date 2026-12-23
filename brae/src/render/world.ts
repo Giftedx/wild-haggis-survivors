@@ -495,16 +495,34 @@ function dyke(place: Place): THREE.Group {
       const near = gap(a);
       if (near < 2.9) continue;
       const wild = Math.sin(i * 12.9) * 0.5 + 0.5;
+      const luck = Math.sin(i * 78.2) * 0.5 + 0.5;
+      if (place.tidal) {
+        // Down here it is old posts, to hold the beach where it is.
+        if (i % 2 || luck > 0.86) continue;
+        const [x, z] = [Math.cos(a) * EDGE, Math.sin(a) * EDGE];
+        const h = 1.7 + wild * 0.8;
+        parts.push(capped(new THREE.CylinderGeometry(0.17, 0.2, h, 6).rotateX((wild - 0.5) * 0.2).rotateZ((luck - 0.5) * 0.2).translate(x, g.height(x, z) + h / 2 - 0.2, z), 0x6d5a48, 0x9b8a72, 0.5));
+        continue;
+      }
       // A bit has come down here and there, as they do.
       const fallen = near > 5 && Math.sin(i * 0.31) + Math.sin(i * 0.113) > 1.5;
-      for (let k = 0; k < (fallen ? 1 : 3); k++) {
-        const r = EDGE + (k === 2 ? 0 : Math.sin(i * 7 + k) * 0.08) + (fallen ? wild * 0.8 : 0);
-        const at = a + ((k % 2) * 0.5) / n * Math.PI * 2;
-        const x = Math.cos(at) * r;
-        const z = Math.sin(at) * r;
-        const stone = new THREE.IcosahedronGeometry(1, 0).scale(k === 2 ? 0.34 : 0.52, k === 2 ? 0.5 : 0.36, 0.95 + wild * 0.12).rotateX(wild * 0.5 * (k + 1)).rotateY(-at).translate(x, g.height(x, z) + 0.16 + k * 0.42, z);
-        parts.push(capped(stone, grey[(i * 5 + k * 3) % 3]!, k === 2 || fallen ? cap : grey[(i + k) % 3]!, 0.62));
+      const stone = (along: number, out: number, up: number, long: number, high: number, deep: number, turn: number, c: number, on = c): void => {
+        const at = a + along / EDGE;
+        const r = EDGE + out;
+        const [x, z] = [Math.cos(at) * r, Math.sin(at) * r];
+        parts.push(capped(new THREE.BoxGeometry(deep, high, long).rotateX(turn).rotateY(-at).translate(x, g.height(x, z) + up, z), c, on, 0.4));
+      };
+      const hue = (k: number): number => grey[Math.floor(Math.abs(Math.sin(i * 3.7 + k * 9.1)) * 2.99)]!;
+      if (fallen) {
+        stone(0, wild * 1.4 - 0.7, 0.16, 0.9, 0.4, 0.6, wild, hue(0), cap);
+        stone(0.7, 0.5 - luck, 0.12, 0.6, 0.34, 0.5, luck, hue(1), cap);
+        continue;
       }
+      // Two courses, each stone over the gap below, then the cope standing up along the top.
+      stone(0, 0, 0.2, 1.42 + wild * 0.08, 0.5, 0.86, (wild - 0.5) * 0.05, hue(0));
+      stone(0.75, 0, 0.64, 0.86 + luck * 0.6, 0.42, 0.7, (luck - 0.5) * 0.08, hue(1));
+      stone(-0.05 + wild * 0.2, 0, 0.62, 0.4, 0.36, 0.66, 0, hue(2));
+      for (const k of [0, 1, 2]) stone(k * 0.5, 0, 1.02, 0.36, 0.44 + ((wild * 7 + k * 0.37) % 1) * 0.16, 0.62, 0.16, hue(3 + k), cap);
     }
     for (const o of open) for (const k of [-1, 1]) {
       const at = o + (k * 2.7) / EDGE;
@@ -857,6 +875,13 @@ export class World {
     u.uPx!.value = px;
   }
 
+  /** Haze starts beyond him, however far back the picture is taken from. */
+  haze(back: number): void {
+    const k = Math.max(1, back / 1.12);
+    this.fog.near = 40 * k;
+    this.fog.far = 125 * k;
+    for (const m of [this.loch, this.streams]) if (m) ((m.material as THREE.ShaderMaterial).uniforms.uFar!.value as THREE.Vector2).set(this.fog.near, this.fog.far);
+  }
   follow(x: number, y: number, z: number, camera: THREE.Vector3): void {
     this.dome.position.copy(camera);
     // Snap the shadow camera to its own texels, or every edge shimmers as you run.

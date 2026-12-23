@@ -1,7 +1,9 @@
 /** The star: one round animal, two short legs, two long ones, and real fur. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BreedId } from '../sim/data.ts';
 import { lin, shared } from './glsl.ts';
+import { paintedGeometry } from './world.ts';
 
 const BODY: [number, number, number] = [0.74, 0.64, 0.92];
 interface Look {
@@ -109,16 +111,22 @@ export class HaggisModel {
       to.add(o);
       return o;
     };
+    /** Several shapes and colours that never move apart, drawn as one. */
+    const solid = (all: readonly (readonly [THREE.BufferGeometry, number])[], x: number, y: number, z: number, to: THREE.Object3D = this.parts): THREE.Mesh =>
+      add(mergeGeometries(all.map(([g, c]) => paintedGeometry(g, c)))!, new THREE.MeshLambertMaterial({ vertexColors: true }), x, y, z, to);
     // Facing +z, so his right is -x.
     for (const [at, z, phase] of [[-1, 0.42, 0], [-1, -0.42, Math.PI], [1, 0.42, Math.PI], [1, -0.42, 0]] as const) {
       const pivot = new THREE.Group();
       pivot.position.set(at * 0.44 * wide, -0.3, z * deep);
       const len = at * side < 0 ? look.short : look.long;
-      add(new THREE.CylinderGeometry(0.16, 0.15, len * 0.45, 8).translate(0, -len * 0.22, 0), lam(look.leg), 0, 0, 0, pivot);
-      add(new THREE.CylinderGeometry(0.17, 0.12, len * 0.6, 8).translate(0, -len * 0.68, 0), lam(look.feet ? look.leg : HOSE), 0, 0, 0, pivot);
-      add(new THREE.CylinderGeometry(0.19, 0.18, 0.09, 8).translate(0, -len * 0.4, 0), lam(FLASH), 0, 0, 0, pivot);
-      if (look.feet) add(new THREE.CylinderGeometry(0.34, 0.12, 0.09, 5, 1, false, 0, Math.PI).rotateY(-Math.PI / 2).scale(0.8, 1, 1.25), lam(look.feet), 0, -len, -0.02, pivot);
-      else add(new THREE.SphereGeometry(0.19, 8, 6).scale(1, 0.6, 1.4), lam(0x3a2418), 0, -len, 0.06, pivot);
+      solid([
+        [new THREE.CylinderGeometry(0.16, 0.15, len * 0.45, 8).translate(0, -len * 0.22, 0), look.leg],
+        [new THREE.CylinderGeometry(0.17, 0.12, len * 0.6, 8).translate(0, -len * 0.68, 0), look.feet ? look.leg : HOSE],
+        [new THREE.CylinderGeometry(0.19, 0.18, 0.09, 8).translate(0, -len * 0.4, 0), FLASH],
+        look.feet
+          ? [new THREE.CylinderGeometry(0.34, 0.12, 0.09, 5, 1, false, 0, Math.PI).rotateY(-Math.PI / 2).scale(0.8, 1, 1.25).translate(0, -len, -0.02), look.feet]
+          : [new THREE.SphereGeometry(0.19, 8, 6).scale(1, 0.6, 1.4).translate(0, -len, 0.06), 0x3a2418],
+      ], 0, 0, 0, pivot);
       this.parts.add(pivot);
       this.legs.push({ pivot, phase });
     }
@@ -129,28 +137,32 @@ export class HaggisModel {
       const e = new THREE.Group();
       e.position.set(s * 0.31, 0.5 * tall, 0.64 * deep);
       add(new THREE.SphereGeometry(0.31, 16, 12), white, 0, 0, 0, e);
-      add(new THREE.SphereGeometry(0.17, 12, 10), black, -s * 0.03, 0.08, 0.2, e);
-      add(new THREE.SphereGeometry(0.06, 6, 6), glint, 0.06, 0.21, 0.31, e);
+      add(new THREE.SphereGeometry(0.17, 12, 10), black, -s * 0.03, 0.08, 0.2, e).castShadow = false;
+      add(new THREE.SphereGeometry(0.06, 6, 6), glint, 0.06, 0.21, 0.31, e).castShadow = false;
       const lid = add(new THREE.SphereGeometry(0.33, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(look.lid), 0, 0, 0, e);
+      lid.castShadow = false;
       this.lids.push(lid);
       this.eyes.push(e);
       this.parts.add(e);
     }
-    add(new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.9), lam(0xe8927c), 0, 0.12, 0.98 * deep);
-    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.04, 6, 5), black, s * 0.08, 0.15, 0.98 * deep + 0.17);
+    solid([
+      [new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.9), 0xe8927c],
+      ...[-1, 1].map((s) => [new THREE.SphereGeometry(0.04, 6, 5).translate(s * 0.08, 0.03, 0.17), 0x120c0a] as const),
+    ], 0, 0.12, 0.98 * deep);
     // A bonnet with a bright toorie, so you can find him in any crowd.
     const hat = new THREE.Group();
     hat.position.set(-0.04 * side, 0.72 * tall, 0.06);
     hat.rotation.set(-0.2, 0, 0.2 * side);
-    add(new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), lam(look.band), 0, 0, 0, hat);
-    add(new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1), lam(look.hat), 0.03, 0.12, 0, hat);
+    solid([[new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), look.band], [new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1).translate(0.03, 0.12, 0), look.hat]], 0, 0, 0, hat);
     add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
     if (feather) {
       const quill = new THREE.Group();
       quill.position.set(-0.36 * side, 0.12, -0.05);
       quill.rotation.set(-0.5, 0, 0.42 * side);
-      add(new THREE.SphereGeometry(0.1, 8, 10).scale(0.35, 4.4, 1), lam(0x8a4a1e), 0, 0.42, 0, quill);
-      for (const k of [0, 1, 2]) add(new THREE.SphereGeometry(0.1, 8, 6).scale(0.42, 0.5, 1.02 - k * 0.14), lam(0xf4ead0), 0, 0.32 + k * 0.17, 0, quill);
+      solid([
+        [new THREE.SphereGeometry(0.1, 8, 10).scale(0.35, 4.4, 1).translate(0, 0.42, 0), 0x8a4a1e],
+        ...[0, 1, 2].map((k) => [new THREE.SphereGeometry(0.1, 8, 6).scale(0.42, 0.5, 1.02 - k * 0.14).translate(0, 0.32 + k * 0.17, 0), 0xf4ead0] as const),
+      ], 0, 0, 0, quill);
       hat.add(quill);
     }
     this.parts.add(hat);

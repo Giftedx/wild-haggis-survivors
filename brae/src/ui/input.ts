@@ -45,6 +45,8 @@ export class Controls {
   /** What he was last played with, so the words on screen can match. */
   hands: 'keys' | 'touch' | 'pad' = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   onHands: () => void = () => {};
+  /** Where he is on the screen, so the mouse can lead him from there. */
+  him: () => { x: number; y: number } | null = () => null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.set(KEYS, false);
@@ -85,14 +87,13 @@ export class Controls {
       }
       const mouse = e.pointerType === 'mouse';
       h.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, mouse, from: performance.now(), far: 0 };
-      if (mouse) this.point(h, e);
       try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     });
     canvas.addEventListener('pointermove', (e) => {
       for (const h of this.both) {
         const s = h.stick;
         if (!s || s.id !== e.pointerId) continue;
-        if (s.mouse) { this.point(h, e); continue; }
+        if (s.mouse) { s.x = e.clientX; s.y = e.clientY; continue; }
         s.dx = (e.clientX - s.x) / REACH;
         s.dy = (e.clientY - s.y) / REACH;
         const n = Math.hypot(s.dx, s.dy);
@@ -141,14 +142,6 @@ export class Controls {
   private get halves(): boolean {
     return this.pair && !pads().length;
   }
-  private point(h: Hand, e: PointerEvent): void {
-    const s = h.stick!;
-    const x = e.clientX - innerWidth / 2;
-    const y = e.clientY - innerHeight * 0.53;
-    const n = Math.max(40, Math.hypot(x, y));
-    s.dx = x / n;
-    s.dy = y / n;
-  }
   leap(): void {
     this.both[0].leap();
   }
@@ -185,9 +178,15 @@ export class Controls {
       x += way?.[0] ?? 0;
       z += way?.[1] ?? 0;
     }
-    if (h.stick) {
-      x = h.stick.dx;
-      z = h.stick.dy;
+    const s = h.stick;
+    if (s?.mouse) {
+      const at = this.him() ?? { x: innerWidth / 2, y: innerHeight * 0.53 };
+      const n = Math.max(40, Math.hypot(s.x - at.x, s.y - at.y));
+      x = (s.x - at.x) / n;
+      z = (s.y - at.y) / n;
+    } else if (s) {
+      x = s.dx;
+      z = s.dy;
     }
     let press = false;
     const p = this.padFor(who);

@@ -300,6 +300,7 @@ async function start(): Promise<void> {
   ui.onPause = pause;
   ui.onLeap = () => controls.leap();
   controls.onTouch = () => { if (!ui.touch) ui.setTouch(true); };
+  controls.him = () => view.where(sim.x, sim.y + 0.8, sim.z);
   controls.onHands = () => { ui.pad = controls.hands === 'pad'; };
   controls.onPad = (b) => {
     if (b === 'start') state === 'paused' ? resume() : pause();
@@ -362,7 +363,7 @@ async function start(): Promise<void> {
 
   /** The way to the nearest hill, till he has been round one. Only for somebody who has never done it. */
   const signpost = (): { x: number; y: number; hidden: boolean; hill: true } | null => {
-    if (done.length || sim.stats.laps || sim.hill >= 0 || state === 'title') return null;
+    if (done.length || sim.pal || sim.stats.laps || sim.hill >= 0 || state === 'title') return null;
     const near = [...sim.hills].sort((a, b) => Math.hypot(a.x - sim.x, a.z - sim.z) - Math.hypot(b.x - sim.x, b.z - sim.z))[0]!;
     return { ...view.toward(near.x, sim.ground.height(near.x, near.z) + 2, near.z), hill: true };
   };

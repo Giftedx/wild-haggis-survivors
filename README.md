@@ -19,6 +19,8 @@ You play a wild haggis with one famously uneven set of legs, so every input drif
 
 Built with **Phaser 4** + **TypeScript** + **Vite**. The game draws every sprite in code at boot. It ships no external image assets. The game ships 28 haggis variants, 36 weapons with 20 evolution recipes, and 25 biomes with their own hazards. Every run carries a seed, so finished runs replay deterministically. A procedural Highland music engine plays the score. A Scots translation ships behind CI parity fences.
 
+A new 3D game is being made beside this one, in [`brae/`](brae/README.md). It is not on the site yet.
+
 ## A wee look
 
 | | |

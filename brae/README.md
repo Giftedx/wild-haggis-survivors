@@ -14,6 +14,7 @@ The common haggis has short legs on the right and long legs on the left. Run rou
 - **Great weapons.** A full weapon and the right thing in the other pocket make it great: seven weapons, seven partners. The cards say which go together.
 - **Places to go.** Gran leaves a pie on the step when you need mending. Go once round the standing stones and they offer one bargain a run, for a price.
 - **Today's run.** One haggis, one moor and one odd rule, the same for everybody till midnight where they are. It turns up on the title once something is ticked off Gran's list.
+- **Two of you.** Two haggis on one screen with their short legs on opposite sides, so they run opposite ways round the same hill. Meet round the back and that's once round, in half the time. Two at a keyboard, a gamepad each, or half a tablet each. Health, cards and fires are shared, and more folk come. No best times, ghosts or today's run for two.
 - **Dare a pal.** Every result has a link in it. Whoever opens it gets the same moor, haggis and luck, with your ghost running beside them. The whole run is in the link itself, so nothing is stored anywhere. A second go at today's run is against your own best.
 - **Your first go.** Till you have been once round a hill, or for the first 75 seconds, folk turn up slowly and the midges keep away. An arrow points to the nearest hill and a line at a time says what is what.
 - **Comfort.** Works with keys, touch or a gamepad, menus included. Gentle going halves the hurt. Reduced flashing is on from the start. There are also larger text, keys you can change, shake and buzz off, and full screen.
@@ -25,9 +26,9 @@ Run these from this folder. They need Node 22.18 or later.
 
 - `npm install`, then `npm run dev` to play at `localhost:3001/wild/`
 - `npm test` for the rules
-- `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins` or `-- 24 strand drookit`, and `dreich` for a hard day
+- `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins` or `-- 24 strand drookit`, `dreich` for a hard day, and `pair` for two of them
 - `npm run shake -- 60` to throw a minute of senseless play at the rules and stop at the first thing that makes no sense, with the seed to see it again
-- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has five parts, `home`, `away`, `detours`, `shore` and `dares`: `node scripts/playtest.mjs phone '' detours` runs one of them
+- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has six parts, `home`, `away`, `detours`, `shore`, `dares` and `two`: `node scripts/playtest.mjs phone '' detours` runs one of them
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
 - `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
@@ -36,6 +37,7 @@ Run these from this folder. They need Node 22.18 or later.
 ## Keeping it quick
 
 - The colour of the ground is worked out once, when a moor is built, and drawn into a big picture (`src/render/bake.ts`). Every frame after that just looks it up.
+- Roads, paths and burns are lists of points in `src/sim/terrain.ts`, drawn into that same picture by `src/render/tracks.ts`. They are only for looks.
 - Grass isn't stored anywhere. Each tuft works out its own place from its number, and only the squares of moor in sight are drawn. It is lit at the corners of each blade.
 - Glow and grading are our own short chain of passes (`src/render/post.ts`), not the Three.js composer.
 - Every shader is built behind the title, the boss's too. If one is built during a run, the game stutters. `npm run speed` counts those.
@@ -46,6 +48,7 @@ Run these from this folder. They need Node 22.18 or later.
 ## Layout
 
 - `src/sim/` is the game: hills, legs, crowd, weapons, bosses, Gran's list. It has no graphics in it and runs under plain Node. The same seed and the same input always give the same run.
+- Two at once: every rule is written for one haggis. `Sim.pal` holds everything that belongs to the other one, and `sim.each()` and `sim.asPal()` swap them over so the same rules run for both. Anything new that belongs to one haggis has to go in `Runner` and `OWN` in `sim.ts`.
 - `src/sim/tide.ts` is the sea. `src/sim/visits.ts` is Gran's door and the standing stones. `src/sim/daily.ts` works out today's run from the date.
 - `src/sim/ghost.ts` packs a run into a link and unpacks it, trusting nothing it is given. `rough.ts` is the senseless play.
 - `src/sim/data.ts` holds every number worth tuning, and the card text.

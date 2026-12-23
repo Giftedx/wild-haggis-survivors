@@ -2,7 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
- *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours, shore or dares
+ *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours, shore, dares or two
  * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -428,6 +428,78 @@ async function dares(name, options) {
   c.finish();
 }
 
+/** Two people, one screen: each with their own keys or their own half of the glass. */
+async function two(name, options) {
+  const { page, check, get, until, shot, finish } = await open(name, options, { 'brae.deeds': ['cairn'] });
+  const { width, height } = page.viewportSize();
+  await page.click('.title >> text=Two of you');
+  check('the sheet for two fits', await get(() => { const r = document.querySelector('.two').getBoundingClientRect(); const b = document.querySelector('.two .btn').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }));
+  await shot('two');
+  await page.click('.two .btn');
+  check('two of them set off', await until(() => brae.state === 'play' && brae.sim.pal && brae.sim.time > 0.2));
+  await get(() => { brae.sim.hp = brae.sim.maxHp = 1e6; });
+  const cdp = options.hasTouch && await page.context().newCDPSession(page);
+  const down = new Set();
+  /** Steers them both, with what they would really have in their hands. */
+  const steer = async (ways) => {
+    if (cdp) {
+      const at = [[width * 0.25, height * 0.7], [width * 0.75, height * 0.7]];
+      const points = (k) => ways.map(([x, z], id) => ({ id, x: at[id][0] + x * 45 * k, y: at[id][1] + z * 45 * k }));
+      if (!down.size) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0) });
+      down.add('glass');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(1) });
+      return;
+    }
+    const sets = [['KeyD', 'KeyA', 'KeyS', 'KeyW'], ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']];
+    const want = new Set(ways.flatMap(([x, z], i) => [x > 0.35, x < -0.35, z > 0.35, z < -0.35].flatMap((on, k) => (on ? [sets[i][k]] : []))));
+    for (const k of down) if (!want.has(k)) { await page.keyboard.up(k); down.delete(k); }
+    for (const k of want) if (!down.has(k)) { await page.keyboard.down(k); down.add(k); }
+  };
+  const letGo = async () => {
+    if (cdp && down.size) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    else for (const k of down) await page.keyboard.up(k);
+    down.clear();
+  };
+  const t0 = Date.now();
+  while (Date.now() - t0 < 60000 && (await get(() => brae.sim.stats.meets)) === 0) {
+    const s = await get(() => { const { sim } = brae; sim.oatsOut.length = 0; const h = sim.hills[0]; return { state: brae.state, h: { x: h.x, z: h.z }, who: [sim, sim.pal].map((r) => ({ x: r.x, z: r.z, side: r.breed.side })) }; });
+    if (s.state === 'offer') { await letGo(); await page.waitForTimeout(450); await page.click('.card'); continue; }
+    await steer(s.who.map((r) => {
+      const [dx, dz] = [r.x - s.h.x, r.z - s.h.z];
+      const d = Math.hypot(dx, dz);
+      const pull = Math.max(-1, Math.min(1, (10.5 - d) * 0.35));
+      return d > 15 ? [-dx / d, -dz / d] : [(-dz / d) * r.side + (dx / d) * pull, (dx / d) * r.side + (dz / d) * pull];
+    }));
+    await page.waitForTimeout(40);
+  }
+  await shot('two-met');
+  await letGo();
+  check('meeting round the back lights the cairn', await get(() => brae.sim.lit[0] && brae.sim.stats.meets === 1));
+  while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
+  await until(() => !brae.sim.pal.airborne && brae.sim.pal.leapWait <= 0 && brae.sim.pal.tumble <= 0, 5000);
+  if (cdp) await page.touchscreen.tap(width * 0.8, height * 0.6);
+  else await page.keyboard.press('Enter');
+  check('the second one leaps by himself', await until(() => brae.sim.pal.airborne || brae.sim.pal.leapWait > 0, 5000) && await get(() => !brae.sim.airborne));
+  check('nobody is out of the picture', await get(() => [brae.sim, brae.sim.pal].every((r) => brae.view.where(r.x, r.y + 1, r.z))));
+  await get(() => brae.skip(75, 'sunwise'));
+  await page.waitForTimeout(700);
+  await shot('two-later');
+  while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
+  await get(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
+  await until(() => brae.state === 'over');
+  await page.waitForTimeout(450);
+  await shot('two-over');
+  check('the end says how often they met, and has no ghost to send', await get(() => { const t = document.querySelector('.end').textContent; return t.includes('Met round the back') && !t.includes('Dare'); }));
+  await page.click('.end >> text=Again');
+  check('Again is for two again', await until(() => brae.state === 'play' && brae.sim.pal));
+  await page.click('.round');
+  await page.click('text=End run');
+  await page.click('.title .btn');
+  check('and after that one can go out alone', await until(() => brae.state === 'play' && !brae.sim.pal && brae.sim.time > 0.2));
+  check('no best time was kept', await get(() => localStorage.getItem('brae.best') === null));
+  finish();
+}
+
 async function keys(page) {
   const down = new Set();
   return async (x, z) => {
@@ -464,7 +536,7 @@ const screens = {
   'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
   'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore, dares].filter((f) => !part || f.name === part).map((f) => f(name, o)));
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore, dares, two].filter((f) => !part || f.name === part).map((f) => f(name, o)));
 await Promise.all(runs);
 await browser.close();
 await server.close();

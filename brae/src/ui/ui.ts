@@ -544,7 +544,7 @@ export class Ui {
     const one = BREEDS[o.choice.breed];
     const two = BREEDS[one.side > 0 ? 'widdershins' : 'classic'];
     const say = pairOf(keys);
-    const box = el('div', 'sheet panel today two', `<h2>Two of you</h2><p class="hint">Your short legs are on opposite sides, so one of you runs round the hill one way and one the other. Meet round the back and the cairn lights in half the time.</p>`);
+    const box = el('div', 'sheet panel today two', `<h2>Two of you</h2><p class="hint">Your short legs are on opposite sides, so you go round a hill opposite ways. Meet round the back and it’s lit in half the time.</p>`);
     box.setAttribute('role', 'dialog');
     [one, two].forEach((b, i) => {
       const p = el('div', `who ${i ? 'blue' : 'gold'}`, `${portrait(b.id, o.have)}<p><strong>${b.name}</strong>Hill on your ${b.side > 0 ? 'right' : 'left'}<small></small></p>`);
@@ -552,7 +552,7 @@ export class Ui {
       p.querySelector('small')!.textContent = this.touch ? `Drag on the ${i ? 'right' : 'left'} half to run, tap it to leap` : i ? say.palsSay : say.mineSay;
       box.append(p);
     });
-    box.append(el('p', 'hint', `${this.touch ? 'Lay it flat between you, sideways on. ' : 'A gamepad goes to the second of you, or bring one each. '}One lot of health and one set of cards, and more folk come to look.`));
+    box.append(el('p', 'hint', `${this.touch ? 'Best sideways on, flat between you.' : 'A gamepad goes to the second of you, or bring one each.'} You share your health and your cards.`));
     const row = el('div', 'row');
     const go = el('button', 'btn', 'Run');
     go.onclick = o.onRun;
