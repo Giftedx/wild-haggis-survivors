@@ -3,8 +3,10 @@ import { ACTION_KEYS, type ActionKey, DEFAULT_KEYBINDINGS, DEFAULT_GAMEPAD_BINDI
 import { getSettingsManager } from '../core/SettingsManager';
 import { audio } from '../systems/AudioSystem';
 import { t } from '../core/i18n';
+import { COLORS_CSS } from '../config';
 import { addSceneBackdrop } from './sceneFade';
 import { createGameButton } from '../ui/gameButton';
+import { fitWidth, flowRows, installMenuScroll } from '../ui/smallScreen';
 import { resolveSettingsPalette } from './settingsPalette';
 import { formatKeyCode } from '../input/keyCodeDisplay';
 import { applyKeyRebind, type RebindSlot } from '../input/applyKeyRebind';
@@ -25,6 +27,10 @@ import {
 } from './settingsInputDomFocusActions';
 
 type CaptureKind = 'keyboard' | 'gamepad';
+
+/** Room for the longest action name, and for all four slots of a row, at scale 1. */
+const LABEL_W = 130;
+const SLOTS_W = 314;
 
 interface CaptureTarget {
   action: ActionKey;
@@ -68,6 +74,9 @@ export class SettingsInputScene extends Phaser.Scene {
   /** Same order as `buildSettingsInputDomFocusActions` — ghost rects for nav. */
   private t407Entries: GamepadMenuEntry[] = [];
   private hubKeyboardUnbind?: () => void;
+  private slotScale = 1;
+  /** Scroll position to go back to when a new binding draws the page again. */
+  private restartScroll = 0;
 
   constructor() {
     super({ key: 'SettingsInput' });
@@ -78,7 +87,7 @@ export class SettingsInputScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { width, height } = this.scale;
+    const { width } = this.scale;
     const { uiScale, highContrastUi } = this.settingsManager.load();
     this.uiScale = uiScale;
     this.hubKeyboardUnbind?.();
@@ -92,8 +101,9 @@ export class SettingsInputScene extends Phaser.Scene {
 
     addSceneBackdrop(this);
 
-    this.add
-      .text(width / 2, 40, t('ui.inputRebind.title'), {
+    const wrap = { width: (width - 24) / uiScale };
+    const title = this.add
+      .text(width / 2, 0, t('ui.inputRebind.title'), {
         fontFamily: 'monospace',
         fontSize: '22px',
         color: palette.titleColor,
@@ -102,45 +112,63 @@ export class SettingsInputScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScale(uiScale);
 
-    this.add
-      .text(width / 2, 72, t('ui.inputRebind.subtitle'), {
+    const subtitle = this.add
+      .text(width / 2, 0, t('ui.inputRebind.subtitle'), {
         fontFamily: 'monospace',
         fontSize: '13px',
         color: palette.subtitleColor,
+        align: 'center',
+        wordWrap: wrap,
       })
       .setOrigin(0.5, 0)
       .setScale(uiScale);
 
-    this.add
-      .text(width / 2, 94, t('ui.inputRebind.skill_hint'), {
+    const hint = this.add
+      .text(width / 2, 0, t('ui.inputRebind.skill_hint'), {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: palette.subtitleColor,
         align: 'center',
-        wordWrap: { width: Math.max(320, width - 80) },
+        wordWrap: wrap,
       })
       .setOrigin(0.5, 0)
       .setScale(uiScale);
+    const headerBottom = flowRows([[title], [subtitle], [hint]], 28, 7);
 
     // Status line — shows capture prompt / conflict warning. Starts empty.
+    // It stays on the screen, and the rows scroll under it.
     this.statusText = this.add
-      .text(width / 2, 118, '', {
+      .text(width / 2, headerBottom + 6, '', {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#ffd08a',
+        align: 'center',
+        wordWrap: wrap,
       })
       .setOrigin(0.5, 0)
-      .setScale(uiScale);
+      .setScale(uiScale)
+      .setBackgroundColor(COLORS_CSS.BLACK)
+      .setScrollFactor(0)
+      .setDepth(30);
 
-    let y = 148;
+    // Where a label and its slots do not fit side by side, the slots go under it.
+    const slotX = Math.round(width * 0.4);
+    const stacked = slotX - 41 * uiScale < 40 + LABEL_W * uiScale || slotX + 278 * uiScale > width - 8;
+    this.slotScale = stacked ? Math.min(uiScale, (width - 32) / SLOTS_W) : uiScale;
+    let y = headerBottom + 6 + Math.round(24 * uiScale);
     for (const action of ACTION_KEYS) {
-      this.renderActionRow(action, y, palette);
-      y += 48;
+      this.renderActionRow(action, y, stacked, palette);
+      y += stacked ? Math.round(24 * uiScale + 40 * this.slotScale) : Math.round(48 * uiScale);
     }
 
-    const backY = Math.min(y + 28, height - 40);
-    this.renderResetChip(backY, palette);
+    // The reset button sits beside BACK, or over it where they would touch.
+    const besideBack = width / 2 + 110 * uiScale + 8 < width - 150 - 65 * uiScale;
+    const resetY = y + Math.round(21 * uiScale) + 7;
+    const backY = besideBack ? resetY : resetY + Math.round(48 * uiScale);
+    this.renderResetChip(besideBack ? width - 150 : width / 2, resetY);
     this.renderBackButton(backY, uiScale);
+    installMenuScroll(this, { contentBottom: backY + 21 * uiScale + 12, start: this.restartScroll });
+    this.restartScroll = 0;
 
     // Global keyboard capture for rebinds.
     this.input.keyboard?.on('keydown', this.onKeydown);
@@ -150,6 +178,12 @@ export class SettingsInputScene extends Phaser.Scene {
 
     this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.handleSettingsInputShutdown, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleSettingsInputShutdown, this);
+  }
+
+  /** Draws the page again with the new bindings, at the place the player had scrolled to. */
+  private restartInPlace(): void {
+    this.restartScroll = this.cameras.main.scrollY;
+    this.scene.restart(returnTargetData(this.returnTo));
   }
 
   private readonly handleSettingsInputShutdown = (): void => {
@@ -164,6 +198,7 @@ export class SettingsInputScene extends Phaser.Scene {
   private renderActionRow(
     action: ActionKey,
     y: number,
+    stacked: boolean,
     palette: ReturnType<typeof resolveSettingsPalette>,
   ): void {
     const { width } = this.scale;
@@ -171,28 +206,32 @@ export class SettingsInputScene extends Phaser.Scene {
     const key = keyBindings[action];
     const pad = gamepadBindings[action];
 
-    this.add
-      .text(40, y, t(`ui.inputRebind.action.${action}`), {
+    const s = this.slotScale;
+    const slotX = stacked ? 16 + 41 * s : Math.round(width * 0.4);
+    const labelX = stacked ? 16 : 40;
+    const label = this.add
+      .text(labelX, y, t(`ui.inputRebind.action.${action}`), {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: palette.labelColor,
       })
       .setScale(this.uiScale);
+    fitWidth(label, stacked ? width - 32 : slotX - 41 * s - 8 - labelX);
 
-    const slotX = Math.round(width * 0.40);
-    this.renderKeySlotChip(action, 'primary', key.primary, slotX, y);
-    this.renderKeySlotChip(action, 'secondary', key.secondary ?? '', slotX + 90, y);
+    const slotY = stacked ? y + 22 * this.uiScale + 13 * s : y + 10 * this.uiScale;
+    this.renderKeySlotChip(action, 'primary', key.primary, slotX, slotY);
+    this.renderKeySlotChip(action, 'secondary', key.secondary ?? '', slotX + 90 * s, slotY);
 
     // Gamepad chips only render for actions with a default gamepad
     // binding (dash + pause). Movement actions rely on sticks / D-pad.
     if (pad) {
-      this.renderGamepadSlotChip(action, 'primary', pad.primary, slotX + 190, y);
+      this.renderGamepadSlotChip(action, 'primary', pad.primary, slotX + 185 * s, slotY);
       this.renderGamepadSlotChip(
         action,
         'secondary',
         pad.secondary ?? null,
-        slotX + 250,
-        y,
+        slotX + 245 * s,
+        slotY,
       );
     }
   }
@@ -237,20 +276,19 @@ export class SettingsInputScene extends Phaser.Scene {
 
   private drawSlotChip(
     cx: number,
-    y: number,
+    cy: number,
     w: number,
     label: string,
     capturing: boolean,
     onClick: () => void,
   ): void {
     const chipH = 26;
-    const cy = y + 10;
     const chip = this.add
       .rectangle(cx, cy, w, chipH, capturing ? 0x6a4a2a : 0x2d3e5a, 1)
       .setStrokeStyle(1.5, capturing ? 0xffaa55 : 0x4a6a8a, 0.9)
       .setInteractive({ useHandCursor: true })
       .setDepth(1);
-    chip.setScale(this.uiScale);
+    chip.setScale(this.slotScale);
 
     const txt = this.add
       .text(cx, cy, label, {
@@ -260,8 +298,9 @@ export class SettingsInputScene extends Phaser.Scene {
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
-      .setScale(this.uiScale)
+      .setScale(this.slotScale)
       .setDepth(4);
+    fitWidth(txt, (w - 6) * this.slotScale);
 
     chip.on('pointerdown', onClick);
     txt.setInteractive({ useHandCursor: true });
@@ -272,7 +311,7 @@ export class SettingsInputScene extends Phaser.Scene {
       .rectangle(cx, cy, w + ring * 2, chipH + ring * 2, 0x000000, 0.0001)
       .setStrokeStyle(0)
       .setDepth(2);
-    ghost.setScale(this.uiScale);
+    ghost.setScale(this.slotScale);
     this.t407Entries.push({ rect: ghost, activate: onClick });
   }
 
@@ -288,10 +327,7 @@ export class SettingsInputScene extends Phaser.Scene {
     this.mountT407FocusStack();
   }
 
-  private renderResetChip(y: number, palette: ReturnType<typeof resolveSettingsPalette>): void {
-    void palette;
-    const { width } = this.scale;
-    const cx = width - 150;
+  private renderResetChip(cx: number, y: number): void {
     // P3.6 — drop the custom fill / text-colour overrides so the RESET
     // chip inherits the standard 'secondary' tier styling (matches BACK
     // pill). Pre-fix the chip looked borderless / tacked on next to the
@@ -360,7 +396,7 @@ export class SettingsInputScene extends Phaser.Scene {
     if (e.code === 'Escape') {
       this.capture = undefined;
       this.statusText?.setText('');
-      this.scene.restart(returnTargetData(this.returnTo));
+      this.restartInPlace();
       return;
     }
     // ESC cancels all captures; keyboard events only drive keyboard captures.
@@ -371,13 +407,14 @@ export class SettingsInputScene extends Phaser.Scene {
       const conflictAction = t(`ui.inputRebind.action.${result.conflict}`);
       this.statusText?.setText(`${t('ui.inputRebind.conflict_warning')} (${conflictAction})`);
       this.capture = undefined;
+      this.mountT407FocusStack();
       return;
     }
     this.settingsManager.update((cur) => ({ ...cur, keyBindings: result.bindings }));
     audio.playClick();
     this.capture = undefined;
     this.statusText?.setText('');
-    this.scene.restart(returnTargetData(this.returnTo));
+    this.restartInPlace();
   };
 
   update(): void {
@@ -407,13 +444,14 @@ export class SettingsInputScene extends Phaser.Scene {
       const conflictAction = t(`ui.inputRebind.action.${result.conflict}`);
       this.statusText?.setText(`${t('ui.inputRebind.conflict_warning')} (${conflictAction})`);
       this.capture = undefined;
+      this.mountT407FocusStack();
       return;
     }
     this.settingsManager.update((cur) => ({ ...cur, gamepadBindings: result.bindings }));
     audio.playClick();
     this.capture = undefined;
     this.statusText?.setText('');
-    this.scene.restart(returnTargetData(this.returnTo));
+    this.restartInPlace();
   }
 
   /** Reset all bindings to defaults. Exposed for tests + UI chip. */

@@ -7,8 +7,6 @@ import {
   addSceneBackdrop,
 } from './sceneFade';
 import { PANEL_STROKE } from '../ui/panelStyle';
-import { isTightLayout } from '../ui/smallScreen';
-import { getSettingsManager } from '../core/SettingsManager';
 
 /**
  * Builds the shared "shop scene" cozy backdrop — both ShopScene and
@@ -25,10 +23,8 @@ export function installShopBackdrop(scene: Phaser.Scene): void {
   addSceneBackdrop(scene);
   // Warm amber wash at the top — cozy between storms
   addAmberHeaderWash(scene, AMBER_HEADER_WASH_ALPHA_QUIET);
-  // On a phone the rows scroll, so the panel frames the whole screen.
-  const tight = isTightLayout(width, height, getSettingsManager().load().uiScale);
-  const panelY = tight ? height / 2 : 318;
-  scene.add.rectangle(width / 2, panelY, width - (tight ? 8 : 26), tight ? height - 8 : 452, COLORS.PANEL, 0.62)
+  // The rows scroll, so the panel frames the whole screen.
+  scene.add.rectangle(width / 2, height / 2, width - 8, height - 8, COLORS.PANEL, 0.62)
     .setScrollFactor(0)
     .setStrokeStyle(PANEL_STROKE.standard.width, PANEL_STROKE.standard.color, PANEL_STROKE.standard.alpha);
   // Heather strip at the bottom for highland warmth

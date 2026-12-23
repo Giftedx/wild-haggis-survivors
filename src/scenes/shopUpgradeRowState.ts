@@ -58,7 +58,7 @@ export const SHOP_BUY_AFFORDABLE: ShopBuyButtonPalette = {
   fillColor: COLORS.SCOTTISH_BLUE, strokeColor: 0x8bb4ff, textColor: COLORS_CSS.WHITE,
 };
 export const SHOP_BUY_UNAFFORDABLE: ShopBuyButtonPalette = {
-  fillColor: 0x1a1828, strokeColor: 0x3a2a3a, textColor: '#6a5a4a',
+  fillColor: 0x1a1828, strokeColor: 0x3a2a3a, textColor: '#a8957c',
 };
 export function resolveShopBuyButtonPalette(canAfford: boolean): ShopBuyButtonPalette {
   return canAfford ? SHOP_BUY_AFFORDABLE : SHOP_BUY_UNAFFORDABLE;

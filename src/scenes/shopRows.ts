@@ -6,14 +6,13 @@ type Item = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text;
 const isText = (o: Item): o is Phaser.GameObjects.Text => o.type === 'Text';
 
 /**
- * Phone / large-text layout for the rows of both shops. Each row is as tall
- * as its text: name, description and tier pips on the left, button or status
+ * Layout for the rows of both shops. Each row is as tall as its text: name, description and tier pips on the left, button or status
  * on the right.
  *
  * A row arrives as [background, name, description, ...pips, ...button].
  * Returns the bottom of the last row.
  */
-export function layoutTightShopRows(
+export function layoutShopRows(
   rows: readonly (readonly Phaser.GameObjects.GameObject[])[],
   opts: { width: number; top: number; actionW: number; uiScale: number },
 ): number {
