@@ -44,15 +44,24 @@ describe('canOpenPauseMenu', () => {
     expect(canOpenPauseMenu(heldTokens('LEVEL_UP', 'RUN_END'))).toBe(false);
   });
 
+  it('returns false while route cards or a prompt hold time', () => {
+    for (const token of ['ECHO', 'ACT_INTERMISSION', 'CAIRN_BOON', 'NODE_PROMPT', 'RELIC_DISCARD']) {
+      expect(canOpenPauseMenu(heldTokens(token)), token).toBe(false);
+    }
+  });
+
   it('unrelated tokens do not affect the gate', () => {
-    expect(canOpenPauseMenu(heldTokens('ACT_INTERMISSION', 'SCENE_FADE'))).toBe(true);
+    expect(canOpenPauseMenu(heldTokens('HIT_FREEZE', 'SCENE_FADE'))).toBe(true);
   });
 });
 
 describe('PAUSE_BLOCKING_TOKENS', () => {
-  it('includes the four level-ceremony tokens plus two tutorial tokens', () => {
+  it('includes the level ceremony, choice screen and tutorial tokens', () => {
     expect(new Set(PAUSE_BLOCKING_TOKENS)).toEqual(
-      new Set(['LEVEL_UP', 'COUNTDOWN', 'RUN_END', 'TUTORIAL_MOVE', 'TUTORIAL_GEM']),
+      new Set([
+        'LEVEL_UP', 'COUNTDOWN', 'RUN_END', 'TUTORIAL_MOVE', 'TUTORIAL_GEM',
+        'ECHO', 'ACT_INTERMISSION', 'CAIRN_BOON', 'NODE_PROMPT', 'RELIC_DISCARD',
+      ]),
     );
   });
 

@@ -796,6 +796,7 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
     try {
       this.updateInner(delta);
     } finally {
+      this.modalOpenLastFrame = !this.canPause();
       // T1 replay — capture one frame per tick regardless of pause state.
       // Pump in `replayBridgeInstall.ts`.
       const replayFrameIndex = this.replayRecorder?.getFrameCount() ?? this.replayInput?.getFrameIndex() ?? -1;
@@ -825,9 +826,16 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
     this.iFrameController.arm(durationMs);
   }
 
+  private modalOpenLastFrame = false;
+
+  private canPause(): boolean {
+    return canOpenPauseMenu((tok) => this.timeManager.has(tok));
+  }
+
   toggleUiPause(): void {
     // Gated on any other modal that owns time — see pauseGate for the set.
-    if (!canOpenPauseMenu((tok) => this.timeManager.has(tok))) return;
+    // The press that closed such a modal (Esc, Start) arrives here too, just after.
+    if (this.modalOpenLastFrame || !this.canPause()) return;
 
     if (this.timeManager.has('UI_PAUSE')) {
       this.timeManager.release('UI_PAUSE');

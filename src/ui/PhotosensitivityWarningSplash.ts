@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { createGameButton } from './gameButton';
 import { onViewportResize } from './onViewportResize';
+import { fitWidth } from './smallScreen';
 
 export interface PhotosensitivityWarningSplashOptions {
   /** Fires once when the player dismisses the splash. */
@@ -82,6 +83,7 @@ export function showPhotosensitivityWarningSplash(
     .setOrigin(0.5)
     .setScale(uiScale)
     .setDepth(baseDepth + 2);
+  fitWidth(title, panelW - 24);
   cleanup.push(title);
 
   const body = scene.add
@@ -109,6 +111,7 @@ export function showPhotosensitivityWarningSplash(
     .setOrigin(0.5)
     .setScale(uiScale)
     .setDepth(baseDepth + 2);
+  fitWidth(hint, panelW - 24);
   cleanup.push(hint);
 
   const btnY = height / 2 + panelH / 2 - 42;

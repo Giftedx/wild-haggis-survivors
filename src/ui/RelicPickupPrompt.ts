@@ -22,6 +22,8 @@ import { t } from '../core/i18n';
 import { textStyle } from './typography';
 import type { RelicDef } from '../data/relics';
 import { onViewportResize } from './onViewportResize';
+import { fitDialog } from './smallScreen';
+import { getCameraViewport } from './cameraViewport';
 
 /**
  * Resolve an i18n key to a display string with a pretty-printed
@@ -67,17 +69,18 @@ const NARROW_BREAKPOINT = 600;
 export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupPromptHandle {
   const { scene, held, incoming, onReplaceHeld, onReject } = opts;
   const uiScale = opts.uiScale ?? 1;
-  const cam = scene.cameras.main;
+  const cam = getCameraViewport(scene);
+  // Laid out as if the visible area began at 0,0; `fitDialog` puts it in place.
   const cx = cam.width / 2;
   const cy = cam.height / 2;
   const isNarrow = cam.width < NARROW_BREAKPOINT;
   const availableW = Math.max(260, cam.width - (isNarrow ? 80 : 32));
 
-  const objects: Phaser.GameObjects.GameObject[] = [];
+  const objects: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Image | Phaser.GameObjects.Arc)[] = [];
 
   // Full-screen dim — blocks clicks so the modal owns input.
   const backdrop = scene.add
-    .rectangle(cx, cy, cam.width, cam.height, 0x000000, 0.72)
+    .rectangle(cam.x + cx, cam.y + cy, cam.width, cam.height, 0x000000, 0.72)
     .setScrollFactor(0)
     .setDepth(PROMPT_DEPTH)
     .setInteractive();
@@ -129,27 +132,23 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     held[2]!,
     incoming,
   ];
-  const cols = availableW < cards.length * CARD_W + (cards.length - 1) * CARD_GAP ? 2 : 4;
+  const upright = cam.width < cam.height;
+  const cols = upright && availableW < cards.length * CARD_W + (cards.length - 1) * CARD_GAP ? 2 : 4;
   const gap = cols === 2 ? 10 : CARD_GAP;
   const compactCards = cols === 2;
-  const cardW = Math.min(
-    CARD_W,
-    compactCards ? 150 : Math.floor((availableW - (cols - 1) * gap) / cols),
-    Math.max(120, Math.floor((availableW - (cols - 1) * gap) / cols)),
-  );
+  const cardW = compactCards
+    ? Math.min(150, Math.max(120, Math.floor((availableW - gap) / cols)))
+    : CARD_W;
   const cardH = compactCards ? 164 : CARD_H;
   const rows = Math.ceil(cards.length / cols);
   const totalW = cols * cardW + (cols - 1) * gap;
   const totalH = rows * cardH + (rows - 1) * gap;
-  let gridTop = cy - totalH / 2;
-  const minGridTop = (compactCards ? 126 : 116) * uiScale;
-  const maxGridTop = cam.height - totalH - 16;
-  gridTop = Math.max(Math.min(gridTop, maxGridTop), Math.min(minGridTop, maxGridTop));
+  const gridTop = cy - totalH / 2;
   title.setY(gridTop - (compactCards ? 64 : 74) * uiScale);
   hint.setY(gridTop - (compactCards ? 28 : 40) * uiScale);
   if (compactCards) {
-    const headerTop = Math.round(12 * uiScale);
-    const headerBottom = Math.max(headerTop + Math.round(84 * uiScale), gridTop - Math.round(8 * uiScale));
+    const headerTop = gridTop - Math.round(92 * uiScale);
+    const headerBottom = gridTop - Math.round(8 * uiScale);
     const header = scene.add
       .rectangle(
         cx,
@@ -173,10 +172,6 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
   // first-time read of "pick the one to keep" instead of "let go".
   // The X gives the action an unmistakable visual signal.
   type HeldCardChrome = {
-    cardX: number;
-    cardY: number;
-    cardW: number;
-    cardH: number;
     bg: Phaser.GameObjects.Rectangle;
     label: Phaser.GameObjects.Text;
     particleColour: number;
@@ -208,9 +203,9 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     cur.label.setColor('#ff6a4a');
     cur.bg.setStrokeStyle(3, 0xff6a4a, 1);
     pendingX = scene.add
-      .text(cur.cardX, cur.cardY, '✕', {
+      .text(cur.bg.x, cur.bg.y, '✕', {
         fontFamily: 'monospace',
-        fontSize: `${Math.round(cur.cardH * 0.7)}px`,
+        fontSize: `${Math.round(cur.bg.displayHeight * 0.7)}px`,
         color: '#ff4a4a',
         fontStyle: 'bold',
       })
@@ -323,11 +318,13 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
 
     if (!isIncoming) {
       heldChrome[i] = {
-        cardX, cardY, cardW, cardH, bg, label,
+        bg, label,
         particleColour: def.particleColour,
       };
     }
   }
+
+  fitDialog(objects.slice(1), cam);
 
   // Escape key also cancels.
   const escKey = scene.input.keyboard?.addKey('ESC');

@@ -21,6 +21,8 @@ import {
 import { createDomFocusLayer, type DomFocusLayer } from './domFocusLayer';
 import { buildNodePromptDomFocusActions } from './nodePromptDomFocus';
 import { onViewportResize } from './onViewportResize';
+import { fitDialog } from './smallScreen';
+import { getCameraViewport } from './cameraViewport';
 
 export interface NodePromptOption {
   readonly key: string;
@@ -59,7 +61,7 @@ export class NodePromptUI {
   private readonly scene: Phaser.Scene;
   private scrim: Phaser.GameObjects.Rectangle | null = null;
   private panel: Phaser.GameObjects.Rectangle | null = null;
-  private children: Phaser.GameObjects.GameObject[] = [];
+  private children: (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[] = [];
   private buttonEntries: NodePromptButtonEntry[] = [];
   private focusedIndex = -1;
   private keyboardHandlers: Array<{ event: string; handler: (event: KeyboardEvent) => void }> = [];
@@ -94,21 +96,18 @@ export class NodePromptUI {
 
     const { uiScale } = getSettingsManager().load();
     const scale = Math.max(0.75, uiScale);
-    const cam = this.scene.cameras.main;
-    const cx = cam.width / 2;
-    const cy = cam.height / 2;
+    const cam = getCameraViewport(this.scene);
+    const cx = cam.x + cam.width / 2;
+    const cy = cam.y + cam.height / 2;
 
     const optionCount = opts.options.length + (opts.allowSkip !== false ? 1 : 0);
     const panelW = Math.min(
       PANEL_BASE_WIDTH * scale,
       Math.max(280, cam.width - 32),
     );
-    const panelH = Math.min(
-      Math.max(
+    const panelH = Math.max(
       PANEL_MIN_HEIGHT * scale,
       (80 + optionCount * PANEL_BASE_HEIGHT_PER_OPTION) * scale,
-      ),
-      Math.max(PANEL_MIN_HEIGHT * scale, cam.height - 32),
     );
 
     // Scrim — blocks input behind the panel.
@@ -119,18 +118,6 @@ export class NodePromptUI {
       .setInteractive();
     // Scrim click only blocks the playfield. Skipping is deliberate via
     // the Leave button, Esc/B, or the explicit caller-provided option.
-
-    this.panel = this.scene.add
-      .rectangle(cx, cy, panelW, panelH, 0x0a0a10, 0.95)
-      .setStrokeStyle(2, 0xd4a017, 1)
-      .setScrollFactor(0)
-      .setDepth(PANEL_DEPTH + 1)
-      .setInteractive();
-    // Eat clicks on the panel body so they don't bubble to the scrim.
-    this.panel.on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, evt: { stopPropagation: () => void }) => {
-      evt.stopPropagation?.();
-      void pointer;
-    });
 
     const titleY = cy - panelH / 2 + PANEL_PADDING * scale + TITLE_FONT_PX * scale * 0.5;
     const title = this.scene.add
@@ -148,18 +135,18 @@ export class NodePromptUI {
     let cursorY = titleY + TITLE_FONT_PX * scale * 0.7 + 8 * scale;
     if (opts.body && opts.body.length > 0) {
       const body = this.scene.add
-        .text(cx, cursorY + BODY_FONT_PX * scale * 0.5, opts.body, {
+        .text(cx, cursorY, opts.body, {
           fontFamily: 'monospace',
           fontSize: `${Math.round(BODY_FONT_PX * scale)}px`,
           color: '#ddddee',
           align: 'center',
           wordWrap: { width: panelW - 2 * PANEL_PADDING * scale },
         })
-        .setOrigin(0.5, 0.5)
+        .setOrigin(0.5, 0)
         .setScrollFactor(0)
         .setDepth(PANEL_DEPTH + 2);
       this.children.push(body);
-      cursorY += BODY_FONT_PX * scale * 2 + 10 * scale;
+      cursorY += Math.max(BODY_FONT_PX * scale * 2, body.height) + 10 * scale;
     } else {
       cursorY += 10 * scale;
     }
@@ -182,7 +169,24 @@ export class NodePromptUI {
         { key: '__skip__', label: t('nodes.ui.leave') },
         () => this.resolve(null, opts.onResolve),
       );
+      cursorY += PANEL_BASE_HEIGHT_PER_OPTION * scale;
     }
+
+    // Long body text pushes the buttons down: the panel goes with them.
+    const panelTop = cy - panelH / 2;
+    const panelBottom = Math.max(panelTop + panelH, cursorY + 4 * scale);
+    this.panel = this.scene.add
+      .rectangle(cx, (panelTop + panelBottom) / 2, panelW, panelBottom - panelTop, 0x0a0a10, 0.95)
+      .setStrokeStyle(2, 0xd4a017, 1)
+      .setScrollFactor(0)
+      .setDepth(PANEL_DEPTH + 1)
+      .setInteractive();
+    // Eat clicks on the panel body so they don't bubble to the scrim.
+    this.panel.on('pointerdown', (pointer: Phaser.Input.Pointer, _x: number, _y: number, evt: { stopPropagation: () => void }) => {
+      evt.stopPropagation?.();
+      void pointer;
+    });
+    fitDialog([this.panel, ...this.children], cam);
 
     this.focusedIndex = firstEnabledPromptEntryIndex(this.buttonEntries);
     this.applyFocus();
