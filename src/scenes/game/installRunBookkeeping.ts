@@ -22,7 +22,11 @@
  * transitively through GameScene's create-path E2E specs.
  */
 import { MoorMomentScheduler, type MoorMomentSchedulerHooks } from './MoorMomentScheduler';
-import { RunPersistenceBridge, type RunPersistenceHooks } from './RunPersistenceBridge';
+import {
+  RunPersistenceBridge,
+  type RunPersistenceHooks,
+  type RunSetupSnapshot,
+} from './RunPersistenceBridge';
 import { BossHpTracker, type BossHpTrackerHooks } from './BossHpTracker';
 import { DebugTimeTravelApi, type DebugTimeTravelHooks } from './DebugTimeTravelApi';
 import type { Player } from '../../entities/Player';
@@ -35,7 +39,6 @@ import type { SFXManager } from '../../systems/audio/SFXManager';
 import type { TutorialSystem } from '../../systems/TutorialSystem';
 import type { TimeManager } from '../../systems/TimeManager';
 import type { RunStatsTracker } from '../../systems/RunStatsTracker';
-import type { LevelUpFlow } from './LevelUpFlow';
 import type { SaveManager } from '../../core/SaveManager';
 import type { VariantDef } from '../../data/variants';
 import type { RunModifiers } from '../../core/RunModifiers';
@@ -70,7 +73,6 @@ export interface InstallRunBookkeepingOpts {
   getWeaponSystem(): WeaponSystem;
   getTimeManager(): TimeManager;
   getRunStatsTracker(): RunStatsTracker;
-  getLevelUpFlow(): LevelUpFlow;
   getSaveManager(): SaveManager;
   getActiveVariant(): VariantDef;
   getRunScore(): RunScoreState;
@@ -88,6 +90,8 @@ export interface InstallRunBookkeepingOpts {
   restoreHeldRelics(keys: readonly string[]): void;
   restoreOwnedRunes(ids: readonly string[]): void;
   suppressNextNodeMapRoll(): void;
+  getRunSetup(): RunSetupSnapshot;
+  getBellTimeSec(): number | null;
 
   /** Optional — when provided, collect() includes cairn stack state in the run snapshot. */
   getCairnStacking?(): CairnStackingScheduler;
@@ -133,8 +137,7 @@ export function installRunBookkeeping(
   moorMoments.reset();
 
   // Run persistence bridge — snapshot / save / hydrate / pagehide hooks.
-  // Constructed before resume hydration; lazy getters let it reach
-  // levelUpFlow (built later in create()) at hydrate time.
+  // Constructed before resume hydration.
   const runPersistenceHooks: RunPersistenceHooks = {
     getPlayer: opts.getPlayer,
     getXPSystem: opts.getXPSystem,
@@ -144,7 +147,6 @@ export function installRunBookkeeping(
     getTimeManager: opts.getTimeManager,
     getRunStatsTracker: opts.getRunStatsTracker,
     getMoorMoments: () => moorMoments,
-    getLevelUpFlow: opts.getLevelUpFlow,
     getSaveManager: opts.getSaveManager,
     getActiveVariant: opts.getActiveVariant,
     getRunScore: opts.getRunScore,
@@ -164,6 +166,8 @@ export function installRunBookkeeping(
     restoreOwnedRunes: opts.restoreOwnedRunes,
     isSceneActive: opts.isSceneActive,
     suppressNextNodeMapRoll: opts.suppressNextNodeMapRoll,
+    getRunSetup: opts.getRunSetup,
+    getBellTimeSec: opts.getBellTimeSec,
     getCairnStacking: opts.getCairnStacking,
   };
   const runPersistence = new RunPersistenceBridge(runPersistenceHooks);

@@ -51,6 +51,7 @@ function buildHooks(
   const { score, flags } = stateBundle;
   const saveManager = {
     saveActiveRun: vi.fn(),
+    clearActiveRun: vi.fn(),
   };
   const weapons = {
     getWeapons: () => [
@@ -59,16 +60,18 @@ function buildHooks(
     ],
     replaceWeaponsFromRun: vi.fn(),
     setCurseCooldownMul: vi.fn(),
+    getOverchargedKeys: () => [],
+    applyOvercharge: vi.fn(),
   };
   const xpSystem = {
-    getCurrentXP: () => 42,
-    getLevel: () => 5,
+    getProgressForSave: () => ({ level: 5, xp: 42 }),
     hydrateRunState: vi.fn(),
     setDropValueMultiplier: vi.fn(),
   };
   const spawnSystem = {
     getGameTimeSec: () => 180.5,
     getSpawnedBossKeys: () => ['gordon'],
+    isBossOnField: vi.fn((_key: string) => false),
     applyResumeTime: vi.fn(),
     setSpawnIntervalMult: vi.fn(),
     setEliteWeightMultiplier: vi.fn(),
@@ -109,7 +112,8 @@ function buildHooks(
         restore: vi.fn(),
       }) as never,
     getMoorMoments: () => ({ pushAfterResume: vi.fn() }) as never,
-    getLevelUpFlow: () => ({ applyPassiveEffect: vi.fn() }) as never,
+    getRunSetup: () => ({ runSeed: 77 }),
+    getBellTimeSec: () => null,
     getSaveManager: () => saveManager as never,
     getActiveVariant: () => ({ key: 'moor_runner' }) as never,
     getRunScore: () => score,
@@ -190,7 +194,15 @@ describe('RunPersistenceBridge', () => {
           pickerHistory: [],
         },
         ironmoor: false,
+        runSeed: 77,
+        modifiers: { goldMult: 1, damageTakenMult: 1, weaponCooldownMult: 1 },
       });
+    });
+
+    it('leaves out a boss that is still on the field, so that it comes back', () => {
+      const { hooks, spawnSystem } = buildHooks(buildState());
+      spawnSystem.isBossOnField.mockImplementation((key) => key === 'gordon');
+      expect(new RunPersistenceBridge(hooks).collect().spawnedBossKeys).toEqual([]);
     });
 
     it('defensive-copies owned/evolved arrays (mutation is safe)', () => {
@@ -244,10 +256,11 @@ describe('RunPersistenceBridge', () => {
       expect(saveManager.saveActiveRun).toHaveBeenCalledOnce();
     });
 
-    it('skips during RUN_END (stale snapshot would reappear on relaunch)', () => {
+    it('drops the saved run during RUN_END (stale snapshot would reappear on relaunch)', () => {
       const { hooks, saveManager } = buildHooks(buildState(), { runEnd: true });
       new RunPersistenceBridge(hooks).persist();
       expect(saveManager.saveActiveRun).not.toHaveBeenCalled();
+      expect(saveManager.clearActiveRun).toHaveBeenCalledOnce();
     });
 
     it('swallows save errors (best-effort path)', () => {
@@ -260,6 +273,16 @@ describe('RunPersistenceBridge', () => {
   });
 
   describe('applyResume', () => {
+    it('makes the last boss due again when a run stopped in the finale', () => {
+      const { hooks, spawnSystem } = buildHooks(buildState());
+      const bridge = new RunPersistenceBridge(hooks);
+      const run = { ...bridge.collect(), gameTimeSec: 905, spawnedBossKeys: ['gordon', 'taxman'] };
+      bridge.applyResume(run);
+      expect(spawnSystem.applyResumeTime).toHaveBeenLastCalledWith(905, ['gordon']);
+      bridge.applyResume({ ...run, bellTimeSec: 903 });
+      expect(spawnSystem.applyResumeTime).toHaveBeenLastCalledWith(905, ['gordon', 'taxman']);
+    });
+
     it('pushes counter state back into RunScoreState', () => {
       const state = buildState();
       const { hooks, score, flags } = buildHooks(state);

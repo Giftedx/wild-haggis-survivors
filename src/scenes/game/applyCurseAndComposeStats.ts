@@ -27,10 +27,9 @@
  *     resumed runs or daily attempts. Replay determinism wins; the
  *     captured blob's curseKey is ground truth.
  *   - Otherwise (record / off mode), apply `pendingCurseKey` ONLY when
- *     this is a fresh-start non-daily run. Resumed runs already had
- *     the curse baked into their in-flight modifiers (we do NOT
- *     double-apply); daily runs use a fixed rule set so seed
- *     equivalence holds.
+ *     this is a fresh-start non-daily run. Resumed runs get the
+ *     curse they were saved with (`resumedCurseKey`). Daily runs use a
+ *     fixed rule set so seed equivalence holds.
  *   - In all paths the helper emits `GLOBAL_CURSE_STARTED` exactly once
  *     when (and only when) a curse was successfully applied. Same
  *     contract as the pre-extraction emit.
@@ -77,10 +76,11 @@ export interface ApplyCurseAndComposeStatsInput {
    *  data-drift safety path). */
   pendingCurseKey: string | null | undefined;
   /** Truthy when the run is being resumed from an active-run save.
-   *  Resumed runs do NOT re-apply curses (their curse was baked into
-   *  the in-flight modifier bag at original-start time) — but a v2
-   *  playback's recorded curseKey still wins for determinism. */
+   *  The modifier bag is always built fresh here, so a resumed run gets
+   *  `resumedCurseKey`, the curse it was saved with, and never a pending
+   *  pick. A v2 playback's recorded curseKey still wins. */
   resumeRun: boolean;
+  resumedCurseKey?: string | null;
   /** True when the run is a daily attempt. Daily runs use a fixed
    *  rule set (seed equivalence) and do not honor user curse picks.
    *  v2 playback still wins for determinism. */
@@ -157,8 +157,10 @@ export function applyCurseAndComposeStats(
       activeCurseKey = curse.key;
       globalEventBus.emit('GLOBAL_CURSE_STARTED', { curseKey: curse.key });
     }
-  } else if (!input.resumeRun && !input.runIsDaily) {
-    const curse = getCurseByKey(input.pendingCurseKey ?? null);
+  } else if (!input.runIsDaily) {
+    const curse = getCurseByKey(
+      (input.resumeRun ? input.resumedCurseKey : input.pendingCurseKey) ?? null,
+    );
     if (curse) {
       curse.apply(runModifiers);
       activeCurseKey = curse.key;

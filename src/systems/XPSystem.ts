@@ -314,6 +314,17 @@ export class XPSystem {
     }
   }
 
+  /**
+   * Level and XP to save. A level whose card is not picked yet counts as
+   * XP, not as a level, so that a resumed run offers the card again.
+   */
+  getProgressForSave(): { level: number; xp: number } {
+    const owed = this.pendingLevelUps.length + (this.levelUpInProgress ? 1 : 0);
+    let xp = this.currentXP;
+    for (let i = 0; i < owed; i++) xp += this.calcXpRequired(this.currentLevel - i);
+    return { level: this.currentLevel - owed, xp };
+  }
+
   /** Restore bar + level without emitting `levelup` (mid-run resume). */
   hydrateRunState(level: number, currentXp: number): void {
     const L = Math.max(1, Math.min(XP.MAX_LEVEL, Math.floor(level)));

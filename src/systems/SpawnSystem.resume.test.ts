@@ -102,6 +102,13 @@ describe('SpawnSystem.applyResumeTime', () => {
     expect((ss as any).regularSpawnsDisabled).toBe(true);
   });
 
+  it('starts the finale again when the last boss is still owed', () => {
+    ss.applyResumeTime(BALANCE.run.RUN_WIN_TIME_SEC + 10, ['gordon']);
+    expect((ss as any).runWinFinaleStarted).toBe(false);
+    ss.applyResumeTime(BALANCE.run.RUN_WIN_TIME_SEC + 10, ['gordon', BALANCE.run.FINAL_BOSS_KEY]);
+    expect((ss as any).runWinFinaleStarted).toBe(true);
+  });
+
   it('does not set finale state when resuming before RUN_WIN_TIME_SEC', () => {
     ss.applyResumeTime(60);
     expect((ss as any).runWinFinaleStarted).toBe(false);
@@ -111,6 +118,16 @@ describe('SpawnSystem.applyResumeTime', () => {
   it('clamps negative time to 0', () => {
     ss.applyResumeTime(-10);
     expect(ss.getGameTimeSec()).toBe(0);
+  });
+});
+
+describe('SpawnSystem.resumeWavesAfterBell', () => {
+  it('starts the waves that the finale stopped', () => {
+    const ss = new SpawnSystem(makeScene());
+    ss.applyResumeTime(BALANCE.run.RUN_WIN_TIME_SEC + 10);
+    expect(ss.getSpawnStallReason()).toBe('RUN_FINALE');
+    ss.resumeWavesAfterBell();
+    expect(ss.getSpawnStallReason()).not.toBe('RUN_FINALE');
   });
 });
 

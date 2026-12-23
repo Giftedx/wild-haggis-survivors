@@ -102,6 +102,7 @@ export function installPlayerAndRunStart(
   const curseResult = applyCurseAndComposeStats({
     pendingCurseKey: scene.pendingCurseKey,
     resumeRun: !!resumeRun,
+    resumedCurseKey: resumeRun?.curseKey,
     runIsDaily: scene.runIsDaily,
     playbackV2,
     baseStats,
@@ -115,11 +116,11 @@ export function installPlayerAndRunStart(
   // place BEFORE seasonal so first-footing / blessing layering still
   // multiplies on top of any sporran curse penalties + boons. The
   // post-spawn heal lands alongside the seasonal heal pipeline below.
-  // Resumed runs short-circuit: the picks were already absorbed at
-  // the original run-start.
+  // Resumed runs apply their saved picks again, because the bag is new.
   const sporranRunStart = buildSporranRunStartPlan({
     resumeRun: !!resumeRun,
     pickedSporranIds: scene.pendingSporranIds,
+    resumedSporranIds: resumeRun?.sporranPicks,
     runModifiers: scene.runModifiers,
   });
   scene.pendingSporranIds = null;
@@ -133,11 +134,14 @@ export function installPlayerAndRunStart(
   // apply after Player construction below.
   const seasonalRunStart = buildSeasonalRunStartPlan({
     resumeRun: !!resumeRun,
+    resumedEventKey: resumeRun?.seasonalEventKey,
     disableSeasonalEvents: scene.settingsManager.load().disableSeasonalEvents,
     now: new Date(),
     runRng: scene.runRng,
     runModifiers: scene.runModifiers,
   });
+
+  scene.seasonalBlessingKey = seasonalRunStart.seasonalEventKey;
 
   // T1 Phase 3 — recorder construction + route-queue seeding. Slice in
   // `replayBridgeInstall.ts`; built here so the v2 blob captures the

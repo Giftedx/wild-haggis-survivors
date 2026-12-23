@@ -16,6 +16,9 @@ import {
   type FriendChallengeAttempt,
 } from '../utils/save/friendChallenges';
 import type { SharedRunSetup } from '../utils/sharedRunUrl';
+import { coerceBonusGrowth, type PlayerBonuses } from '../entities/playerBonuses';
+import { isVariantKey } from '../data/variants';
+import { getCurseByKey } from '../data/curses';
 
 export interface ISaveDataV1 {
   saveVersion: 1;
@@ -172,6 +175,24 @@ export interface IRunState {
   cairnStackCount?: number;
   cairnSpawnedCount?: number;
   cairnNextSpawnAtSec?: number;
+  /**
+   * How the run was set up. Resume builds the run again from these, so it
+   * keeps its map, curse, sporran cards, seasonal blessing and daily or
+   * shared-run status. Older saves lack them.
+   */
+  runSeed?: number;
+  curseKey?: string;
+  sporranPicks?: string[];
+  seasonalEventKey?: string;
+  isDaily?: boolean;
+  sharedRun?: SharedRunSetup;
+  /** Game time when the bell rang, if the player kept going past it. */
+  bellTimeSec?: number;
+  overchargedWeaponKeys?: string[];
+  /** What the run has added to the player's stats since it started. */
+  bonusGrowth?: PlayerBonuses;
+  /** Multipliers that node bargains can change during the run. */
+  modifiers?: { goldMult: number; damageTakenMult: number; weaponCooldownMult: number };
 }
 
 export interface ISaveDataV3 {
@@ -490,6 +511,36 @@ function toOptionalBool(v: unknown): boolean | undefined {
   return typeof v === 'boolean' ? v : undefined;
 }
 
+function toOptionalNonEmptyString(v: unknown): string | undefined {
+  return typeof v === 'string' && v.length > 0 ? v : undefined;
+}
+
+function coerceSharedRunSetup(raw: unknown): SharedRunSetup | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.seed !== 'number' || !Number.isFinite(o.seed) || !isVariantKey(o.variantKey)) return undefined;
+  const c = (typeof o.challenge === 'object' ? o.challenge : null) as Record<string, unknown> | null;
+  const validChallenge = c !== null
+    && (c.outcome === 'victory' || c.outcome === 'death')
+    && typeof c.timeSurvivedSec === 'number' && c.timeSurvivedSec >= 0;
+  return {
+    seed: o.seed,
+    variantKey: o.variantKey,
+    curseKey: getCurseByKey(typeof o.curseKey === 'string' ? o.curseKey : null)?.key ?? null,
+    challenge: validChallenge
+      ? { outcome: c.outcome as 'victory' | 'death', timeSurvivedSec: c.timeSurvivedSec as number }
+      : null,
+  };
+}
+
+function coerceModifierSnapshot(raw: unknown): IRunState['modifiers'] {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (!ok(o.goldMult) || !ok(o.damageTakenMult) || !ok(o.weaponCooldownMult)) return undefined;
+  return { goldMult: o.goldMult, damageTakenMult: o.damageTakenMult, weaponCooldownMult: o.weaponCooldownMult };
+}
+
 function toOptionalNonNegativeInt(v: unknown): number | undefined {
   if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
   if (v < 0) return undefined;
@@ -569,6 +620,16 @@ function coerceIRunState(raw: unknown): IRunState | null {
     cairnSpawnedCount: toOptionalNonNegativeInt(o.cairnSpawnedCount),
     cairnNextSpawnAtSec: toOptionalNonNegativeInt(o.cairnNextSpawnAtSec),
     tempBuffs: coerceTempBuffSnapshot(o.tempBuffs),
+    runSeed: toOptionalNonNegativeInt(o.runSeed),
+    curseKey: toOptionalNonEmptyString(o.curseKey),
+    sporranPicks: toOptionalStringArray(o.sporranPicks),
+    seasonalEventKey: toOptionalNonEmptyString(o.seasonalEventKey),
+    isDaily: toOptionalBool(o.isDaily),
+    sharedRun: coerceSharedRunSetup(o.sharedRun),
+    bellTimeSec: toOptionalNonNegativeInt(o.bellTimeSec),
+    overchargedWeaponKeys: toOptionalStringArray(o.overchargedWeaponKeys),
+    bonusGrowth: coerceBonusGrowth(o.bonusGrowth),
+    modifiers: coerceModifierSnapshot(o.modifiers),
   };
 }
 

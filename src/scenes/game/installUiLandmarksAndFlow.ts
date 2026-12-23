@@ -98,6 +98,7 @@ export function installUiLandmarksAndFlow(
     runPersistenceCoordinator: scene.runPersistenceCoordinator,
   } = installRunEndComposers(buildRunEndComposerHooks(scene)));
 
+  scene.runPersistence.markRunStart();
   if (resumeRun) {
     scene.runPersistence.applyResume(resumeRun);
   }
@@ -133,7 +134,7 @@ export function installUiLandmarksAndFlow(
   }
   scene.banter.reset();
   // Curse pact — one hearth line after the HUD settles (soul weave: run start).
-  if (scene.activeCurseKey) {
+  if (scene.activeCurseKey && !resumeRun) {
     const curseTag = scene.activeCurseKey;
     scene.time.delayedCall(1200, () => {
       scene.banter?.request('curse_start', { tag: curseTag });
@@ -256,6 +257,9 @@ export function installUiLandmarksAndFlow(
   // Phase 5 Bucket 6 partial — LevelUpFlow + RunLifecycle ctors bundled.
   ({ levelUpFlow: scene.levelUpFlow, runLifecycle: scene.runLifecycle } =
     installRunFlow(buildRunFlowHooks(scene)));
+  if (resumeRun?.bellTimeSec !== undefined) {
+    scene.runLifecycle.resumePostBell(resumeRun.bellTimeSec);
+  }
   scene.juice.setResumeBestCombo(resumeRun?.bestCombo);
   scene.juice.setResumeComboState(resumeRun?.comboCount, resumeRun?.comboTimerMs);
   moorMomentsShowRunIdentityToast(scene.buildMoorMomentsContext(), Boolean(resumeRun));

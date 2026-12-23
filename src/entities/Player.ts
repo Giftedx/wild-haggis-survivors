@@ -40,6 +40,7 @@ import {
   computeBagpipeLureVector,
   type BagpipeLureSource,
 } from '../systems/bagpipeLure';
+import type { PlayerBonuses } from './playerBonuses';
 import {
   type DriftMasteryState,
   createDriftMasteryState,
@@ -1859,6 +1860,53 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   hasShield(): boolean { return this.shieldActive && this.shieldCooldown <= 0; }
 
   // ── Upgrade bonuses (accumulated, never wiped) ──
+
+  /** Every accumulated bonus as plain numbers, for the saved run. */
+  getBonuses(): PlayerBonuses {
+    return {
+      speed: this.bonusSpeed,
+      maxHp: this.bonusMaxHp,
+      pickupRadius: this.bonusPickupRadius,
+      damage: this.bonusDamageMultiplier,
+      aoe: this.bonusAoeMultiplier,
+      attackSpeed: this.bonusAttackSpeedMultiplier,
+      critChance: this.bonusCritChance,
+      critDamage: this.bonusCritDamageMultiplier,
+      armor: this.bonusArmor,
+      hpRegen: this.hpRegen,
+      xp: this.bonusXpMultiplier,
+      lifesteal: this.bonusLifesteal,
+      projectileSpeed: this.bonusProjectileSpeedMul,
+      knockback: this.bonusKnockbackMul,
+      bossHeal: this.bonusBossHealFrac,
+      luck: this.bonusLuckDraw,
+      driftLeft: 1 - this.bonusDriftReduction,
+      cooldownLeft: 1 - this.bonusCooldownReduction,
+    };
+  }
+
+  /** Mid-run resume. Replaces every accumulated bonus. HP is set apart, by setResumeHealth. */
+  setResumeBonuses(b: PlayerBonuses): void {
+    this.bonusSpeed = b.speed;
+    this.bonusMaxHp = b.maxHp;
+    this.bonusPickupRadius = b.pickupRadius;
+    this.bonusDamageMultiplier = b.damage;
+    this.bonusAoeMultiplier = b.aoe;
+    this.bonusAttackSpeedMultiplier = b.attackSpeed;
+    this.bonusCritChance = b.critChance;
+    this.bonusCritDamageMultiplier = b.critDamage;
+    this.bonusArmor = b.armor;
+    this.hpRegen = Math.min(5.0, b.hpRegen);
+    this.bonusXpMultiplier = b.xp;
+    this.bonusLifesteal = Math.min(3, b.lifesteal);
+    this.bonusProjectileSpeedMul = b.projectileSpeed;
+    this.bonusKnockbackMul = b.knockback;
+    this.bonusBossHealFrac = b.bossHeal;
+    this.bonusLuckDraw = b.luck;
+    this.bonusDriftReduction = 1 - b.driftLeft;
+    this.bonusCooldownReduction = 1 - b.cooldownLeft;
+    this.recalcStats();
+  }
 
   addSpeed(amount: number): void {
     this.bonusSpeed += amount;

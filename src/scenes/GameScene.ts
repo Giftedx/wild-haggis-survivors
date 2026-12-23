@@ -361,10 +361,11 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
    * start (filtered to known cards via `applySporranPicks`). Read by
    * `installReplayRecording` to fold the picks into the v3 blob and by
    * `RunHistoryRecorder.buildContext` to surface them in the chronicle
-   * row. Empty when the player took the Curse / clean path or for a
-   * resumed run (which already absorbed picks at the original start).
+   * row. Empty when the player took the Curse / clean path.
    */
   committedSporranIds: readonly string[] = [];
+  /** Seasonal event whose blessing this run got at its start. Saved with the run. */
+  seasonalBlessingKey: string | null = null;
   /**
    * T101 — set by `RunPersistenceBridge.applyResume` when it reconstructs
    * the rolled `currentActNodeMap` from the snapshot. The next
@@ -718,6 +719,13 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
 
     const metaLoaded = this.metaSaveManager.load();
     const resumeRun = readPendingResumeRun(metaLoaded.activeRun);
+    if (resumeRun) {
+      // The saved run says how it was set up. Scene data can be from an earlier run.
+      this.pendingRunSeed = resumeRun.runSeed ?? null;
+      this.runIsDaily = resumeRun.isDaily ?? false;
+      this.activeSharedRun = resumeRun.sharedRun ?? null;
+      this.pendingReplay = null;
+    }
 
     // Wipe transient per-run state — Phaser reuses the scene instance on
     // scene.start, so field initializers only fire at construction and

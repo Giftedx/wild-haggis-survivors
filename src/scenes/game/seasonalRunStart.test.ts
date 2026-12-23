@@ -65,6 +65,21 @@ describe('buildSeasonalRunStartPlan', () => {
     expect(modifiers).toEqual(defaultModifiers());
   });
 
+  it('keeps the blessing on resume, without a second heal or welcome', () => {
+    const modifiers = defaultModifiers();
+    const plan = buildSeasonalRunStartPlan({
+      resumeRun: true,
+      resumedEventKey: 'hogmanay',
+      disableSeasonalEvents: false,
+      // Resumed in summer: the blessing belongs to the run, not to the date.
+      now: new Date(2026, 6, 1),
+      runRng: { pick: () => 'silver' } as unknown as RNG,
+      runModifiers: modifiers,
+    });
+    expect(modifiers.goldMult).toBeCloseTo(1.15, 8);
+    expect(plan).toMatchObject({ seasonalEventKey: 'hogmanay', extraStartingHpHeal: 0, toast: null });
+  });
+
   it('rolls Hogmanay first-footing and applies the selected run modifier', () => {
     const modifiers = defaultModifiers();
     const pick = vi.fn(() => 'silver');
