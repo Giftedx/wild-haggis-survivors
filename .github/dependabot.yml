@@ -7,6 +7,16 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
 
+  - package-ecosystem: npm
+    directory: /brae
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /cloudflare
+    schedule:
+      interval: monthly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

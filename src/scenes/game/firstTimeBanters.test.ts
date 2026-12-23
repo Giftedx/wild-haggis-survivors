@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
+import type { FirstTimeBanterSink } from './firstTimeBanters';
 import {
   DAILY_FIRST_CLEAR_EVENT_ID,
   fireDailyFirstClearBanter,
@@ -26,7 +28,7 @@ describe('firstTimeBanters event id builders', () => {
 describe('fireFirstNewVariantUnlockBanter', () => {
   let claimed: Set<string>;
   let bump: (id: string) => boolean;
-  let request: ReturnType<typeof vi.fn>;
+  let request: Mock<FirstTimeBanterSink['request']>;
   let banter: { request: typeof request };
 
   beforeEach(() => {
@@ -36,7 +38,7 @@ describe('fireFirstNewVariantUnlockBanter', () => {
       claimed.add(id);
       return true;
     };
-    request = vi.fn().mockReturnValue(true);
+    request = vi.fn<FirstTimeBanterSink['request']>().mockReturnValue(true);
     banter = { request };
   });
 
@@ -90,12 +92,12 @@ describe('fireFirstNewVariantUnlockBanter', () => {
 describe('fireDailyFirstClearBanter', () => {
   let claimed: Set<string>;
   let bump: (id: string) => boolean;
-  let request: ReturnType<typeof vi.fn>;
+  let request: Mock<FirstTimeBanterSink['request']>;
 
   beforeEach(() => {
     claimed = new Set();
     bump = (id) => (claimed.has(id) ? false : (claimed.add(id), true));
-    request = vi.fn().mockReturnValue(true);
+    request = vi.fn<FirstTimeBanterSink['request']>().mockReturnValue(true);
   });
 
   it('no-ops on a non-daily run', () => {
@@ -127,12 +129,12 @@ describe('fireDailyFirstClearBanter', () => {
 describe('fireRouteFirstBanter', () => {
   let claimed: Set<string>;
   let bump: (id: string) => boolean;
-  let request: ReturnType<typeof vi.fn>;
+  let request: Mock<FirstTimeBanterSink['request']>;
 
   beforeEach(() => {
     claimed = new Set();
     bump = (id) => (claimed.has(id) ? false : (claimed.add(id), true));
-    request = vi.fn().mockReturnValue(true);
+    request = vi.fn<FirstTimeBanterSink['request']>().mockReturnValue(true);
   });
 
   it('fires once for a fresh route key', () => {

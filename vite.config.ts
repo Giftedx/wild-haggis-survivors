@@ -13,11 +13,7 @@ const nodeMajor = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10
 const vitestNoWebStorage =
   nodeMajor >= 25
     ? {
-        poolOptions: {
-          forks: {
-            execArgv: ['--no-webstorage'],
-          },
-        },
+        execArgv: ['--no-webstorage'],
       }
     : {};
 

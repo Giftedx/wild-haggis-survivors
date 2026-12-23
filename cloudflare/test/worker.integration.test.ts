@@ -27,7 +27,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { Miniflare, type MiniflareOptions } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions, type MiniflareOptions } from 'miniflare';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -105,7 +105,7 @@ beforeAll(async () => {
   workerScript = await bundleWorker();
   schemaSql = await readFile(resolve(REPO_CLOUDFLARE_DIR, 'schema/0001_initial.sql'), 'utf-8');
 
-  const options: MiniflareOptions = {
+  const options: MiniflareOptions = convertV4MiniflareOptions({
     modules: true,
     script: workerScript,
     compatibilityDate: '2025-04-01',
@@ -113,7 +113,7 @@ beforeAll(async () => {
     d1Databases: { DB: ':memory:' },
     // Bind to an ephemeral port; we read the actual URL from miniflare.
     port: 0,
-  };
+  });
   mf = new Miniflare(options);
   await mf.ready;
   const url = await mf.ready;

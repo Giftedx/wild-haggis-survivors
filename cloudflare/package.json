@@ -11,10 +11,10 @@
     "build": "tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20240502.0",
-    "miniflare": "^4.20260424.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "miniflare": "^5.20261217.1",
     "typescript": "^6.0.2",
-    "vitest": "^3.2.4",
-    "wrangler": "^4.85.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }
