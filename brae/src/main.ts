@@ -183,11 +183,11 @@ async function start(): Promise<void> {
   };
   const openToday = (): void => {
     const d = daily(dayOf(new Date()));
-    // Show where it is, and have it ready, behind the sheet.
+    // Show where it is, and have it ready, behind the sheet. Left open past midnight, it isn't today's any more.
     sim = new Sim(5, (demo = d));
     view.setRun(sim, have());
     void view.warmBoss();
-    ui.today(d, bestToday(d.day), { have: have(), onRun: () => run(d), onClose: () => title('today') });
+    ui.today(d, bestToday(d.day), { have: have(), onRun: () => (dayOf(new Date()) === d.day ? run(d) : openToday()), onClose: () => title('today') });
   };
   const openDare = (): void => {
     const g = unpack(sent);
@@ -361,11 +361,14 @@ async function start(): Promise<void> {
     if (e.code === 'Escape' && ui.back) ui.back();
     else if (controls.pauses(e.code)) state === 'paused' ? resume() : pause();
     else if (state === 'offer') {
-      if (/^(Digit|Numpad)[123]$/.test(e.code)) ui.pickNumber(Number(e.code.slice(-1)) - 1);
-      else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ui.step(1);
-      else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') ui.step(-1);
-      else return;
+      const n = /^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
+      const by = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 0;
+      if (!n && !by) return;
       e.preventDefault();
+      // Held down since he was running, or since the last lot of cards, it isn't meant for these.
+      if (e.repeat) return;
+      if (n) ui.pickNumber(Number(n) - 1);
+      else ui.step(by);
     }
   });
   addEventListener('blur', pause);
@@ -464,7 +467,8 @@ async function start(): Promise<void> {
     const them = state === 'title' ? null : dare ?? mine;
     if (them) {
       view.rival = ui.rival = ghostAt(them, sim.place.start, sim.time);
-      if (!view.rival && !sim.over) ui.ghost(them, !dare, true);
+      // On a very long run the ghost gives out before they did.
+      if (!view.rival && !sim.over && sim.time > them.time) ui.ghost(them, !dare, true);
     }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, sayWon(sim));
