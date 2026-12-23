@@ -1,6 +1,7 @@
 /**
  * Plays a stack of runs per bot and prints what happened.
  * `npm run balance -- 60` for 60 seeds each, `-- 60 corrie` for the other moor, `-- 60 corrie runner` for another haggis.
+ * Add `dreich` anywhere for a hard day.
  * Bots run side by side, one process each.
  */
 import { execFile } from 'node:child_process';
@@ -10,25 +11,27 @@ import type { BreedId } from '../src/sim/data.ts';
 import { Sim } from '../src/sim/sim.ts';
 import type { PlaceId } from '../src/sim/terrain.ts';
 
-const seeds = Number(process.argv[2] ?? 24);
+const args = process.argv.slice(2).filter((a) => a !== 'dreich');
+const dreich = args.length < process.argv.length - 2;
+const seeds = Number(args[0] ?? 24);
 const pct = (n: number): string => `${Math.round(n * 100)}%`.padStart(5);
 const mid = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!;
 
-const place = (process.argv[3] ?? 'brae') as PlaceId;
-const breed = (process.argv[4] ?? 'classic') as BreedId;
-const only = process.argv[5];
+const place = (args[1] ?? 'brae') as PlaceId;
+const breed = (args[2] ?? 'classic') as BreedId;
+const only = args[3];
 if (!only) {
-  console.log(`${seeds} runs each, ${breed} on ${place}\n\nbot           won  met boss  median end  level  kills  laps  cairns  tumbles  biggest crowd`);
+  console.log(`${seeds} runs each, ${breed} on ${place}${dreich ? ', dreich' : ''}\n\nbot           won  met boss  median end  level  kills  laps  cairns  tumbles  biggest crowd`);
   const outs = await Promise.all(
     BOTS.map((b) => new Promise<string>((ok, no) => {
-      execFile(process.execPath, [fileURLToPath(import.meta.url), String(seeds), place, breed, b], (e, out) => (e ? no(e) : ok(out)));
+      execFile(process.execPath, [fileURLToPath(import.meta.url), String(seeds), place, breed, b, ...(dreich ? ['dreich'] : [])], (e, out) => (e ? no(e) : ok(out)));
     })),
   );
   process.stdout.write(outs.join(''));
 }
 for (const bot of BOTS.filter((b) => b === only)) {
   const runs = Array.from({ length: seeds }, (_, i) => {
-    const sim = new Sim(1000 + i * 77, { place, breed });
+    const sim = new Sim(1000 + i * 77, { place, breed, dreich });
     playRun(sim, bot);
     return sim;
   });

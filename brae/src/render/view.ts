@@ -24,6 +24,8 @@ interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; 
 
 const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0 } as const;
 /** Steps a second, how high they bob, and how big they are drawn. */
+/** Slow enough to stay under three blinks a second. */
+const BLINK = 15;
 const GAIT: Record<EnemyKind, [number, number, number]> = {
   tourist: [9, 0.1, 1.12], guide: [9, 0.1, 1.12], midge: [21, 0, 1.15], hunter: [9, 0.1, 1.12], coo: [5.5, 0.05, 1.12],
   walker: [8, 0.1, 1.14], crow: [13, 0, 1.05], skier: [3, 0, 1.15], snowman: [6, 0.16, 1.1], snowball: [0, 0, 1.1],
@@ -66,6 +68,7 @@ export class View {
   detail: Detail = 2;
   /** 0 to 1, from the settings. */
   shakeAmount = 1;
+  private calm = true;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -127,6 +130,14 @@ export class View {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.setDetail(2);
+  }
+
+  /** Hits, blasts and warnings glow instead of flashing, and nothing blows out to white. */
+  setCalm(on: boolean): void {
+    this.calm = on;
+    this.bloom.strength = on ? 0.3 : 0.4;
+    this.glow.gain.value = on ? 0.9 : 1.8;
+    this.coach.dazzle = this.crone.dazzle = on ? 0.35 : 1;
   }
 
   setDetail(d: Detail): void {
@@ -306,7 +317,7 @@ export class View {
     this.haggis.update({
       x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t, hot: sim.tilting,
       stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
-      hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? 0.35 + 0.35 * Math.sin(t * 24) : 0, dead: sim.over === 'dead',
+      hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? (this.calm ? 0.45 : 0.35 + 0.35 * Math.sin(t * BLINK)) : 0, dead: sim.over === 'dead',
     });
     this.trail(sim, x, y, z, dt);
     this.drawFolk(sim, alpha, dt);
@@ -339,7 +350,7 @@ export class View {
       const w = sim.waves[sim.waves.length - 1 - i];
       const v = shared.uWaves.value[i]!;
       if (!w) { v.w = 0; continue; }
-      v.set(w.x, w.z, w.r + w.speed * alpha / 60, (1 - w.r / w.max) * (w.kind === 'lap' ? 1.5 : 0.75));
+      v.set(w.x, w.z, w.r + w.speed * alpha / 60, (1 - w.r / w.max) * (w.kind === 'lap' ? 1.5 : 0.75) * (this.calm ? 0.5 : 1));
       shared.uWaveCol.value[i]!.set(WAVE_TINT[w.kind]);
     }
     for (let i = 0; i < 12; i++) {
@@ -476,7 +487,7 @@ export class View {
       const [beat, lift, size] = GAIT[e.kind];
       const pace = beat * (e.mode === 'charge' ? 2.4 : e.mode === 'aim' ? 0 : e.hurry > 0 ? 1.4 : 1);
       const ph = sim.time * pace + e.phase;
-      const flash = e.flash > 0 ? 1 : e.mode === 'aim' ? 0.25 + 0.25 * Math.sin(sim.time * 26) : 0;
+      const flash = e.flash > 0 ? (this.calm ? 0.2 : 0.6) : e.mode === 'aim' ? (this.calm ? 0.35 : 0.25 + 0.25 * Math.sin(sim.time * BLINK)) : 0;
       if (e.kind === 'snowball') {
         f.put(e.kind, e.id, x, y + 0.6, z, e.heading, 0, flash, size, sim.time * e.pace * 1.5 + e.phase);
         if (dt > 0 && Math.random() < 0.1) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);

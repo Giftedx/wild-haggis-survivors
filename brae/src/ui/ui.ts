@@ -6,12 +6,14 @@ import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { PlaceId } from '../sim/terrain.ts';
 import { CAIRN, CRONE_ICON, ICONS, LOCK, portrait, TICK_MARK } from './icons.ts';
-import { hubUrl } from './hub.ts';
+import { hubUrl, oldUrl } from './hub.ts';
+import { JOBS, KEYS, moveKeys, rebind } from './keys.ts';
+import type { Job, Keys } from './keys.ts';
 import { MiniMap } from './map.ts';
 
 /** What the next run will be. */
 export interface Choice { breed: BreedId; place: PlaceId; dreich: boolean }
-export interface Settings { sound: number; music: number; shake: boolean; detail: 'auto' | '0' | '1' | '2'; open: boolean }
+export interface Settings { sound: number; music: number; shake: boolean; calm: boolean; big: boolean; keys: Keys; detail: 'auto' | '0' | '1' | '2'; open: boolean }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -22,6 +24,14 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''):
 const bothy = (cls: string): HTMLAnchorElement => {
   const a = el('a', cls, 'Back to the bothy');
   a.href = hubUrl(location.hostname, location.pathname);
+  return a;
+};
+/** To the game that used to live here. Null where it isn't next door. */
+const oldGame = (cls: string): HTMLAnchorElement | null => {
+  const href = oldUrl();
+  if (!href) return null;
+  const a = el('a', cls, 'The old game');
+  a.href = href;
   return a;
 };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -61,6 +71,7 @@ export class Ui {
   private noteLeft = 0;
   /** Which side the hill goes on. */
   private hand = 'right';
+  private keys: Keys = KEYS;
   touch = matchMedia('(pointer: coarse)').matches;
   onLeap: () => void = () => {};
   onPause: () => void = () => {};
@@ -102,6 +113,11 @@ export class Ui {
     this.touch = on;
     this.p.leap!.hidden = !on;
     this.root.classList.toggle('touch', on);
+  }
+
+  setLook(big: boolean, keys: Keys): void {
+    this.root.classList.toggle('big', big);
+    this.keys = keys;
   }
 
   private set(k: string, prop: string, v: string): void {
@@ -246,14 +262,14 @@ export class Ui {
   /** The first minute teaches by watching what you do, not by stopping you. */
   private coach(sim: Sim, dt: number): void {
     if (sim.over) return;
-    if (sim.time > 0.4) this.tell('move', this.touch ? 'Drag anywhere to run. Make for the light on the hill.' : 'Run with WASD or the arrow keys. Make for the light on the hill.', 4.5);
+    if (sim.time > 0.4) this.tell('move', this.touch ? 'Drag anywhere to run. Make for the light on the hill.' : `Run with ${moveKeys(this.keys)}. Make for the light on the hill.`, 4.5);
     if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
     if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
     let close = 0;
     for (const e of sim.enemies) if (Math.abs(e.x - sim.x) < 3 && Math.abs(e.z - sim.z) < 3) close++;
     this.crowded = close >= 6 && sim.stride < 0.8 ? this.crowded + dt : 0;
-    if (this.crowded > 0.5) this.tell('leap', this.touch ? 'Hemmed in? Leap over them.' : 'Hemmed in? Space leaps over them.', 3.2, true);
+    if (this.crowded > 0.5) this.tell('leap', this.touch ? 'Hemmed in? Leap over them.' : `Hemmed in? ${this.keys.leap[1]} leaps over them.`, 3.2, true);
   }
 
   // --- sheets --------------------------------------------------------------
@@ -283,7 +299,7 @@ export class Ui {
   }
 
   /** The title is where you pick your haggis and your moor. `focus` keeps the keyboard where it was. */
-  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void }, focus = 'run'): void {
+  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; before: boolean; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void }, focus = 'run'): void {
     this.hud.hidden = true;
     const { choice, have } = o;
     const breed = BREEDS[choice.breed];
@@ -325,8 +341,11 @@ export class Ui {
     add(row, 'run', 'btn', 'Run', o.onRun);
     add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
     add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
-    box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : 'WASD or arrows to run. Space to leap.') + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
+    box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : `${moveKeys(this.keys)} to run. ${this.keys.leap[1]} to leap.`) + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
     t.append(box, bothy('btn plain bothy'));
+    // Somebody who played the old one may well have come looking for it.
+    const old = o.before ? oldGame('old') : null;
+    if (old) t.append(old);
     this.open(t, all.find(([k]) => k === focus)?.[1]);
   }
 
@@ -364,18 +383,20 @@ export class Ui {
     this.open(veil, cards.firstElementChild as HTMLElement);
   }
 
-  settings(s: Settings, o: { paused: boolean; onChange: (s: Settings) => void; onClose: () => void; onQuit: () => void }): void {
+  settings(s: Settings, o: { paused: boolean; onChange: (s: Settings) => void; onClose: () => void; onQuit: () => void; onKeys: () => void }): void {
     const veil = el('div', 'veil');
     const box = el('div', 'sheet panel', `<h2>${o.paused ? 'Paused' : 'Settings'}</h2>
       <label>Sounds <input type="range" min="0" max="1" step="0.05" name="sound" value="${s.sound}"></label>
       <label>Music <input type="range" min="0" max="1" step="0.05" name="music" value="${s.music}"></label>
       <label>Screen shake <input type="checkbox" name="shake" ${s.shake ? 'checked' : ''}></label>
+      <label>Reduce flashing <input type="checkbox" name="calm" ${s.calm ? 'checked' : ''}></label>
+      <label>Larger text <input type="checkbox" name="big" ${s.big ? 'checked' : ''}></label>
       <label>Picture <select name="detail">${([['auto', 'Automatic'], ['2', 'Best'], ['1', 'Lighter'], ['0', 'Fastest']] as const).map(([v, n]) => `<option value="${v}" ${v === s.detail ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${o.paused ? '' : `<label>Open every moor and haggis now <input type="checkbox" name="open" ${s.open ? 'checked' : ''}></label>`}`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', o.paused ? 'Paused' : 'Settings');
     const get = (n: string): HTMLInputElement => box.querySelector(`[name=${n}]`)!;
-    box.oninput = () => o.onChange({ sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
+    box.oninput = () => o.onChange({ ...s, sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, calm: get('calm').checked, big: get('big').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
     const row = el('div', 'row');
     const close = el('button', 'btn', o.paused ? 'Carry on' : 'Done');
     close.onclick = o.onClose;
@@ -383,10 +404,72 @@ export class Ui {
     if (o.paused) {
       const quit = el('button', 'btn plain', 'End run');
       quit.onclick = o.onQuit;
-      row.append(quit, bothy('btn plain'));
+      row.append(quit);
     }
+    if (!this.touch) {
+      const keys = el('button', 'btn plain', 'Keys');
+      keys.onclick = o.onKeys;
+      row.append(keys);
+    }
+    const out = o.paused ? bothy('btn plain') : oldGame('btn plain');
+    if (out) row.append(out);
     box.append(row);
     veil.append(box);
+    this.open(veil, close);
+  }
+
+  /** Pick a job, press a key. */
+  keySheet(keys: Keys, o: { onChange: (k: Keys) => void; onClose: () => void }): void {
+    let now = keys;
+    let asking: Job | null = null;
+    const veil = el('div', 'veil');
+    const box = el('div', 'sheet panel', '<h2>Keys</h2>');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Keys');
+    const say = el('p', 'hint');
+    say.setAttribute('aria-live', 'polite');
+    const all = {} as Record<Job, HTMLButtonElement>;
+    const show = (text = 'Pick one, then press the key you want. Arrow keys work too.'): void => {
+      for (const j of Object.keys(JOBS) as Job[]) {
+        all[j].textContent = asking === j ? 'Press a key' : now[j][1];
+        all[j].setAttribute('aria-label', `${JOBS[j]}: ${now[j][1]}`);
+        all[j].classList.toggle('on', asking === j);
+      }
+      say.textContent = text;
+    };
+    for (const j of Object.keys(JOBS) as Job[]) {
+      const line = el('div', 'pair', `<span>${JOBS[j]}</span>`);
+      all[j] = el('button', 'key');
+      all[j].onclick = () => { asking = j; show(`Press a key for ${JOBS[j].toLowerCase()}. Escape to leave it.`); };
+      line.append(all[j]);
+      box.append(line);
+    }
+    const hear = (e: KeyboardEvent): void => {
+      if (!asking) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      const job = asking;
+      const next = e.code === 'Escape' ? now : rebind(now, job, e.code, e.key);
+      if (!next) return show('The menus need that one. Try another.');
+      asking = null;
+      if (next !== now) o.onChange((now = next));
+      show();
+    };
+    // Letting go of Space on a button counts as clicking it.
+    const swallow = (e: KeyboardEvent): void => { if (e.code === 'Space' && performance.now() - heard < 600) e.preventDefault(); };
+    let heard = -1e9;
+    veil.addEventListener('keydown', (e) => { if (asking) heard = performance.now(); hear(e); });
+    veil.addEventListener('keyup', swallow);
+    const row = el('div', 'row');
+    const close = el('button', 'btn', 'Done');
+    close.onclick = o.onClose;
+    const reset = el('button', 'btn plain', 'Put them back');
+    reset.onclick = () => { asking = null; o.onChange((now = KEYS)); show(); };
+    row.append(close, reset);
+    box.append(say, row);
+    veil.append(box);
+    show();
     this.open(veil, close);
   }
 
@@ -423,6 +506,12 @@ export class Ui {
   }
 
   sorry(): void {
-    this.layer.replaceChildren(el('div', 'sorry', '<p>This game needs WebGL, and this browser has it switched off. Try another browser, or turn on hardware acceleration in its settings.</p>'));
+    const old = oldGame('btn');
+    const box = el('div', 'sorry', `<div><p>This game needs WebGL, and this browser has it switched off. Try another browser, or turn on hardware acceleration in its settings.</p>${old ? '<p>The old game should still run here.</p>' : ''}</div>`);
+    const row = el('div', 'row');
+    if (old) row.append(old);
+    row.append(bothy('btn plain'));
+    box.firstElementChild!.append(row);
+    this.layer.replaceChildren(box);
   }
 }

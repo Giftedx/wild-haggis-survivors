@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 
@@ -20,12 +22,30 @@ const onePage = (): Plugin => ({
       } else continue;
       delete bundle[name];
     }
-    html.source = page;
+    html.source = page.replace(/<!-- site -->[^]*<!-- \/site -->\n/, '');
   },
 });
 
+/** Writes sw.js with the list of files to keep, named after what is in them. */
+const offline = (): Plugin => ({
+  name: 'offline',
+  enforce: 'post',
+  generateBundle(_, bundle) {
+    const extra = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+    const hash = createHash('sha256');
+    for (const [name, f] of Object.entries(bundle).sort(([a], [b]) => (a < b ? -1 : 1))) hash.update(name).update(f.type === 'chunk' ? f.code : f.source);
+    for (const name of extra) hash.update(readFileSync(new URL(`public/${name}`, import.meta.url)));
+    // The page goes in under the folder's own address. Hosts send index.html there with a redirect, which can't be kept.
+    const files = ['', ...Object.keys(bundle).filter((n) => n !== 'index.html'), ...extra];
+    const code = readFileSync(new URL('src/site/sw.js', import.meta.url), 'utf8');
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: code.replace('__FILES__', JSON.stringify(files)).replace('__VERSION__', hash.digest('hex').slice(0, 12)) });
+  },
+});
+
+/** `npm run build` makes the copy the hub serves at /wild/. `--mode page` makes one file that runs from anywhere. */
 export default defineConfig(({ mode }) => ({
-  base: './',
+  base: mode === 'page' ? './' : '/wild/',
+  publicDir: mode === 'page' ? false : 'public',
   server: { port: 3001 },
   build: {
     target: 'es2022',
@@ -33,5 +53,5 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'page' ? 'dist-page' : 'dist',
     ...(mode === 'page' ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const } : {}),
   },
-  plugins: mode === 'page' ? [onePage()] : [],
+  plugins: mode === 'page' ? [onePage()] : [offline()],
 }));

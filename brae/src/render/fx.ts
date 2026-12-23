@@ -13,6 +13,8 @@ export class Particles {
   private readonly inf = new Float32Array(MAX * 3).fill(-99);
   private readonly time = { value: 0 };
   private readonly scale = { value: 1 };
+  /** How bright, for a glowing one. */
+  readonly gain = { value: 1.8 };
   private readonly c = new THREE.Color();
 
   constructor(glow: boolean) {
@@ -24,7 +26,7 @@ export class Particles {
     g.setAttribute('aInf', a(this.inf, 3));
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uTime: this.time, uScale: this.scale },
+      uniforms: { uTime: this.time, uScale: this.scale, uGain: this.gain },
       vertexShader: /* glsl */ `
         attribute vec4 aVel; attribute vec3 aCol; attribute vec3 aInf; uniform float uTime, uScale; varying vec3 vC; varying float vA;
         void main(){
@@ -37,9 +39,9 @@ export class Particles {
           gl_PointSize = vA <= 0.0 ? 0.0 : aInf.z * uScale / -mv.z * ${glow ? '(1.0 - k*0.6)' : '(0.6 + k*1.3)'};
         }`,
       fragmentShader: /* glsl */ `
-        varying vec3 vC; varying float vA;
+        varying vec3 vC; varying float vA; uniform float uGain;
         void main(){ float d = length(gl_PointCoord - 0.5)*2.0; if (d > 1.0) discard;
-          ${glow ? 'gl_FragColor = vec4(vC * vA * pow(1.0 - d, 1.5) * 1.8, 1.0);' : 'gl_FragColor = vec4(vC, vA * smoothstep(1.0, 0.35, d) * 0.6);'} }`,
+          ${glow ? 'gl_FragColor = vec4(vC * vA * pow(1.0 - d, 1.5) * uGain, 1.0);' : 'gl_FragColor = vec4(vC, vA * smoothstep(1.0, 0.35, d) * 0.6);'} }`,
     });
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;

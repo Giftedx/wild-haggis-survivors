@@ -2,6 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
+ * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
 import { mkdirSync } from 'node:fs';
@@ -18,13 +19,16 @@ const url = `${server.resolvedUrls.local[0]}#test`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 let failed = 0;
 
-async function play(name, options) {
+/** A fresh page, and the few things every part of the test does with it. */
+async function open(name, { big, ...options }, saved) {
   const page = await (await browser.newContext(options)).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.stack));
   page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`));
   // Software drawing is slow, so ask for the lightest picture.
-  await page.addInitScript(() => localStorage.setItem('brae.settings', JSON.stringify({ detail: '0', sound: 0.5, music: 0.5 })));
+  await page.addInitScript((s) => {
+    for (const [k, v] of Object.entries(s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, JSON.stringify(v));
+  }, { 'brae.settings': { detail: '0', sound: 0.5, music: 0.5, big: !!big }, ...saved });
   await page.goto(url);
   const check = (what, ok) => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}`);
@@ -39,8 +43,18 @@ async function play(name, options) {
   // On show, inside the screen, and going to the right place.
   const bothy = () => get(() => [...document.querySelectorAll('a')].some((a) => {
     const r = a.getBoundingClientRect();
-    return a.textContent === 'Back to the bothy' && a.href === 'https://ha.ggis.xyz/' && !a.target && r.width > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    return a.textContent === 'Back to the bothy' && a.href === `${location.origin}/` && !a.target && r.width > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
   }));
+  const finish = () => {
+    check('no errors', errors.length === 0);
+    for (const e of errors) console.log(e);
+  };
+  return { page, check, get, until, shot, bothy, finish };
+}
+
+/** The first visit: settings, a lap, losing, going again and beating the bus. */
+async function home(name, options) {
+  const { page, check, get, until, shot, bothy, finish } = await open(name, options);
   check('the title has a way back to the bothy', await bothy());
   await shot('title');
   await page.click('text=Settings');
@@ -51,6 +65,22 @@ async function play(name, options) {
   await page.click('[name=open]');
   await page.click('text=Done');
   check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 4));
+  // Give Up a new key and see that the game listens to it and not the old one.
+  if (!options.hasTouch) {
+    await page.click('text=Settings');
+    await page.click('text=Keys');
+    await page.click('.key >> nth=0');
+    await page.keyboard.press('KeyI');
+    check('a key can be changed', await get(() => document.querySelector('.key').textContent === 'I'));
+    await page.click('.key >> nth=4');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+    check('and Space can be one of them', await get(() => document.querySelectorAll('.key')[4].textContent === 'Space' && !document.querySelector('.key.on')));
+    await shot('keys');
+    await page.click('text=Done');
+    await page.click('text=Done');
+    check('the title says so', await get(() => document.querySelector('.title .keys').textContent.includes('I, A, S, D') || document.querySelector('.title .keys').textContent.includes('IASD')));
+  }
   await page.click('.title .btn');
   check('Run starts a run', await until(() => brae.state === 'play' && brae.sim.time > 0.2));
   check('there is no link out during play', (await page.locator('a').count()) === 0);
@@ -131,6 +161,12 @@ async function play(name, options) {
   // Beating the bus opens the other moor and brings a haggis with it. Both should outlast a reload.
   await page.reload();
   check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 0 && document.querySelectorAll('.faces .shut').length === 2));
+  finish();
+}
+
+/** A later visit, with the bus already beaten: the list, the other moor and the Cailleach. */
+async function away(name, options) {
+  const { page, check, get, until, shot, finish } = await open(name, options, { 'brae.deeds': ['bus'] });
   await page.click('.faces .shut');
   check('a locked haggis says how to meet it', await get(() => document.querySelector('.about').textContent.includes('To meet this one') && brae.sim.breed.id === 'classic'));
   await page.click('text=Gran’s list');
@@ -170,12 +206,12 @@ async function play(name, options) {
   await page.waitForTimeout(450);
   await shot('cailleach-won');
   check('the whole result fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-  await page.route('https://ha.ggis.xyz/', (r) => r.fulfill({ contentType: 'text/html', body: 'the bothy' }));
+  const home = new URL('/', url).href;
+  await page.route(home, (r) => r.fulfill({ contentType: 'text/html', body: 'the bothy' }));
   await page.click('text=Back to the bothy');
-  await page.waitForURL('https://ha.ggis.xyz/', { timeout: 10000 }).catch(() => {});
-  check('and it goes there in the same tab', page.url() === 'https://ha.ggis.xyz/' && page.context().pages().length === 1);
-  check('no errors', errors.length === 0);
-  for (const e of errors) console.log(e);
+  await page.waitForURL(home, { timeout: 10000 }).catch(() => {});
+  check('and it goes there in the same tab', page.url() === home && page.context().pages().length === 1);
+  finish();
 }
 
 async function keys(page) {
@@ -185,7 +221,7 @@ async function keys(page) {
     if (x > 0.35) want.add('KeyD');
     if (x < -0.35) want.add('KeyA');
     if (z > 0.35) want.add('KeyS');
-    if (z < -0.35) want.add('KeyW');
+    if (z < -0.35) want.add('KeyI');
     for (const k of down) if (!want.has(k)) { await page.keyboard.up(k); down.delete(k); }
     for (const k of want) if (!down.has(k)) { await page.keyboard.down(k); down.add(k); }
   };
@@ -210,8 +246,11 @@ const screens = {
   desktop: { viewport: { width: 1000, height: 600 } },
   phone: { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true },
   landscape: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true },
+  'desktop-big': { viewport: { width: 1000, height: 600 }, big: true },
+  'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
+  'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).map(([name, o]) => play(name, o));
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home(name, o), away(name, o)]);
 await Promise.all(runs);
 await browser.close();
 await server.close();

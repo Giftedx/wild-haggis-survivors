@@ -8,7 +8,9 @@ import { TICK, WIND } from './sim/data.ts';
 import { DEEDS, unlocked } from './sim/deeds.ts';
 import type { Deed, DeedId } from './sim/deeds.ts';
 import { Sim } from './sim/sim.ts';
+import { LIVE, oldRun } from './ui/hub.ts';
 import { Controls } from './ui/input.ts';
+import { jobsOf, KEYS, mend } from './ui/keys.ts';
 import { Ui } from './ui/ui.ts';
 import type { Choice, Settings } from './ui/ui.ts';
 
@@ -36,7 +38,10 @@ function start(view: View): void {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
+  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, calm: true, big: false, keys: KEYS, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
+  settings.keys = mend(settings.keys);
+  /** Has the old game been played in this browser? */
+  const before = ['whs_meta_save', 'whs_save'].some((k) => { try { return localStorage.getItem(k) !== null; } catch { return false; } });
   let state: 'title' | 'play' | 'offer' | 'paused' | 'over' = 'title';
   let done = store.get<DeedId[]>('deeds', []).filter((id) => DEEDS.some((d) => d.id === id));
   let earned: Deed[] = [];
@@ -66,6 +71,9 @@ function start(view: View): void {
   const apply = (): void => {
     sound.setVolume(settings.music, settings.sound);
     view.shakeAmount = settings.shake ? 1 : 0;
+    view.setCalm(settings.calm);
+    controls.jobs = jobsOf(settings.keys);
+    ui.setLook(settings.big, settings.keys);
     const want = settings.detail === 'auto' ? auto : (Number(settings.detail) as Detail);
     if (want !== view.detail) {
       view.setDetail(want);
@@ -90,7 +98,7 @@ function start(view: View): void {
     sim = new Sim(5, choice);
     view.setRun(sim, have().gold);
     ui.title({
-      best: store.get(bestKey(), 0), done, have: have(), choice, onRun: run,
+      best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: run,
       onSettings: () => open(false),
       onList: () => ui.list(done, () => title('list')),
       onChoose: (c) => {
@@ -130,6 +138,10 @@ function start(view: View): void {
       onChange: (s) => { settings = s; store.set('settings', s); apply(); },
       onClose: () => (paused ? resume() : title('settings')),
       onQuit: () => title(),
+      onKeys: () => ui.keySheet(settings.keys, {
+        onChange: (keys) => { settings = { ...settings, keys }; store.set('settings', settings); apply(); },
+        onClose: () => open(paused),
+      }),
     });
   };
   const pause = (): void => {
@@ -162,7 +174,7 @@ function start(view: View): void {
     else if (state !== 'play') b === 'a' ? ui.press() : ui.step(b === 'left' ? -1 : 1);
   };
   addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' || e.code === 'KeyP') state === 'paused' ? resume() : pause();
+    if (controls.jobs[e.code] === 'pause') state === 'paused' ? resume() : pause();
     else if (state === 'offer') {
       if (/^(Digit|Numpad)[123]$/.test(e.code)) ui.pickNumber(Number(e.code.slice(-1)) - 1);
       else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ui.step(1);
@@ -256,10 +268,18 @@ function start(view: View): void {
   }
 }
 
-let view: View | null = null;
-try {
-  view = new View(canvas);
-} catch {
-  ui.sorry();
+const elsewhere = oldRun(location.search);
+if (elsewhere) location.replace(elsewhere);
+else {
+  let view: View | null = null;
+  try {
+    view = new View(canvas);
+  } catch {
+    ui.sorry();
+  }
+  if (view) start(view);
 }
-if (view) start(view);
+// Keeps a copy for playing with no signal, and takes over from the one the old game left behind.
+if (LIVE && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' }).catch(() => { /* plays fine without */ }); });
+}

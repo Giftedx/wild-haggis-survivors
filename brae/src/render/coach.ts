@@ -117,6 +117,9 @@ export class CoachModel {
     this.root.visible = false;
   }
 
+  /** How hard it lights up when hit. */
+  dazzle = 1;
+
   update(b: Boss | null, a: number, dt: number, time: number, grade: number, wrecked: number): void {
     this.root.visible = b !== null;
     // Lights stay in the scene at zero so the shaders never have to recompile mid-run.
@@ -131,7 +134,7 @@ export class CoachModel {
     const turn = b.mode === 'beached' ? 26 : b.speed / 0.62;
     for (const w of this.wheels) w.rotation.x += turn * dt;
     for (const m of this.beams) m.visible = !wrecked;
-    const f = b.flash > 0 ? 0.45 : 0;
+    const f = b.flash > 0 ? 0.45 * this.dazzle : 0;
     this.skin[0]!.emissive.setRGB(0.14 + f, 0.1 + f, 0.07 + f);
     this.skin[1]!.emissive.setScalar(f * 0.6);
     this.skin[2]!.emissive.setRGB(f, f * 0.4, f * 0.4);

@@ -1,0 +1,42 @@
+/** Which key does what. Each job has one key of the player's choosing, plus a spare or two that work until they are given another job. */
+export type Job = 'up' | 'left' | 'down' | 'right' | 'leap' | 'pause';
+/** The key's place on the board, and what is printed on it. */
+export type Keys = Record<Job, readonly [code: string, label: string]>;
+
+export const JOBS: Record<Job, string> = { up: 'Up', left: 'Left', down: 'Down', right: 'Right', leap: 'Leap', pause: 'Pause' };
+export const KEYS: Keys = { up: ['KeyW', 'W'], left: ['KeyA', 'A'], down: ['KeyS', 'S'], right: ['KeyD', 'D'], leap: ['Space', 'Space'], pause: ['KeyP', 'P'] };
+const SPARE: Record<string, Job> = {
+  ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right', ShiftLeft: 'leap', ShiftRight: 'leap', Escape: 'pause',
+};
+/** These have to go on working the menus. */
+const KEEP = new Set(['Escape', 'Tab', 'Enter', 'NumpadEnter', 'MetaLeft', 'MetaRight', 'ContextMenu']);
+
+export const jobsOf = (keys: Keys): Record<string, Job> => ({
+  ...SPARE,
+  ...Object.fromEntries((Object.keys(JOBS) as Job[]).map((j) => [keys[j][0], j])),
+});
+
+/** Gives a job a new key. If another job had it, the two swap. Null if the key can't be used. */
+export function rebind(keys: Keys, job: Job, code: string, key: string): Keys | null {
+  if (!code || KEEP.has(code)) return null;
+  const label = code === 'Space' ? 'Space' : key.length === 1 ? key.toUpperCase() : code.replace(/^(Arrow|Key|Digit)/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  const had = (Object.keys(JOBS) as Job[]).find((j) => keys[j][0] === code);
+  return { ...keys, ...(had ? { [had]: keys[job] } : {}), [job]: [code, label] };
+}
+
+/** Whatever was saved, make it whole. */
+export function mend(saved: unknown): Keys {
+  const got = (saved ?? {}) as Partial<Record<Job, unknown>>;
+  const out = { ...KEYS };
+  for (const j of Object.keys(JOBS) as Job[]) {
+    const v = got[j];
+    if (Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'string') out[j] = [v[0], v[1]];
+  }
+  return new Set(Object.values(out).map(([c]) => c)).size === Object.keys(JOBS).length ? out : KEYS;
+}
+
+/** How to say it: "WASD or the arrow keys". */
+export const moveKeys = (k: Keys): string => {
+  const four = [k.up, k.left, k.down, k.right].map(([, l]) => l);
+  return `${four.join(four.every((l) => l.length === 1) ? '' : ', ')} or the arrow keys`;
+};

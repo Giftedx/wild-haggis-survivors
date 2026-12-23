@@ -1,6 +1,6 @@
 # Put the new game at /wild/ and keep the old one playable
 
-> **STATUS:** Draft — nothing here is built or deployed yet. The switch itself waits for the owner's word (step 5).
+> **STATUS:** In progress — most of steps 1 and 2 are built (2026-12-23). Nothing is deployed. The switch itself waits for the owner's word (step 5).
 
 **Goal.** `ha.ggis.xyz/wild` opens the new game (`brae/`). The current Phaser game moves to its own address with every save intact. Returning players land in the new game by themselves, and the switch can be undone in minutes.
 
@@ -29,24 +29,24 @@
 Must have before the switch:
 
 - [ ] Owner plays both moors on a real phone and a real computer. Fix what feels wrong. Measure frame rate there; so far it has only run on a software renderer.
-- [ ] Tune the hardest setting. The best stand-in player won 0 of 8 dreich days in the Cauld Corrie.
-- [ ] Slow the warning blink on enemies about to charge. It runs at about 4 a second (`brae/src/render/view.ts`, `sim.time * 26`). The usual safety limit is 3.
-- [ ] Add a "Reduce flashing" setting, on by default as in the old game.
-- [ ] Add key remapping, and larger text for the HUD and messages.
-- [ ] Offer the old game when WebGL is missing. Today that is a dead end.
+- [x] Tune the hardest setting. The best stand-in player won 0 of 8 dreich days in the Cauld Corrie. After easing it, 1 of 24 there and 6 of 12 on the Home Moor. It is meant to be the hardest thing in the game; real players may still say it is too hard.
+- [x] Slow the warning blink on enemies about to charge from about 4 a second to under 3.
+- [x] Add a "Reduce flashing" setting, on by default as in the old game. `npm run flashes` measures it. This is not a PEAT audit.
+- [x] Add key remapping, and larger text for the HUD and messages.
+- [x] Offer the old game when WebGL is missing.
 - [ ] Decide the Scots language option. The old game has a full Scots translation and the new one has none. Recommendation: switch without it, and say so in the release note.
 
 Can follow later: assist mode, colour-blind filters, captions, more moors and haggis.
 
 ### 2. Make the new build fit for `/wild/`
 
-- [ ] Production base `/wild/`. Leave the one-file page build as it is.
-- [ ] Pick up new versions on the title screen, never in the middle of a run.
-- [ ] Service worker at `/wild/sw.js`, manifest with id and scope `/wild/`, icons, description and share picture.
-- [ ] Pass on `?run=` links (risk 4).
-- [ ] "The old game" link on the title screen.
-- [ ] Keep the changeover trial from risk 1 as a test: visit with the old build, swap, visit again, expect the new game and an untouched old save.
-- [ ] Add `brae/` checks to the root `npm run ci`. GitHub Actions is switched off for this repository, so these run by hand until the owner turns it back on.
+- [x] Production base `/wild/`. Leave the one-file page build as it is.
+- [x] Pick up new versions on the next visit, never in the middle of a run. The page always comes from the network when there is one.
+- [x] Service worker at `/wild/sw.js`, manifest with id and scope `/wild/`, icons, description and share picture.
+- [x] Pass on `?run=` links (risk 4).
+- [x] "The old game" link: in Settings for everyone, and on the title screen for anyone with an old save.
+- [x] Keep the changeover trial from risk 1 as a test: `npm run changeover` in `brae/`.
+- [x] Add `brae/` checks to the root `npm run ci`. GitHub Actions is switched off for this repository, so these run by hand until the owner turns it back on.
 
 ### 3. Move the old game
 
@@ -71,7 +71,7 @@ Can follow later: assist mode, colour-blind filters, captions, more moors and ha
 - [ ] **Owner says go.** Deploy, then run the hub's `pnpm run production:check`.
 - [ ] Open the live site in a browser that last saw the old game.
 
-**Undo.** Roll back to the noted deployment in Cloudflare Pages. The old build carries its own `/wild/sw.js`, so it takes over again. In the same trial that took one extra visit: the first still opened the new game and the second opened the old one, save intact. New-game progress stays in the browser for next time.
+**Undo.** Roll back to the noted deployment in Cloudflare Pages. The old build carries its own `/wild/sw.js`, so it takes over again. `npm run changeover` checks this too: the old game is back on the very next visit, save intact. New-game progress stays in the browser for next time.
 
 ### 6. Afterwards
 

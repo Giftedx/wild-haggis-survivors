@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "node scripts/balance.ts",
-    "playtest": "node scripts/playtest.mjs"
+    "playtest": "node scripts/playtest.mjs",
+    "flashes": "node scripts/flashes.mjs",
+    "changeover": "node scripts/changeover.mjs"
   },
   "dependencies": {
     "@fontsource/cabin": "5.3.1",

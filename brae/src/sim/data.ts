@@ -254,4 +254,4 @@ export const BREEDS: Record<BreedId, Breed> = {
 export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
 
 /** A dreich day: more folk, and hardier. */
-export const DREICH = { arrivals: 1.25, toughness: 1.35, sting: 1.25, boss: 1.35 } as const;
+export const DREICH = { arrivals: 1.15, toughness: 1.2, sting: 1.15, boss: 1.2 } as const;

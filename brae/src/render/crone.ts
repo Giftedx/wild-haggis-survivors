@@ -98,6 +98,9 @@ export class CroneModel {
     this.root.visible = false;
   }
 
+  /** How hard it lights up when hit. */
+  dazzle = 1;
+
   update(b: Boss | null, a: number, dt: number, time: number, gone: number): void {
     this.root.visible = b !== null && gone < 3.2;
     this.light.intensity = b && !gone ? 60 : 0;
@@ -118,7 +121,7 @@ export class CroneModel {
     this.staff.rotation.set(-this.raise * 0.35 + this.sink * 0.4, 0, -0.06 + sway * 0.05);
     const warm = Math.min(1, b.thaw);
     this.u.uThaw.value += (warm - this.u.uThaw.value) * ease;
-    this.u.uFlash.value = b.flash > 0 ? 0.5 : 0;
+    this.u.uFlash.value = b.flash > 0 ? 0.5 * this.dazzle : 0;
     this.u.uWalk.value = pace;
     this.u.uGone.value = Math.min(1, gone * 0.45);
     const pulse = b.mode === 'slam' ? 3.4 : 1.7 + Math.sin(time * 5) * 0.25;

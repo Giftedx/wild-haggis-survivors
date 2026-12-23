@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hubUrl } from './hub.ts';
+import { hubUrl, oldRun } from './hub.ts';
 
 describe('the way back to the bothy', () => {
   it('stays on the site when the hub is serving the game', () => {
@@ -13,5 +13,15 @@ describe('the way back to the bothy', () => {
   });
   it('uses the full address from anywhere else', () => {
     for (const host of ['', 'claude.ai', 'evil-ha-ggis-hub.pages.dev', 'ha.ggis.xyz.example.com']) expect(hubUrl(host, '/x/')).toBe('https://ha.ggis.xyz/');
+  });
+});
+
+describe('runs shared from the old game', () => {
+  it('go to its new address with everything still on them', () => {
+    expect(oldRun('?run=ABCD-1&v=classic&t=300&o=v')).toBe('/wild-survivors/?run=ABCD-1&v=classic&t=300&o=v');
+  });
+  it('and nothing else does', () => {
+    expect(oldRun('')).toBeNull();
+    expect(oldRun('?from=hub')).toBeNull();
   });
 });

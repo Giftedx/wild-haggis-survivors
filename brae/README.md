@@ -13,10 +13,12 @@ The common haggis has short legs on the right and long legs on the left. Run rou
 
 Run these from this folder.
 
-- `npm install`, then `npm run dev` to play on port 3001
+- `npm install`, then `npm run dev` to play at `localhost:3001/wild/`
 - `npm test` for the rules
-- `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins`
+- `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins`, and `dreich` for a hard day
 - `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side
+- `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
+- `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
 - `npm run build:page` for the whole game as one HTML file in `dist-page/`
 
 ## Layout
@@ -27,6 +29,9 @@ Run these from this folder.
 - `src/audio/` makes the tunes and every sound with Web Audio.
 - `src/ui/` is the HUD, the menus and the controls.
 - `src/ui/hub.ts` works out where "Back to the bothy" goes. The link is on the title, pause and result screens.
+- `src/ui/keys.ts` is which key does what.
+- `src/site/sw.js` keeps the game playable offline and takes over from the old game's worker. It has to stay at `/wild/sw.js`.
+- `public/` is the manifest, icons and share picture. The one-file page leaves these out.
 - `src/main.ts` ties them together at a fixed 60 steps a second.
 
-The root CI does not cover this folder yet.
+The root `npm run ci` runs the rules tests and the build. The browser checks above are run by hand.

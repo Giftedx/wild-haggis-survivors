@@ -1,9 +1,9 @@
 /** Keyboard, mouse, touch and gamepad, boiled down to one direction and one button. */
 import type { Input } from '../sim/sim.ts';
+import { jobsOf, KEYS } from './keys.ts';
+import type { Job } from './keys.ts';
 
-const KEYS: Record<string, [number, number]> = {
-  KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
-};
+const WAYS: Partial<Record<Job, readonly [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const REACH = 52;
 
 export class Controls {
@@ -16,23 +16,25 @@ export class Controls {
   private padBefore: boolean[] = [];
   /** Turned off while a menu is open, so nothing runs on underneath. */
   live = false;
+  jobs: Record<string, Job> = jobsOf(KEYS);
   onTouch: () => void = () => {};
   onPad: (button: 'a' | 'start' | 'left' | 'right') => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     addEventListener('keydown', (e) => {
       if (!this.live) return;
-      if (KEYS[e.code]) {
+      const job = this.jobs[e.code];
+      if (job && WAYS[job]) {
         this.held.add(e.code);
         e.preventDefault();
-      } else if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      } else if (job === 'leap') {
         if (!e.repeat) this.leap(true);
         e.preventDefault();
       }
     });
     addEventListener('keyup', (e) => {
       this.held.delete(e.code);
-      if (e.code === 'Space' || e.code.startsWith('Shift')) this.leapHeld = false;
+      if (this.jobs[e.code] === 'leap') this.leapHeld = false;
     });
     addEventListener('blur', () => this.clear());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -98,8 +100,9 @@ export class Controls {
     let x = 0;
     let z = 0;
     for (const k of this.held) {
-      x += KEYS[k]![0];
-      z += KEYS[k]![1];
+      const way = WAYS[this.jobs[k]!];
+      x += way?.[0] ?? 0;
+      z += way?.[1] ?? 0;
     }
     if (this.stick) {
       x = this.stick.dx;

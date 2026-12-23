@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { jobsOf, KEYS, mend, moveKeys, rebind } from './keys.ts';
+
+describe('choosing keys', () => {
+  it('gives a job a new key and lets go of the old one', () => {
+    const k = rebind(KEYS, 'up', 'KeyI', 'i')!;
+    expect(k.up).toEqual(['KeyI', 'I']);
+    expect(jobsOf(k).KeyI).toBe('up');
+    expect(jobsOf(k).KeyW).toBeUndefined();
+    expect(jobsOf(k).ArrowUp).toBe('up');
+  });
+  it('swaps when another job has the key, so nothing is left without one', () => {
+    const k = rebind(KEYS, 'up', 'KeyS', 's')!;
+    expect(k.up[0]).toBe('KeyS');
+    expect(k.down[0]).toBe('KeyW');
+  });
+  it('lets a spare key be given another job', () => {
+    expect(jobsOf(rebind(KEYS, 'leap', 'ArrowUp', 'ArrowUp')!).ArrowUp).toBe('leap');
+  });
+  it('keeps the menu keys, and Escape always pauses', () => {
+    for (const c of ['Escape', 'Tab', 'Enter', '']) expect(rebind(KEYS, 'leap', c, c)).toBeNull();
+    expect(jobsOf(rebind(KEYS, 'pause', 'KeyO', 'o')!).Escape).toBe('pause');
+  });
+  it('shows what is printed on the key, not where it sits', () => {
+    expect(rebind(KEYS, 'up', 'KeyW', 'z')!.up[1]).toBe('Z');
+    expect(rebind(KEYS, 'leap', 'ShiftLeft', 'Shift')!.leap[1]).toBe('Shift Left');
+    expect(moveKeys(KEYS)).toBe('WASD or the arrow keys');
+  });
+  it('mends a broken or doubled-up save', () => {
+    expect(mend(null)).toEqual(KEYS);
+    expect(mend({ up: 'nonsense' })).toEqual(KEYS);
+    expect(mend({ up: ['KeyS', 'S'] })).toEqual(KEYS);
+    expect(mend({ up: ['KeyI', 'I'] }).up[0]).toBe('KeyI');
+  });
+});
