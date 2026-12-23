@@ -1,7 +1,7 @@
 /**
  * Plays the built game with real keys, a mouse and a made-up gamepad, and does the awkward things people do with them:
  * holding a key too long, using both mouse buttons, losing the graphics card half way. Run `npm run build` first.
- *   npm run hands [word from the names of some checks]
+ *   npm run hands [word from the names of some checks, or 1/3 for the first third of them]
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -26,9 +26,11 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, ar
 
 let failed = 0;
 const only = process.argv[2];
+const [part, parts] = /^\d+\/\d+$/.test(only) ? only.split('/').map(Number) : [];
+let nth = 0;
 /** One thing to try, in a clean browser. `f` gives back true if it went as it should. */
 async function check(what, f, { headers = {}, saved = {}, before = null, title = '.title', size = [640, 400] } = {}) {
-  if (only && !what.includes(only)) return;
+  if (parts ? nth++ % parts !== part - 1 : only && !what.includes(only)) return;
   extra = headers;
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
   context.setDefaultTimeout(20000);
@@ -104,11 +106,10 @@ await check('the right mouse button leaps while the left one steers', async (pag
   await page.waitForTimeout(400);
   await page.mouse.up({ button: 'right' });
   const got = await leaps(page);
-  await page.waitForTimeout(1200);
-  // And the left one is steering still.
-  const speed = await page.evaluate(() => Math.hypot(brae.sim.vx, brae.sim.vz));
+  // And the left one is steering still, once he is down again.
+  await page.waitForFunction(() => !brae.sim.airborne && Math.hypot(brae.sim.vx, brae.sim.vz) > 3);
   await page.mouse.up();
-  return got === 1 && speed > 3;
+  return got === 1;
 });
 await check('the left mouse button steers while the right one is down', async (page) => {
   await run(page);
@@ -116,8 +117,8 @@ await check('the left mouse button steers while the right one is down', async (p
   await page.mouse.down({ button: 'right' });
   await page.waitForTimeout(100);
   await page.mouse.down();
-  await page.waitForTimeout(700);
-  return page.evaluate(() => Math.hypot(brae.sim.vx, brae.sim.vz) > 3);
+  await page.waitForFunction(() => Math.hypot(brae.sim.vx, brae.sim.vz) > 3);
+  return true;
 });
 await check('the A that shuts the pause sheet does not leap as well', async (page) => {
   await plugIn(page);
@@ -147,8 +148,8 @@ await check('a key can be changed after a click somewhere else on the sheet', as
 });
 await check('it runs where gamepads are not allowed', async (page) => {
   await run(page);
-  await page.waitForTimeout(500);
-  return page.evaluate(() => brae.sim.time > 0.2);
+  await page.waitForFunction(() => brae.sim.time > 0.2);
+  return true;
 }, { headers: { 'permissions-policy': 'gamepad=()' } });
 await check('left alone on the sheet for today’s run, he stays on today’s moor', async (page) => {
   // Whatever today is, start from somewhere else.
@@ -235,8 +236,9 @@ await check('leaving the window with a key down stops him, and he stays stopped'
   if (await state(page) !== 'paused') return false;
   await page.waitForTimeout(450);
   await page.click('text=Carry on');
-  await page.waitForTimeout(900);
-  return page.evaluate(() => brae.state === 'play' && Math.hypot(brae.sim.vx, brae.sim.vz) < 1);
+  await page.waitForFunction(() => brae.state === 'play' && Math.hypot(brae.sim.vx, brae.sim.vz) < 1);
+  await page.waitForTimeout(400);
+  return page.evaluate(() => Math.hypot(brae.sim.vx, brae.sim.vz) < 1);
 });
 await check('a hidden tab pauses, and makes no noise', async (page) => {
   await run(page);
@@ -268,8 +270,8 @@ await check('losing the graphics card half way pauses, and he can carry on', asy
   await page.waitForTimeout(900);
   const was = await page.evaluate(() => brae.sim.time);
   await page.click('text=Carry on');
-  await page.waitForTimeout(600);
-  return page.evaluate((was) => brae.sim.time > was, was);
+  await page.waitForFunction((was) => brae.sim.time > was, was);
+  return true;
 });
 
 await browser.close();
