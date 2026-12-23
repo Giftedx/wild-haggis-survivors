@@ -379,7 +379,7 @@ export class Ui {
       const a = Math.atan2(-mark.y * innerHeight, mark.x * innerWidth);
       if (time - this.looked > 1 || time < this.looked) {
         this.looked = time;
-        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .leap, .clock, .boss, .say.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .reel, .leap, .clock, .boss, .say.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       }
       let k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
       // Come in along the same line till it's clear of everything else.
