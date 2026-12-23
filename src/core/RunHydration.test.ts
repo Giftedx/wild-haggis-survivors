@@ -57,6 +57,7 @@ import { getActiveWaveTimelineEntry } from './BalanceConfig';
 import { SaveManager, type IRunState } from './SaveManager';
 import { SpawnSystem } from '../systems/SpawnSystem';
 import { XPSystem } from '../systems/XPSystem';
+import { xpRequiredForLevel } from '../systems/xpCurve';
 import { MemoryStorage } from '../test/MemoryStorage';
 
 function makeSpawnScene() {
@@ -171,7 +172,8 @@ describe('Run hydration (mid-run persistence)', () => {
 
   it('XPSystem.hydrateRunState restores bar without emitting levelup', () => {
     const scene = {
-      getSFXManager: () => ({ tryPlay: (_k: string, fn: () => void) => { fn(); }, clear: () => {} }),
+      getPlayer: () => undefined,
+      getSFXManager: () => ({ tryPlay: () => {}, clear: () => {} }),
       add: {
         group: (opts: { classType: new (_s: unknown) => unknown }) => {
           const pool: unknown[] = [];
@@ -196,5 +198,20 @@ describe('Run hydration (mid-run persistence)', () => {
     expect(xp.getLevel()).toBe(11);
     expect(xp.getCurrentXP()).toBe(333);
     expect(levelups).toBe(0);
+
+    // A level-up card that is still open must come back after a resume.
+    const save = () => xp.getProgressForSave();
+    xp.hydrateRunState(3, 10);
+    expect(save()).toEqual({ level: 3, xp: 10 });
+    xp.grantBonusXp(xpRequiredForLevel(4) + xpRequiredForLevel(5));
+    expect(xp.getLevel()).toBe(5);
+    const owed = save();
+    expect(owed).toEqual({ level: 3, xp: 10 + xpRequiredForLevel(4) + xpRequiredForLevel(5) });
+    levelups = 0;
+    xp.hydrateRunState(owed.level, owed.xp);
+    xp.grantBonusXp(1);
+    expect(levelups).toBe(1);
+    xp.processNextLevelUp();
+    expect(levelups).toBe(2);
   });
 });

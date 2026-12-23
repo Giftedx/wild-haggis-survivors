@@ -107,6 +107,7 @@ import { Reliquary } from './game/reliquary';
 import { ClootieTree } from './game/clootieTree';
 import type { LemmingsEasterEgg } from './game/lemmingsEasterEgg';
 import { AncestralEcho } from './game/ancestralEcho';
+import { LANDMARK_KEYS, type LandmarkKey } from './game/usedLandmarks';
 import { launchActIntermission as launchActIntermissionImpl } from './game/actIntermissionLauncher';
 import type { RoutePick, RouteResumeContext } from '../data/routes';
 import { FloatTextPool } from './game/FloatTextPool';
@@ -264,6 +265,8 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
   standingStones: StandingStones | null = null;
   /** True once the 4:45 "stones stir" pre-warning has fired this run. */
   private stonesWarned: boolean = false;
+  /** Used before this run was resumed. */
+  usedLandmarks: ReadonlySet<LandmarkKey> = new Set();
   /** Reliquary — single rare pickup, placed off-path between 6:00 and 12:00. */
   reliquary: Reliquary | null = null;
   /** Run-specific second at which the reliquary spawns. Rolled from runRng
@@ -361,10 +364,11 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
    * start (filtered to known cards via `applySporranPicks`). Read by
    * `installReplayRecording` to fold the picks into the v3 blob and by
    * `RunHistoryRecorder.buildContext` to surface them in the chronicle
-   * row. Empty when the player took the Curse / clean path or for a
-   * resumed run (which already absorbed picks at the original start).
+   * row. Empty when the player took the Curse / clean path.
    */
   committedSporranIds: readonly string[] = [];
+  /** Seasonal event whose blessing this run got at its start. Saved with the run. */
+  seasonalBlessingKey: string | null = null;
   /**
    * T101 — set by `RunPersistenceBridge.applyResume` when it reconstructs
    * the rolled `currentActNodeMap` from the snapshot. The next
@@ -718,11 +722,20 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
 
     const metaLoaded = this.metaSaveManager.load();
     const resumeRun = readPendingResumeRun(metaLoaded.activeRun);
+    if (resumeRun) {
+      // The saved run says how it was set up. Scene data can be from an earlier run.
+      this.pendingRunSeed = resumeRun.runSeed ?? null;
+      this.runIsDaily = resumeRun.isDaily ?? false;
+      this.activeSharedRun = resumeRun.sharedRun ?? null;
+      this.pendingReplay = null;
+    }
+    this.usedLandmarks = new Set(resumeRun?.usedLandmarks);
 
     // Wipe transient per-run state — Phaser reuses the scene instance on
     // scene.start, so field initializers only fire at construction and
     // anything mutated during gameplay would leak into the next run.
     this.resetTransientRunState();
+    this.moorMomentsState.mercyLuckGranted = this.usedLandmarks.has('moor_mercy');
 
     // Phase 5 Bucket 2 — rune-system controller. Lazy getters read live
     // scene state so the ref stays correct across resetTransientRunState
@@ -796,6 +809,7 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
     try {
       this.updateInner(delta);
     } finally {
+      this.modalOpenLastFrame = !this.canPause();
       // T1 replay — capture one frame per tick regardless of pause state.
       // Pump in `replayBridgeInstall.ts`.
       const replayFrameIndex = this.replayRecorder?.getFrameCount() ?? this.replayInput?.getFrameIndex() ?? -1;
@@ -825,9 +839,16 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
     this.iFrameController.arm(durationMs);
   }
 
+  private modalOpenLastFrame = false;
+
+  private canPause(): boolean {
+    return canOpenPauseMenu((tok) => this.timeManager.has(tok));
+  }
+
   toggleUiPause(): void {
     // Gated on any other modal that owns time — see pauseGate for the set.
-    if (!canOpenPauseMenu((tok) => this.timeManager.has(tok))) return;
+    // The press that closed such a modal (Esc, Start) arrives here too, just after.
+    if (this.modalOpenLastFrame || !this.canPause()) return;
 
     if (this.timeManager.has('UI_PAUSE')) {
       this.timeManager.release('UI_PAUSE');
@@ -841,6 +862,19 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
       }
       this.pauseMenu.open();
     }
+  }
+
+  /** What this run gives only once and the player has used, for the saved run. */
+  getUsedLandmarks(): LandmarkKey[] {
+    const now: Record<LandmarkKey, boolean | undefined> = {
+      standing_stones: this.standingStones?.isResolved(),
+      reliquary: this.reliquary?.isResolved(),
+      clootie_tree: this.clootieTree?.isResolved(),
+      black_clootie_tree: this.blackClootieTree?.isResolved(),
+      moor_mercy: this.moorMomentsState.mercyLuckGranted,
+      cailleach_gauntlet: this.cailleachGauntletScheduler?.getState().phase === 'resolved',
+    };
+    return LANDMARK_KEYS.filter((key) => now[key] || this.usedLandmarks.has(key));
   }
 
   buildSecondTickHookContext(): SecondTickHookContext {
@@ -857,6 +891,7 @@ export class GameScene extends Phaser.Scene implements ISceneContext {
       getBlackClootieTree: () => this.blackClootieTree,
       getBlackClootieSpawnSec: () => this.blackClootieSpawnSec,
       getStonesWarned: () => this.stonesWarned,
+      usedLandmarks: this.usedLandmarks,
       markStonesWarned: () => { this.stonesWarned = true; },
       spawnStandingStones: () => { if (!this.standingStones) this.standingStones = moorMomentsSpawnStandingStones(this.buildMoorMomentsContext()); },
       spawnReliquary: () => { if (!this.reliquary) this.reliquary = moorMomentsSpawnReliquary(this.buildMoorMomentsContext()); },

@@ -119,7 +119,7 @@ describe('applyCurseAndComposeStats — curse precedence', () => {
     expect(cap.record.lastPayload?.curseKey).toBe('heavy_legs');
   });
 
-  it('skips pendingCurseKey on resumed runs (curse was already baked in)', () => {
+  it('skips pendingCurseKey on resumed runs', () => {
     const result = applyCurseAndComposeStats({
       pendingCurseKey: 'heavy_legs',
       resumeRun: true,
@@ -134,6 +134,22 @@ describe('applyCurseAndComposeStats — curse precedence', () => {
     // pendingCurseKey was non-null on input — caller must still null it
     // to prevent next-run leak. consumePending=true signals that.
     expect(result.consumePending).toBe(true);
+  });
+
+  it('gives a resumed run the curse it was saved with', () => {
+    const result = applyCurseAndComposeStats({
+      pendingCurseKey: 'thin_hide',
+      resumeRun: true,
+      resumedCurseKey: 'heavy_legs',
+      runIsDaily: false,
+      playbackV2: null,
+      baseStats: sampleBaseStats,
+    });
+    cap.dispose();
+    expect(result.activeCurseKey).toBe('heavy_legs');
+    expect(result.runModifiers.moveSpeedMult).toBeCloseTo(0.88, 6);
+    expect(result.runModifiers.goldMult).toBeCloseTo(1.3, 6);
+    expect(result.runModifiers.damageTakenMult).toBe(1);
   });
 
   it('skips pendingCurseKey on daily runs (fixed rule set)', () => {

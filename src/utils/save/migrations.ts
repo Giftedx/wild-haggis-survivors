@@ -13,7 +13,7 @@
  */
 
 import type { NodeOutcome } from '../../data/nodeTypes';
-import type { RoutePick } from '../../data/routes';
+import { ROUTES, type RoutePick } from '../../data/routes';
 import { RELIC_KEYS, type RelicKey } from '../../data/relics';
 import { PERMANENT_UPGRADES } from '../../data/permanentUpgrades';
 import {
@@ -597,6 +597,7 @@ export function normalizeRunSummary(summary: RunSummary): Required<RunSummary> {
     coinGoldSpent: coerceInteger(summary.coinGoldSpent, 0),
     bestCombo: coerceInteger(summary.bestCombo, 0),
     victory: Boolean(summary.victory),
+    pastBell: summary.pastBell ?? false,
     goldMult: coerceFinitePositive(summary.goldMult, 1),
   };
 }
@@ -788,6 +789,15 @@ function coerceReliquaryCuriosPicked(raw: unknown): Record<string, number> | und
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Drops picks that the Chronicle cannot show: damaged ones, and routes that no longer exist. */
+function coerceRoutePicks(raw: unknown): RoutePick[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p): p is RoutePick =>
+    isRecord(p)
+    && (p.slot === 'A' || p.slot === 'B')
+    && ROUTES.some((r) => r.key === p.routeKey));
+}
+
 function coerceRunHistoryEntry(raw: unknown): RunHistoryEntry | null {
   if (!isRecord(raw)) return null;
   const variantKey = typeof raw.variantKey === 'string' && raw.variantKey ? raw.variantKey : '';
@@ -808,7 +818,7 @@ function coerceRunHistoryEntry(raw: unknown): RunHistoryEntry | null {
       ? (raw.weaponKeys as unknown[]).filter((x): x is string => typeof x === 'string')
       : [],
     ...(typeof raw.curseKey === 'string' && raw.curseKey ? { curseKey: raw.curseKey } : {}),
-    routes: Array.isArray(raw.routes) ? (raw.routes as RoutePick[]) : [],
+    routes: coerceRoutePicks(raw.routes),
     relics: Array.isArray(raw.relics)
       ? (raw.relics as unknown[]).filter((x): x is RelicKey =>
           typeof x === 'string' && (RELIC_KEYS as readonly string[]).includes(x),

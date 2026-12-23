@@ -19,6 +19,8 @@ export class Pace {
   /** How slow it was before the first step down. */
   private first = 0;
   private fixed = false;
+  /** How many very long ones there have been in a row. */
+  private long = 0;
 
   /** `before` is the rung it ended on last time. Give it one better, in case that was a bad day. */
   constructor(usual: number, before: number | null) {
@@ -32,8 +34,9 @@ export class Pace {
 
   /** Tell it how long each frame took. True when the picture should change. */
   feed(ms: number): boolean {
-    // A very long one is the tab waking up, not the picture.
-    if (this.fixed || ms > 400) return false;
+    // A very long one is the tab waking up, not the picture. If they keep on coming, it is the picture.
+    this.long = ms > 400 ? this.long + 1 : 0;
+    if (this.fixed || (this.long > 0 && this.long < 4)) return false;
     if (this.wait > 0) { this.wait--; return false; }
     this.seen++;
     this.avg += (ms - this.avg) / Math.min(this.seen, 40);

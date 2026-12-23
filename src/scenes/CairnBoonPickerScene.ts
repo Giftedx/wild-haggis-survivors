@@ -19,6 +19,7 @@ import * as Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { COLORS, COLORS_CSS, UI } from '../config';
 import { textStyle } from '../ui/typography';
+import { fitDialog, fitWidth } from '../ui/smallScreen';
 import { audio } from '../systems/AudioSystem';
 import type { CairnBoonDef, CairnBoonId } from './game/cairnStackingBoons';
 
@@ -65,12 +66,21 @@ export class CairnBoonPickerScene extends Phaser.Scene {
     const { options } = this.launchData;
 
     // Backdrop — input-blocking overlay, matches ActIntermission style.
-    this.add
+    const backdrop = this.add
       .rectangle(width / 2, height / 2, width, height, COLORS.OVERLAY_DIM, UI.OVERLAY_ALPHA)
       .setInteractive();
 
+    // Three cards, side by side or, on a phone held upright, one under the other.
+    const GAP = 24;
+    const stacked = width < 3 * 200 + 2 * GAP;
+    const CARD_W = stacked ? Math.min(340, width - 32) : 200;
+    const CARD_H = stacked ? 140 : 220;
+    const totalW = options.length * CARD_W + (options.length - 1) * GAP;
+    const startX = width / 2 - totalW / 2 + CARD_W / 2;
+    const firstCardY = height / 2 + 10;
+
     // Title.
-    this.add
+    const title = this.add
       .text(width / 2, height / 2 - 180, t('ui.cairn.picker_title'), textStyle('title', { color: COLORS_CSS.TOAST_GOLD }))
       .setOrigin(0.5);
 
@@ -79,17 +89,10 @@ export class CairnBoonPickerScene extends Phaser.Scene {
       .text(width / 2, height / 2 - 145, t('ui.cairn.boon_caption'), textStyle('subtitle'))
       .setOrigin(0.5);
 
-    // Three cards.
-    const CARD_W = 200;
-    const CARD_H = 220;
-    const GAP = 24;
-    const totalW = options.length * CARD_W + (options.length - 1) * GAP;
-    const startX = width / 2 - totalW / 2 + CARD_W / 2;
-    const cardY = height / 2 + 10;
-
     for (let i = 0; i < options.length; i++) {
       const def = options[i];
-      const x = startX + i * (CARD_W + GAP);
+      const x = stacked ? width / 2 : startX + i * (CARD_W + GAP);
+      const cardY = firstCardY + (stacked ? i * (CARD_H + 12) : 0);
 
       const bg = this.add
         .rectangle(x, cardY, CARD_W, CARD_H, 0x1a1a1a, 0.95)
@@ -103,7 +106,7 @@ export class CairnBoonPickerScene extends Phaser.Scene {
 
       // Description.
       this.add
-        .text(x, cardY - 20, t(`ui.cairn.boon.${def.id}.desc`), textStyle('small', {
+        .text(x, cardY - (stacked ? 8 : 20), t(`ui.cairn.boon.${def.id}.desc`), textStyle('small', {
           wordWrap: { width: CARD_W - 16 },
           align: 'center',
         }))
@@ -138,6 +141,10 @@ export class CairnBoonPickerScene extends Phaser.Scene {
         this.confirm();
       });
     }
+
+    fitWidth(title, width - 32);
+    const parts = this.children.list.filter((o) => o !== backdrop);
+    fitDialog(parts as (Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text)[], { x: 0, y: 0, width, height });
 
     this.setFocus(0);
   }

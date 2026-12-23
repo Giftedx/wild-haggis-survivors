@@ -32,6 +32,7 @@ import {
 import { resolveToggleTextColor } from '../toggleTextPalette';
 import { createGameButton, resolveTierBorder, type ButtonTier } from '../../ui/gameButton';
 import { textStyle } from '../../ui/typography';
+import { onViewportResize } from '../../ui/onViewportResize';
 import { fitWidth, flowRows, installMenuScroll, isTightLayout, showInMenu, type MenuScroll } from '../../ui/smallScreen';
 import { audio } from '../../systems/AudioSystem';
 import { filterHaggisName } from '../../utils/filterHaggisName';
@@ -132,6 +133,8 @@ export class PauseMenu {
   private prevPausePadForward = false;
   private prevPausePadConfirm = false;
 
+  private stopWatchingSize?: () => void;
+
   constructor(private readonly scene: GameScene, private readonly hooks: PauseMenuHooks) {}
 
   isOpen(): boolean {
@@ -139,6 +142,10 @@ export class PauseMenu {
   }
 
   open(): void {
+    this.stopWatchingSize = onViewportResize(this.scene, () => {
+      this.close();
+      this.open();
+    });
     let refreshPauseDomActions: () => void = () => {};
     this.pauseFocusEntries = [];
     this.focusedPauseIndex = -1;
@@ -365,8 +372,13 @@ export class PauseMenu {
         lineSpacing: 2,
       },
     ).setOrigin(0.5, 0).setScrollFactor(0).setDepth(d + 1).setScale(uiScale);
-    if (!tight && eliteText.height > maxEliteH) {
-      eliteText.setCrop(0, 0, eliteText.width, maxEliteH);
+    const cropElite = !tight && eliteText.height > maxEliteH;
+    let eliteShownH = eliteText.height;
+    if (cropElite) {
+      // Whole lines only, so that no line is cut through the middle.
+      const lineH = eliteText.height / (eliteAffixLines.length + 1);
+      eliteShownH = Math.max(1, Math.floor(maxEliteH / lineH)) * lineH;
+      eliteText.setCrop(0, 0, eliteText.width, eliteShownH);
     }
     addTo(referenceRows, eliteText);
 
@@ -488,12 +500,26 @@ export class PauseMenu {
     this.elements.push(quitLabel);
     buttonRows.push([quitBtn, quitLabel]);
 
-    if (tight) {
+    // The fixed positions of the desktop layout do not know how tall the texts
+    // are. Stack them above RESUME, or use the phone layout if they do not fit.
+    const aboveResume = [...statusRows.map((text) => [text]), ...relicRows];
+    const stackTop = resumeBtn.y - resumeBtn.displayHeight / 2 - 8
+      - aboveResume.reduce((h, row) => h + Math.max(...row.map((o) => o.displayHeight)) + 4, 0);
+    const passiveText = passives.length > 0 ? referenceRows[referenceRows.length - 1] : null;
+    const listsMeet = passiveText !== null
+      && passiveText.y - passiveText.displayHeight < eliteText.y + eliteShownH;
+    const crowded = !tight && (stackTop < y + 8 || listsMeet);
+    if (!tight && !crowded) flowRows(aboveResume, stackTop, 4);
+    if (crowded && cropElite) eliteText.setCrop();
+
+    if (tight || crowded) {
       for (const [rect, label] of [[resumeBtn, resumeLabel] as const, ...relicRows, ...buttonRows]) {
         fitWidth(label, rect.displayWidth - 12);
       }
-      fitWidth(sfxText, width / 2 - 12).setX(x + width / 4);
-      fitWidth(musicText, width / 2 - 12).setX(x + width * 3 / 4);
+      if (tight) {
+        fitWidth(sfxText, width / 2 - 12).setX(x + width / 4);
+        fitWidth(musicText, width / 2 - 12).setX(x + width * 3 / 4);
+      }
       const rows = [
         ...statusRows.map((text) => [text]),
         ...relicRows,
@@ -766,6 +792,7 @@ export class PauseMenu {
   }
 
   close(): void {
+    this.stopWatchingSize?.();
     this.menuScroll?.destroy();
     this.menuScroll = null;
     this.uninstallPauseKeyboardShortcuts();

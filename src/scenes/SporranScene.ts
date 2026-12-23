@@ -29,6 +29,7 @@ import { createBackButtonWithLabel } from './createBackButton';
 import { addSceneFadeIn, addSceneBackdrop } from './sceneFade';
 import { sceneHeaderTextStyle } from './sceneHeaderStyle';
 import { textStyle } from '../ui/typography';
+import { onViewportResize } from '../ui/onViewportResize';
 import { fitWidth, flowRows, flowTiles, installMenuScroll, isTightLayout, showInMenu, tileGrid, type Tile } from '../ui/smallScreen';
 import {
   firstEnabledModalFocusIndex,
@@ -72,6 +73,7 @@ interface SporranTileFocusEntry extends ModalFocusEntry {
 export class SporranScene extends Phaser.Scene {
   private drawnHand: SporranCard[] = [];
   private pickedIndices: Set<number> = new Set();
+  private keptThroughResize: { hand: SporranCard[]; picked: number[] } | null = null;
   private tileEntries: SporranTileFocusEntry[] = [];
   private focusedTileIndex = -1;
   /** What the DOM focus layer's entries after the tiles point at. */
@@ -100,8 +102,10 @@ export class SporranScene extends Phaser.Scene {
   }
 
   create(): void {
+    const kept = this.keptThroughResize;
+    this.keptThroughResize = null;
     this.drawnHand = [];
-    this.pickedIndices = new Set();
+    this.pickedIndices = new Set(kept?.picked);
     this.tileEntries = [];
     this.focusedTileIndex = -1;
     this.prevPadBack = this.prevPadForward = this.prevPadConfirm = this.prevPadStart = false;
@@ -142,7 +146,7 @@ export class SporranScene extends Phaser.Scene {
     // seasonal / variant gates can hide cards the context doesn't earn.
     const rng = createRNG(Date.now());
     const eligible = filterEligibleSporranCards(ALL_SPORRAN_CARDS, this.buildEligibilityContext());
-    this.drawnHand = this.drawForcedOrRandomHand(rng, eligible);
+    this.drawnHand = kept?.hand ?? this.drawForcedOrRandomHand(rng, eligible);
 
     // Tile row
     // A phone wraps the row into as many readable columns as fit.
@@ -200,7 +204,7 @@ export class SporranScene extends Phaser.Scene {
     this.installGamepadShortcuts();
 
     this.focusedTileIndex = firstEnabledModalFocusIndex(this.tileEntries);
-    this.applyTileFocus();
+    this.refreshTileVisuals();
     this.refreshConfirmAndCounter();
 
     // Install AFTER tiles + confirm + back exist and the picked-state
@@ -215,6 +219,11 @@ export class SporranScene extends Phaser.Scene {
     });
 
     stopAmbientWindOnShutdown(this);
+    // Turning the phone must not deal a new hand.
+    onViewportResize(this, () => {
+      this.keptThroughResize = { hand: this.drawnHand, picked: [...this.pickedIndices] };
+      this.scene.restart();
+    });
   }
 
   private registerTileEntry(entry: SporranTileFocusEntry, index: number): void {

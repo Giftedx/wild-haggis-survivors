@@ -549,8 +549,11 @@ export class HUD {
     const hpGap = Math.round(10 * this.uiScale);
     this.shieldIcon.setPosition(padX + this.HP_BAR_W + hpGap, padY + this.HP_BAR_H / 2);
     this.shieldIcon.setScale(this.uiScale * 0.92);
-    this.dashHudAnchorX = this.narrow ? padX : padX + this.HP_BAR_W + hpGap;
-    this.dashHudAnchorY = padY + (this.narrow ? 98 * this.uiScale : this.HP_BAR_H / 2 + 18 * this.uiScale);
+    // Between health and clock if the row fits there, else under the weapons.
+    const dashX = padX + this.HP_BAR_W + hpGap;
+    const dashFits = dashX + 150 * this.uiScale < x + width / 2 - 45 * this.uiScale;
+    this.dashHudAnchorX = dashFits ? dashX : padX;
+    this.dashHudAnchorY = padY + (dashFits ? this.HP_BAR_H / 2 + 18 * this.uiScale : 98 * this.uiScale);
 
     this.xpBarBg.setPosition(x, xpY);
     this.xpBarBg.width = width;

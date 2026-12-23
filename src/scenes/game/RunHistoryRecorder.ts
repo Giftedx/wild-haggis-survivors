@@ -34,9 +34,10 @@ import type { CurseKey } from '../../data/curses';
 import type { RelicKey } from '../../data/relics';
 import type { RNG } from '../../utils/rng';
 import type { RunSummary, RunResult, RunHistoryContext } from '../../utils/save';
+import { isBellRow } from '../../utils/save';
 import type { RoutePick } from '../../data/routes';
 import type { ReplayBlobAny } from '../../replay/replayBlob';
-import { currentDailyDateKey } from '../../utils/rng';
+import { createRNG, currentDailyDateKey, dailyChallengeSeed } from '../../utils/rng';
 import { getActiveSeasonalEventKey } from '../../systems/SeasonalEventManager';
 import { makeChallengeId } from '../../utils/save/friendChallenges';
 import type { SharedRunSetup } from '../../utils/sharedRunUrl';
@@ -182,6 +183,8 @@ export class RunHistoryRecorder {
     // seasonal events gets no badge on their Chronicle row either.
     const seasonalDisabled = h.areSeasonalEventsDisabled?.() ?? false;
     const seasonalEvent = getActiveSeasonalEventKey(new Date(timestamp), seasonalDisabled);
+    const past = summary.pastBell ? h.getSaveManager().getRunHistory() : [];
+    const afterBell = isBellRow(past[past.length - 1], h.getRunRng().seed);
     h.getSaveManager().recordRunToHistory({
       timestamp,
       timeSurvivedSec: summary.timeSurvivedSec,
@@ -191,7 +194,7 @@ export class RunHistoryRecorder {
       goldEarned: runResult.goldEarned,
       bestCombo: summary.bestCombo ?? 0,
       variantKey: h.getActiveVariant().key,
-      isVictory: summary.victory ?? false,
+      isVictory: (summary.victory ?? false) || afterBell,
       weaponKeys: h.getWeaponSystem().getWeapons().map((w) => w.config.key),
       runSeed: h.getRunRng().seed,
       isDaily: h.isDailyRun(),
@@ -199,10 +202,14 @@ export class RunHistoryRecorder {
       ...(relics.length > 0 ? { relics: [...relics] } : {}),
       ...(name ? { name } : {}),
       ...(seasonalEvent ? { seasonalEvent } : {}),
-    });
-    if (h.isDailyRun()) {
-      this.recordDailyChallengeResult(summary);
+    }, ...(afterBell ? [true] : []));
+    // A daily run that began before midnight, or was resumed on another day, is
+    // not an attempt at today's challenge.
+    if (h.isDailyRun() && h.getRunRng().seed === createRNG(dailyChallengeSeed()).seed) {
+      this.recordDailyChallengeResult(summary, afterBell);
     }
+    // The win was already the answer to the challenge.
+    if (afterBell) return;
     // W27 — if this run was launched from a challenge URL, persist the attempt.
     const sharedSetup = h.getActiveSharedRunSetup?.();
     if (sharedSetup?.challenge) {
@@ -223,10 +230,9 @@ export class RunHistoryRecorder {
   /**
    * Update the per-day Daily Challenge record. Bumps attempts, updates
    * best-time/kill records, and marks completion on the first victory
-   * today. If the record is for a past date (e.g. player left the run
-   * open overnight), start a fresh record for today.
+   * today. If the record is for a past date, start a fresh record for today.
    */
-  private recordDailyChallengeResult(summary: RunSummary): void {
+  private recordDailyChallengeResult(summary: RunSummary, afterBell: boolean): void {
     const todayKey = currentDailyDateKey();
     this.hooks.getSaveManager().update((cur) => {
       const prior =
@@ -245,7 +251,7 @@ export class RunHistoryRecorder {
           dateKey: todayKey,
           bestTimeSec: Math.max(prior.bestTimeSec, summary.timeSurvivedSec),
           bestEnemiesKilled: Math.max(prior.bestEnemiesKilled, summary.enemiesKilled),
-          attempts: prior.attempts + 1,
+          attempts: prior.attempts + (afterBell ? 0 : 1),
           completedVictory: prior.completedVictory || Boolean(summary.victory),
         },
       };

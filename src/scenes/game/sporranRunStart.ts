@@ -41,6 +41,7 @@ export interface SporranRunStartPlan {
 export interface SporranRunStartDeps {
   readonly resumeRun: boolean;
   readonly pickedSporranIds: readonly string[] | null;
+  readonly resumedSporranIds?: readonly string[];
   readonly runModifiers: RunModifiers;
 }
 
@@ -50,10 +51,7 @@ const cardsById: ReadonlyMap<string, SporranCard> = new Map(
 
 /**
  * Resolve the picked-card IDs to cards, apply them to the bag, and
- * return the plan. On a resumed run (mid-run save / replay carrying
- * a fresh init payload by accident) the helper short-circuits: a
- * resumed bag has already absorbed the original picks and re-applying
- * would compound. Same for a null / empty pick list.
+ * return the plan. A null or empty pick list gives an inert plan.
  */
 const INERT_PLAN: SporranRunStartPlan = {
   extraStartingHpHeal: 0,
@@ -64,8 +62,9 @@ const INERT_PLAN: SporranRunStartPlan = {
 export function buildSporranRunStartPlan(
   deps: SporranRunStartDeps,
 ): SporranRunStartPlan {
-  if (deps.resumeRun) return INERT_PLAN;
-  const ids = deps.pickedSporranIds ?? [];
+  // A resumed run builds its modifiers again, so it needs its saved picks.
+  // Never the pending ones, and no second starting heal.
+  const ids = (deps.resumeRun ? deps.resumedSporranIds : deps.pickedSporranIds) ?? [];
   if (ids.length === 0) return INERT_PLAN;
 
   const picks: SporranCard[] = [];
@@ -77,7 +76,7 @@ export function buildSporranRunStartPlan(
 
   const result = applySporranPicks(picks, deps.runModifiers);
   return {
-    extraStartingHpHeal: result.extraStartingHpHeal,
+    extraStartingHpHeal: deps.resumeRun ? 0 : result.extraStartingHpHeal,
     extraDamageMultiplier: result.extraDamageMultiplier,
     appliedIds: result.appliedIds,
   };

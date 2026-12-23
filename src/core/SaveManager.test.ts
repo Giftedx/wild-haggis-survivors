@@ -105,6 +105,25 @@ describe('SaveManager', () => {
     expect(mgr.load()).toEqual(defaultV9);
   });
 
+  it.each([undefined, null, '12', 'x', -1, 0, {}])('keeps the rest of the save when saveVersion is %j', (saveVersion) => {
+    const storage = new MemoryStorage();
+    storage.setItem('k', JSON.stringify({
+      ...defaultV9,
+      saveVersion,
+      totalKills: 2500,
+      unlockedAchievements: ['ach_first_victory'],
+      hasCompletedTutorial: true,
+      activeRun: sampleRun(),
+    }));
+
+    const loaded = new SaveManager({ storage, key: 'k' }).load();
+    expect(loaded.saveVersion).toBe(12);
+    expect(loaded.totalKills).toBe(2500);
+    expect(loaded.unlockedAchievements).toEqual(['ach_first_victory']);
+    expect(loaded.hasCompletedTutorial).toBe(true);
+    expect(loaded.activeRun?.currentLevel).toBe(9);
+  });
+
   it('warns and coerces saves from a newer version', () => {
     const storage = new MemoryStorage();
     storage.setItem('k', JSON.stringify({

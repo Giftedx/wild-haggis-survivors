@@ -13,7 +13,7 @@ const EVERY = 0.5;
 const UNIT = 1 / 16;
 const VERSION = 1;
 const HEAD = 16;
-/** Twenty minutes. Nobody's link needs to be longer than that. */
+/** Twenty minutes. Nobody's link needs to be longer than that. After that the ghost has gone, but how they did still counts. */
 const MOST = 2400;
 
 export interface Ghost {
@@ -106,7 +106,7 @@ export function unpack(text: string): Ghost | null {
   const cards = v.getUint16(14);
   const looks = (b.length - HEAD) / 2;
   if (!breed || !place || twist === undefined || flags > 63 || b[5]! > 6 || cards >> CARD_KEYS.length) return null;
-  if (time < 1 || Math.abs(looks - Math.floor(time / EVERY)) > 1 || looks > MOST) return null;
+  if (time < 1 || Math.abs(looks - Math.min(MOST, Math.floor(time / EVERY))) > 1 || looks > MOST) return null;
   const path = new Float32Array(looks * 2);
   for (let i = 0; i < path.length; i++) path[i] = (path[i - 2] ?? 0) + v.getInt8(HEAD + i) * UNIT;
   return {
@@ -117,8 +117,9 @@ export function unpack(text: string): Ghost | null {
 
 /** Where the ghost is at some moment, smoothly. Null once their run is over. `from` is where everybody starts. */
 export function ghostAt(g: Ghost, from: { x: number; z: number }, time: number): { x: number; z: number; vx: number; vz: number } | null {
-  if (time > g.time) return null;
   const last = g.path.length / 2;
+  // The trail can stop a moment short of the run, and a very long run has more of it than fits.
+  if (time > g.time || time > (last + 2) * EVERY) return null;
   const at = (i: number, k: 0 | 1): number => {
     const j = Math.min(i, last);
     return (k ? from.z : from.x) + (j <= 0 ? 0 : g.path[(j - 1) * 2 + k]!);

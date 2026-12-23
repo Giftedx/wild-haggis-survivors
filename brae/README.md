@@ -34,6 +34,7 @@ Run these from this folder. They need Node 22.18 or later.
 - `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has seven parts, `home`, `away`, `detours`, `shore`, `dares`, `two` and `scots`: `node scripts/playtest.mjs phone '' detours` runs one of them
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
 - `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
+- `npm run hands`, after a build, to try the awkward things people do with keys, a mouse and a gamepad, and the odd places it gets played in: storage blocked or full, damaged saves, no WebGL, the graphics card lost half way
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
 - `npm run build:page` for the whole game as one HTML file in `dist-page/`
 

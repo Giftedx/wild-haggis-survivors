@@ -4,6 +4,7 @@ export type StorageLike = {
   removeItem: (key: string) => void;
 };
 
+import { browserStorage } from '../utils/browserStorage';
 import { emitSaveFailure } from '../utils/saveFailure';
 import { recordFallenCairn, markWreathed, markExtinguished, type FallenCairn } from '../utils/save/fallenCairns';
 import {
@@ -15,6 +16,10 @@ import {
   type FriendChallengeAttempt,
 } from '../utils/save/friendChallenges';
 import type { SharedRunSetup } from '../utils/sharedRunUrl';
+import { coerceUsedLandmarks, type LandmarkKey } from '../scenes/game/usedLandmarks';
+import { coerceBonusGrowth, type PlayerBonuses } from '../entities/playerBonuses';
+import { isVariantKey } from '../data/variants';
+import { getCurseByKey } from '../data/curses';
 
 export interface ISaveDataV1 {
   saveVersion: 1;
@@ -53,6 +58,11 @@ export interface IRunActStateSnapshot {
     atGameTimeSec: number;
     defaultedBySetting: boolean;
   }>;
+  /**
+   * True when the run stopped on the route cards that end this act. The
+   * player has still to pick, so a resumed run shows them again.
+   */
+  routeCardsOpen?: boolean;
   /**
    * Cursor into the current act's node-map. Restored so a resumed run
    * keeps Chronicle / minimap counts coherent. The freshly-rolled map's
@@ -171,6 +181,30 @@ export interface IRunState {
   cairnStackCount?: number;
   cairnSpawnedCount?: number;
   cairnNextSpawnAtSec?: number;
+  /**
+   * How the run was set up. Resume builds the run again from these, so it
+   * keeps its map, curse, sporran cards, seasonal blessing and daily or
+   * shared-run status. Older saves lack them.
+   */
+  runSeed?: number;
+  curseKey?: string;
+  sporranPicks?: string[];
+  seasonalEventKey?: string;
+  isDaily?: boolean;
+  sharedRun?: SharedRunSetup;
+  /** Game time when the bell rang, if the player kept going past it. */
+  bellTimeSec?: number;
+  overchargedWeaponKeys?: string[];
+  /** What the run has added to the player's stats since it started. */
+  bonusGrowth?: PlayerBonuses;
+  /** Hits that Iron Brew has already turned into damage. The run has a limit of them. */
+  ironBrewStacks?: number;
+  /** What the run gives only once and the player has used. */
+  usedLandmarks?: LandmarkKey[];
+  /** `savedAt` of each fallen haggis' cairn that the player has walked over. */
+  touchedCairns?: number[];
+  /** Multipliers that node bargains can change during the run. */
+  modifiers?: { goldMult: number; damageTakenMult: number; weaponCooldownMult: number };
 }
 
 export interface ISaveDataV3 {
@@ -489,6 +523,36 @@ function toOptionalBool(v: unknown): boolean | undefined {
   return typeof v === 'boolean' ? v : undefined;
 }
 
+function toOptionalNonEmptyString(v: unknown): string | undefined {
+  return typeof v === 'string' && v.length > 0 ? v : undefined;
+}
+
+function coerceSharedRunSetup(raw: unknown): SharedRunSetup | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.seed !== 'number' || !Number.isFinite(o.seed) || !isVariantKey(o.variantKey)) return undefined;
+  const c = (typeof o.challenge === 'object' ? o.challenge : null) as Record<string, unknown> | null;
+  const validChallenge = c !== null
+    && (c.outcome === 'victory' || c.outcome === 'death')
+    && typeof c.timeSurvivedSec === 'number' && c.timeSurvivedSec >= 0;
+  return {
+    seed: o.seed,
+    variantKey: o.variantKey,
+    curseKey: getCurseByKey(typeof o.curseKey === 'string' ? o.curseKey : null)?.key ?? null,
+    challenge: validChallenge
+      ? { outcome: c.outcome as 'victory' | 'death', timeSurvivedSec: c.timeSurvivedSec as number }
+      : null,
+  };
+}
+
+function coerceModifierSnapshot(raw: unknown): IRunState['modifiers'] {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const o = raw as Record<string, unknown>;
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  if (!ok(o.goldMult) || !ok(o.damageTakenMult) || !ok(o.weaponCooldownMult)) return undefined;
+  return { goldMult: o.goldMult, damageTakenMult: o.damageTakenMult, weaponCooldownMult: o.weaponCooldownMult };
+}
+
 function toOptionalNonNegativeInt(v: unknown): number | undefined {
   if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
   if (v < 0) return undefined;
@@ -568,6 +632,21 @@ function coerceIRunState(raw: unknown): IRunState | null {
     cairnSpawnedCount: toOptionalNonNegativeInt(o.cairnSpawnedCount),
     cairnNextSpawnAtSec: toOptionalNonNegativeInt(o.cairnNextSpawnAtSec),
     tempBuffs: coerceTempBuffSnapshot(o.tempBuffs),
+    runSeed: toOptionalNonNegativeInt(o.runSeed),
+    curseKey: toOptionalNonEmptyString(o.curseKey),
+    sporranPicks: toOptionalStringArray(o.sporranPicks),
+    seasonalEventKey: toOptionalNonEmptyString(o.seasonalEventKey),
+    isDaily: toOptionalBool(o.isDaily),
+    sharedRun: coerceSharedRunSetup(o.sharedRun),
+    bellTimeSec: toOptionalNonNegativeInt(o.bellTimeSec),
+    overchargedWeaponKeys: toOptionalStringArray(o.overchargedWeaponKeys),
+    bonusGrowth: coerceBonusGrowth(o.bonusGrowth),
+    ironBrewStacks: toOptionalNonNegativeInt(o.ironBrewStacks),
+    usedLandmarks: coerceUsedLandmarks(o.usedLandmarks),
+    touchedCairns: Array.isArray(o.touchedCairns)
+      ? o.touchedCairns.filter((x): x is number => typeof x === 'number')
+      : undefined,
+    modifiers: coerceModifierSnapshot(o.modifiers),
   };
 }
 
@@ -616,6 +695,7 @@ function coerceRunActStateSnapshot(raw: unknown): IRunActStateSnapshot | undefin
   if (currentNodeIndex !== undefined) out.currentNodeIndex = currentNodeIndex;
   if (nodeOutcomes !== undefined) out.nodeOutcomes = nodeOutcomes;
   if (nodeMap !== undefined) out.nodeMap = nodeMap;
+  if (o.routeCardsOpen === true) out.routeCardsOpen = true;
   return out;
 }
 
@@ -744,7 +824,7 @@ export class SaveManager {
 
   constructor(opts?: { key?: string; storage?: StorageLike }) {
     this.key = opts?.key ?? 'whs_meta_save';
-    this.storage = opts?.storage ?? defaultStorage();
+    this.storage = opts?.storage ?? browserStorage;
   }
 
   load(): ISaveData {
@@ -792,11 +872,12 @@ export class SaveManager {
     this.update((cur) => ({ ...cur, activeRun: null }));
   }
 
-  recordRunToHistory(entry: RunHistoryEntry): void {
+  /** `replaceLast` updates the newest row, for a run that went on past the bell. */
+  recordRunToHistory(entry: RunHistoryEntry, replaceLast = false): void {
     const coerced = coerceRunHistoryEntry(entry);
     if (!coerced) return;
     this.update((cur) => {
-      const history = [...cur.runHistory, coerced];
+      const history = [...(replaceLast ? cur.runHistory.slice(0, -1) : cur.runHistory), coerced];
       if (history.length > MAX_RUN_HISTORY) history.splice(0, history.length - MAX_RUN_HISTORY);
       return { ...cur, runHistory: history };
     });
@@ -822,15 +903,12 @@ export class SaveManager {
   private migrateAndCoerce(input: unknown): ISaveData {
     const obj = (typeof input === 'object' && input !== null) ? (input as Record<string, unknown>) : {};
 
-    // A missing or non-numeric saveVersion means corrupt data (truncated
-    // write, hand-edited, etc.). Prior to this guard, a blob like
-    // {"totalKills": 2500} would be silently loaded as the current version
-    // with all other fields defaulted — losing achievements, run history,
-    // and tutorial flags without warning. Start fresh instead.
-    if (typeof obj.saveVersion !== 'number' || !Number.isFinite(obj.saveVersion) || obj.saveVersion <= 0) {
-      return { ...DEFAULT_SAVE };
-    }
-    const v = Math.max(1, Math.floor(obj.saveVersion));
+    // Every version of this save has written a saveVersion. A missing or
+    // malformed one is damage to that one field, so read the rest as the
+    // current version: each field below is checked on its own.
+    const v = typeof obj.saveVersion === 'number' && Number.isFinite(obj.saveVersion) && obj.saveVersion >= 1
+      ? Math.floor(obj.saveVersion)
+      : CURRENT_SAVE_VERSION;
     if (v > CURRENT_SAVE_VERSION) {
       console.warn(`Save version ${v} is newer than supported (${CURRENT_SAVE_VERSION}). This client can lose fields.`);
     }
@@ -1153,15 +1231,4 @@ export class SaveManager {
       friendChallenges: appendAttempt(cur.friendChallenges, id, attempt),
     }));
   }
-}
-
-function defaultStorage(): StorageLike {
-  const ls = (globalThis as unknown as { localStorage?: StorageLike }).localStorage;
-  if (ls) return ls;
-  const mem = new Map<string, string>();
-  return {
-    getItem: (k) => mem.get(k) ?? null,
-    setItem: (k, v) => { mem.set(k, v); },
-    removeItem: (k) => { mem.delete(k); },
-  };
 }

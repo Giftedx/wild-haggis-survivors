@@ -225,7 +225,14 @@ export function installRunStartupHud(
   // for countdown to clear so the depth-1000 countdown text doesn't sit on
   // top of the depth-600 FTUE overlay (P1.10).
   scene.timeManager.request('COUNTDOWN', { pausePhysics: true, timeScale: 0 });
-  const startFtue = () => scene.tutorialSystem.startRunIfNeeded({ resumeRun: Boolean(resumeRun) });
+  const startFtue = () => {
+    scene.tutorialSystem.startRunIfNeeded({ resumeRun: Boolean(resumeRun) });
+    // The page closed on the route cards: the road is still to be picked.
+    const act = resumeRun?.actState?.currentAct;
+    if (resumeRun?.actState?.routeCardsOpen && act !== undefined && act !== 3) {
+      scene.launchActIntermission(act);
+    }
+  };
   showCountdown(scene, scene.timeManager, scene.updateTickers, () => scene.getUiViewport(), startFtue);
 
   // Wire kill count → mantle tier. Pre-seeds from current killCount so

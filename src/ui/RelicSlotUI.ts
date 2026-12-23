@@ -54,7 +54,7 @@ export class RelicSlotUI {
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly uiScale: number;
   private readonly slotViews: SlotView[] = [];
-  private lastSig = '';
+  private lastSig: string | null = null;
   private tooltip: {
     bg: Phaser.GameObjects.Rectangle;
     title: Phaser.GameObjects.Text;
@@ -83,11 +83,17 @@ export class RelicSlotUI {
 
   update(): void {
     const slots = this.hooks.getHeldSlots();
-    const sig = slots.map((s) => s?.key ?? '').join('|');
+    const vp = getCameraViewport(this.scene);
+    const sig = [...slots.map((s) => s?.key ?? ''), vp.x, vp.y, vp.width, vp.height].join('|');
     if (sig === this.lastSig) return;
     this.lastSig = sig;
     for (let i = 0; i < SLOT_COUNT; i++) {
-      this.slotViews[i].def = slots[i] ?? null;
+      const def = slots[i] ?? null;
+      const { bg } = this.slotViews[i];
+      if (def !== this.slotViews[i].def) this.hideTooltip();
+      this.slotViews[i].def = def;
+      // An empty slot has no tooltip, and on a phone it sits in the dash zone.
+      if (bg.input) bg.input.enabled = def !== null;
     }
     this.redraw();
   }
@@ -233,6 +239,6 @@ export class RelicSlotUI {
     for (const v of this.slotViews) v.bg.destroy();
     this.slotViews.length = 0;
     this.gfx.destroy();
-    this.lastSig = '';
+    this.lastSig = null;
   }
 }

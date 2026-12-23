@@ -142,6 +142,7 @@ export class InputManager implements IInput {
   }
 
   private resolveDirection(): { x: number; y: number } {
+    this.dropLiftedJoystick();
     if (this.joystickActive) {
       return this.getJoystickDirection();
     }
@@ -224,6 +225,24 @@ export class InputManager implements IInput {
     lx = pad.rightStick.x;
     ly = pad.rightStick.y;
     return gamepadStickToMove(lx, ly, GAMEPAD_MOVE_DEADZONE);
+  }
+
+  private releaseJoystick(): void {
+    this.joystickActive = false;
+    this.joystickPointerId = -1;
+    this.joystickBase?.setVisible(false);
+    this.joystickThumb?.setVisible(false);
+  }
+
+  /**
+   * A scene drawn on top (route cards, cairn boons) can swallow the pointerup,
+   * and a mouse let go outside the page sends a different event. Ask the
+   * pointer itself, or the haggis would keep running with nobody steering.
+   */
+  private dropLiftedJoystick(): void {
+    if (!this.joystickActive) return;
+    const pointer = this.scene.input.manager?.pointers.find((p) => p.id === this.joystickPointerId);
+    if (pointer && !pointer.isDown) this.releaseJoystick();
   }
 
   private getJoystickDirection(): { x: number; y: number } {
@@ -338,11 +357,7 @@ export class InputManager implements IInput {
     };
 
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
-      if (pointer.id !== this.joystickPointerId) return;
-      this.joystickActive = false;
-      this.joystickPointerId = -1;
-      if (this.joystickBase) this.joystickBase.setVisible(false);
-      if (this.joystickThumb) this.joystickThumb.setVisible(false);
+      if (pointer.id === this.joystickPointerId) this.releaseJoystick();
     };
 
     this.subs.listen(scene.input, 'pointerdown', onPointerDown);
@@ -368,11 +383,8 @@ export class InputManager implements IInput {
     };
     if (typeof sceneAddAny.rectangle !== 'function' || typeof sceneAddAny.text !== 'function') return;
     if (!scene.events || typeof scene.events.on !== 'function') return;
-    const bounds = resolveTouchControlLayout(
-      scene.scale.width,
-      scene.scale.height,
-      readBodySafeInsets(),
-    ).dashHint;
+    let { width, height } = scene.scale;
+    let bounds = resolveTouchControlLayout(width, height, readBodySafeInsets()).dashHint;
     this.dashZoneBand = scene.add
       .rectangle(bounds.centreX, bounds.centreY, bounds.width, bounds.height, 0xffd980, 0.1)
       .setName('dash-zone-hint-band')
@@ -405,6 +417,12 @@ export class InputManager implements IInput {
     // the rest of the scene without spinning a separate timer.
     const onUpdate = () => {
       if (!this.dashZoneHintActive || !this.dashZoneBand || !this.dashZoneLabel) return;
+      // Phone turned: put the hint back over the thumb zone.
+      if (scene.scale.width !== width || scene.scale.height !== height) {
+        ({ width, height } = scene.scale);
+        bounds = resolveTouchControlLayout(width, height, readBodySafeInsets()).dashHint;
+        this.dashZoneBand.setSize(bounds.width, bounds.height);
+      }
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const elapsed = now - this.dashZoneHintStartMs;
       const a = dashZoneHintPulseAlpha(elapsed);

@@ -1166,7 +1166,9 @@ export class SpawnSystem {
       }
     }
     if (sec >= BALANCE.run.RUN_WIN_TIME_SEC) {
-      this.runWinFinaleStarted = true;
+      // With the last boss still owed, the finale starts again and brings it.
+      this.runWinFinaleStarted = spawnedBossKeys === undefined
+        || this.spawnedBossKeys.has(BALANCE.run.FINAL_BOSS_KEY);
       this.regularSpawnsDisabled = true;
       for (const b of BOSSES) {
         if (b.manualSpawn) continue;
@@ -1175,6 +1177,20 @@ export class SpawnSystem {
         }
       }
     }
+  }
+
+  /** True while this boss is alive on the field. */
+  isBossOnField(key: string): boolean {
+    return this.pool.getChildren().some((o) => {
+      const e = o as Enemy;
+      return e.active && e.isBoss() && e.getEnemyKey() === key;
+    });
+  }
+
+  /** The player kept going past the bell. The finale is over, so waves start again. */
+  resumeWavesAfterBell(): void {
+    this.regularSpawnsDisabled = false;
+    this.spawnTimer = 0;
   }
 
   getSpawnedBossKeys(): string[] {

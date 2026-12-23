@@ -34,10 +34,25 @@ export function recordRun(summary: RunSummary, context?: RunHistoryContext): Run
   return { ...runResult, save: persistedSave };
 }
 
+/** Is this history row the win of the run with this seed? */
+export function isBellRow(
+  row: { isVictory: boolean; runSeed?: number } | undefined,
+  runSeed: number | undefined,
+): boolean {
+  return row !== undefined && row.isVictory && runSeed !== undefined && row.runSeed === runSeed;
+}
+
 export function applyRunSummary(save: SaveData, summary: RunSummary, context?: RunHistoryContext): RunResult {
   const baseSave = migrateSave(save);
   const normalizedSummary = normalizeRunSummary(summary);
   const goldEarned = computeGoldReward(normalizedSummary);
+
+  // The win was recorded when the bell rang. Past the bell, the same run adds
+  // only what came after, and its row is brought up to date.
+  const lastRow = baseSave.runHistory[baseSave.runHistory.length - 1];
+  const bellRow = summary.pastBell && isBellRow(lastRow, context?.runSeed) ? lastRow : undefined;
+  const newGold = Math.max(0, goldEarned - (bellRow?.goldEarned ?? 0));
+  const newKills = Math.max(0, normalizedSummary.enemiesKilled - (bellRow?.enemiesKilled ?? 0));
 
   const historyEntry: RunHistoryEntry = {
     timestamp: Date.now(),
@@ -48,7 +63,7 @@ export function applyRunSummary(save: SaveData, summary: RunSummary, context?: R
     goldEarned,
     bestCombo: normalizedSummary.bestCombo,
     variantKey: context?.variantKey ?? 'classic',
-    isVictory: normalizedSummary.victory,
+    isVictory: normalizedSummary.victory || bellRow !== undefined,
     weaponKeys: context?.weaponKeys ?? [],
     ...(context?.curseKey ? { curseKey: context.curseKey } : {}),
     ...(context?.routes && context.routes.length > 0 ? { routes: [...context.routes] } : { routes: [] }),
@@ -104,12 +119,12 @@ export function applyRunSummary(save: SaveData, summary: RunSummary, context?: R
 
   const nextSave: SaveData = {
     ...baseSave,
-    gold: baseSave.gold + goldEarned,
-    totalRuns: baseSave.totalRuns + 1,
+    gold: baseSave.gold + newGold,
+    totalRuns: baseSave.totalRuns + (bellRow ? 0 : 1),
     bestTime: Math.max(baseSave.bestTime, normalizedSummary.timeSurvivedSec),
     bestKills: Math.max(baseSave.bestKills, normalizedSummary.enemiesKilled),
-    totalKills: baseSave.totalKills + normalizedSummary.enemiesKilled,
-    totalGoldEarned: baseSave.totalGoldEarned + goldEarned,
+    totalKills: baseSave.totalKills + newKills,
+    totalGoldEarned: baseSave.totalGoldEarned + newGold,
     bestCombo: Math.max(baseSave.bestCombo, normalizedSummary.bestCombo),
     victories: baseSave.victories + (normalizedSummary.victory ? 1 : 0),
     cursedVictoriesCompleted: baseSave.cursedVictoriesCompleted + (isCursedVictory ? 1 : 0),
@@ -121,7 +136,10 @@ export function applyRunSummary(save: SaveData, summary: RunSummary, context?: R
       baseSave.runsWithAllEvolutionsCompleted + (isFullEvoVictory ? 1 : 0),
     burnsNightFullEvoRunsCompleted:
       baseSave.burnsNightFullEvoRunsCompleted + (isBurnsFullEvoVictory ? 1 : 0),
-    runHistory: appendRunHistory(baseSave.runHistory, historyEntry),
+    runHistory: appendRunHistory(
+      bellRow ? baseSave.runHistory.slice(0, -1) : baseSave.runHistory,
+      historyEntry,
+    ),
   };
 
   // Build a snapshot whose field names match `VariantProgressSnapshot`

@@ -348,6 +348,16 @@ export class RunLifecycle {
     this.uninstallPostBellKeyHandler();
   }
 
+  /** Game time when the bell rang, or null before the bell. */
+  getBellTimeSec(): number | null { return this.postBell ? this.bellTimeSec : null; }
+
+  /** Resume a run that was saved past the bell. */
+  resumePostBell(bellTimeSec: number): void {
+    this.postBell = true;
+    this.bellTimeSec = bellTimeSec;
+    this.hooks.getSpawnSystem().resumeWavesAfterBell();
+  }
+
   /**
    * Test/debug seam — enter post-bell directly, anchoring the bell at the
    * current game time, without driving the full victory ceremony. Lets e2e
@@ -359,6 +369,7 @@ export class RunLifecycle {
     this.postBell = true;
     this.bellTimeSec = this.hooks.getSpawnSystem().getGameTimeSec();
     this.postBellOfferActive = false;
+    this.hooks.getSpawnSystem().resumeWavesAfterBell();
   }
 
   private installPostBellKeyHandler(): void {
@@ -382,6 +393,7 @@ export class RunLifecycle {
   private finalizePostBellEntry(): void {
     this.uninstallPostBellKeyHandler();
     this.hooks.getTimeManager().release('RUN_END');
+    this.hooks.getSpawnSystem().resumeWavesAfterBell();
     const fade = this.hooks.getVictoryFade();
     if (fade) {
       this.scene.tweens.add({
@@ -501,7 +513,10 @@ export class RunLifecycle {
       }
 
       const previousBests = this.hooks.getSaveManager().getPersonalBests();
-      const summary = this.hooks.buildRunSummary(false);
+      const summary: RunSummary = {
+        ...this.hooks.buildRunSummary(false),
+        ...(this.postBell ? { pastBell: true } : {}),
+      };
       const context = this.hooks.buildRunHistoryContext();
       // C1 M2 Task 11 — persist buffered Almanac kills before run write.
       flushBeastieKills();

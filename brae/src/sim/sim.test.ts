@@ -648,6 +648,14 @@ describe('a crowded moor', () => {
     sim.drop(sim.oatsOut[0]!.x, sim.oatsOut[0]!.z, 9);
     expect(sim.oatsOut[0]!.value).toBeGreaterThanOrEqual(10);
   });
+  it('gets what you call in to you, however long it has lain there', () => {
+    for (const age of [0, 30, 120, 300, 600]) {
+      const sim = new Sim(3);
+      sim.oatsOut = [2, 5, 9, 14].map((d) => ({ x: sim.x + d, z: sim.z, vx: 0, vz: 0, value: 1, t: age, pulled: true, food: false }));
+      alone(sim, 1.5, still);
+      expect(sim.oatsOut, `${age} seconds old`).toHaveLength(0);
+    }
+  });
   it('goes easy on you till your first lap', () => {
     const met = (laps: number): number => {
       const sim = new Sim(8);

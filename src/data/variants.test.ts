@@ -61,6 +61,9 @@ describe('variants', () => {
     expect(isVariantKey('pipe_breath')).toBe(true);
     expect(isVariantKey('bogus')).toBe(false);
     expect(isVariantKey(42)).toBe(false);
+    // Names that every object has. A shared link can carry any text.
+    expect(isVariantKey('constructor')).toBe(false);
+    expect(isVariantKey('toString')).toBe(false);
   });
 
   it('classic variant has no unlock condition (type: default)', () => {

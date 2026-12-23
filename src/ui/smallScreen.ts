@@ -316,3 +316,24 @@ export function installMenuScroll(scene: Phaser.Scene, opts: MenuScrollOpts): Me
   if (wasScrolled || start > 0) scrollTo(start);
   return handle;
 }
+
+type DialogPart = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text | Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+
+/** Centres a finished dialog in the visible area, and shrinks all of it alike if it is too big. */
+export function fitDialog(
+  parts: readonly DialogPart[],
+  area: { x: number; y: number; width: number; height: number },
+  margin = 8,
+): void {
+  const bounds = parts.map((part) => part.getBounds());
+  const left = Math.min(...bounds.map((b) => b.left));
+  const right = Math.max(...bounds.map((b) => b.right));
+  const top = Math.min(...bounds.map((b) => b.top));
+  const bottom = Math.max(...bounds.map((b) => b.bottom));
+  const k = Math.min(1, (area.width - margin * 2) / (right - left), (area.height - margin * 2) / (bottom - top));
+  const toX = (x: number): number => area.x + area.width / 2 + (x - (left + right) / 2) * k;
+  const toY = (y: number): number => area.y + area.height / 2 + (y - (top + bottom) / 2) * k;
+  for (const part of parts) {
+    part.setPosition(toX(part.x), toY(part.y)).setScale(part.scaleX * k, part.scaleY * k);
+  }
+}

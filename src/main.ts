@@ -2,8 +2,19 @@ import { registerSW } from 'virtual:pwa-register';
 import * as Phaser from 'phaser';
 
 if (import.meta.env.PROD) {
-  registerSW({
+  /** Do something as soon as it does not interrupt the player. */
+  const once = (ready: () => boolean, act: () => void) => {
+    const timer = window.setInterval(() => {
+      if (!ready()) return;
+      window.clearInterval(timer);
+      act();
+    }, 1000);
+  };
+  // A new version reloads the page, so it is let in at the main menu.
+  const startUpdate = registerSW({
     immediate: true,
+    onNeedRefresh: () => once(() => game.scene.isActive('MainMenu'), () => void startUpdate()),
+    onNeedReload: () => undefined, // `controllerchange` below does it
     onRegistered(registration) {
       if (!registration) return;
       const ping = () => {
@@ -13,10 +24,18 @@ if (import.meta.env.PROD) {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') ping();
       });
-      // Periodic check while the game tab stays open (autoUpdate applies when SW changes).
+      // Periodic check while the game tab stays open (`onNeedRefresh` runs when there is a new version).
       window.setInterval(ping, 5 * 60 * 1000);
     },
   });
+  // It can also come in by itself, from another tab for one. The screens of this
+  // version are gone then, so the page reloads when the run is over.
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => once(
+      () => !game.scene.isActive('Game') && !game.scene.isPaused('Game'),
+      () => window.location.reload(),
+    ), { once: true });
+  }
 }
 if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   // Defensive dev cleanup: prevent stale PWA code from masking layout fixes.
@@ -37,16 +56,19 @@ import { GameScene } from './scenes/GameScene';
 import { ActIntermissionScene } from './scenes/ActIntermissionScene';
 import { CairnBoonPickerScene } from './scenes/CairnBoonPickerScene';
 import { installLazyProductionSceneLoader } from './scenes/lazyProductionScenes';
+import { installLivePads } from './utils/livePads';
 import { buildRenderNodesConfig } from './systems/shaders/ShaderRegistry';
 import { registerAllShaders } from './systems/shaders/registerAllShaders';
 import { applyColorblindFilterToCanvas } from './systems/accessibility/applyColorblindFilter';
 import { getSettingsManager } from './core/SettingsManager';
 import { installLazyToolSceneLoader } from './tools/lazyToolScenes';
+import { followViewport } from './ui/followViewport';
 
 // Register custom render-node shaders before the Phaser.Game constructor reads
 // the config map. See docs/adr/0003-shader-registry-phaser-postfx-pipeline.md.
 registerAllShaders();
 installLazyProductionSceneLoader();
+installLivePads();
 
 /** Dev: ?export=sprites — sprite sheet. ?quickplay[&seed=n] — BootScene jumps into Game (dev build only). */
 
@@ -105,6 +127,9 @@ const config: Phaser.Types.Core.GameConfig = {
     keyboard: true,
     mouse: true,
     touch: true,
+    // Phaser follows one finger unless told otherwise: a dash tap while the
+    // other thumb steers would be dropped. Third is for a resting palm.
+    activePointers: 3,
     gamepad: true,
   },
   // Canvas a11y must run via postBoot: if the document is already interactive,
@@ -135,6 +160,7 @@ if (typeof window !== 'undefined') {
 }
 
 const game = new Phaser.Game(config);
+followViewport(game);
 
 type WhsBrowserWindow = Window & {
   game?: Phaser.Game;

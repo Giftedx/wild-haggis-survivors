@@ -12,7 +12,7 @@ import type { Deed, DeedId } from './sim/deeds.ts';
 import { ghostAt, sameAgain, Trail, unpack } from './sim/ghost.ts';
 import type { Ghost } from './sim/ghost.ts';
 import { Sim } from './sim/sim.ts';
-import type { SimEvent } from './sim/sim.ts';
+import type { RunOptions, SimEvent } from './sim/sim.ts';
 import { LIVE, oldRun } from './ui/hub.ts';
 import { Controls } from './ui/input.ts';
 import { KEYS, mend } from './ui/keys.ts';
@@ -133,7 +133,9 @@ async function start(): Promise<void> {
     ui.sorry();
     return;
   }
-  let sim = new Sim(5, choice);
+  /** Who is running about behind the title, and where. */
+  let demo: Partial<RunOptions> = choice;
+  let sim = new Sim(5, demo);
   /** Fastest wins are kept for each moor, fair weather and dreich. */
   const bestKey = (): string => `best${choice.place === 'brae' ? '' : `.${choice.place}`}${choice.dreich ? '.dreich' : ''}`;
   const quickest = (): number => Number(store.get(bestKey(), 0)) || 0;
@@ -181,17 +183,17 @@ async function start(): Promise<void> {
   };
   const openToday = (): void => {
     const d = daily(dayOf(new Date()));
-    // Show where it is, and have it ready, behind the sheet.
-    sim = new Sim(5, d);
+    // Show where it is, and have it ready, behind the sheet. Left open past midnight, it isn't today's any more.
+    sim = new Sim(5, (demo = d));
     view.setRun(sim, have());
     void view.warmBoss();
-    ui.today(d, bestToday(d.day), { have: have(), onRun: () => run(d), onClose: () => title('today') });
+    ui.today(d, bestToday(d.day), { have: have(), onRun: () => (dayOf(new Date()) === d.day ? run(d) : openToday()), onClose: () => title('today') });
   };
   const openDare = (): void => {
     const g = unpack(sent);
     sent = '';
     if (g) {
-      sim = new Sim(5, g);
+      sim = new Sim(5, (demo = g));
       view.setRun(sim, have());
       void view.warmBoss();
     }
@@ -206,7 +208,7 @@ async function start(): Promise<void> {
     controls.live = false;
     controls.setPair(false);
     allow();
-    sim = new Sim(5, choice);
+    sim = new Sim(5, (demo = choice));
     view.setRun(sim, have());
     if (going) void view.warmBoss();
     ui.title({
@@ -354,14 +356,19 @@ async function start(): Promise<void> {
     if (e.key === 'brae.settings') { settings = tidy(settings, store.get('settings', {})); apply(); void speakUp(); }
   });
   addEventListener('keydown', (e) => {
+    // Held down, it would stop and start him thirty times a second.
+    if (e.repeat && (e.code === 'Escape' || controls.pauses(e.code))) return;
     if (e.code === 'Escape' && ui.back) ui.back();
     else if (controls.pauses(e.code)) state === 'paused' ? resume() : pause();
     else if (state === 'offer') {
-      if (/^(Digit|Numpad)[123]$/.test(e.code)) ui.pickNumber(Number(e.code.slice(-1)) - 1);
-      else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ui.step(1);
-      else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') ui.step(-1);
-      else return;
+      const n = /^(?:Digit|Numpad)([123])$/.exec(e.code)?.[1];
+      const by = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 0;
+      if (!n && !by) return;
       e.preventDefault();
+      // Held down since he was running, or since the last lot of cards, it isn't meant for these.
+      if (e.repeat) return;
+      if (n) ui.pickNumber(Number(n) - 1);
+      else ui.step(by);
     }
   });
   addEventListener('blur', pause);
@@ -437,7 +444,7 @@ async function start(): Promise<void> {
         }
         drain();
       }
-      if (state === 'title' && sim.time > 200) { sim = new Sim(5, choice); view.newRun(); }
+      if (state === 'title' && sim.time > 200) { sim = new Sim(5, demo); view.newRun(); }
       if (state === 'play' && sim.offer) {
         state = 'offer';
         controls.live = false;
@@ -460,7 +467,8 @@ async function start(): Promise<void> {
     const them = state === 'title' ? null : dare ?? mine;
     if (them) {
       view.rival = ui.rival = ghostAt(them, sim.place.start, sim.time);
-      if (!view.rival && !sim.over) ui.ghost(them, !dare, true);
+      // On a very long run the ghost gives out before they did.
+      if (!view.rival && !sim.over && sim.time > them.time) ui.ghost(them, !dare, true);
     }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, sayWon(sim));

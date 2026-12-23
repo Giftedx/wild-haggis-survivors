@@ -21,7 +21,7 @@ import type { TimeManager } from '../../systems/TimeManager';
 import type { RunStatsTracker } from '../../systems/RunStatsTracker';
 import type { MoorMomentScheduler } from './MoorMomentScheduler';
 import type { CairnStackingScheduler } from './CairnStackingScheduler';
-import type { LevelUpFlow } from './LevelUpFlow';
+import { applyPassiveEffect } from './passiveEffects';
 import type { VariantDef } from '../../data/variants';
 import type { RunScoreState } from './RunScoreState';
 import type { RunActState } from './RunActState';
@@ -38,6 +38,15 @@ import { getNodeDef } from '../../data/nodeBanks';
 import { buildNodeMapState } from '../../systems/NodeMapSystem';
 import { restoreShrineBuffs } from '../../systems/shrineBuffRegistry';
 import type { TempBuffBag } from '../../systems/TempBuffBag';
+import { BALANCE } from '../../core/BalanceConfig';
+import type { LandmarkKey } from './usedLandmarks';
+import { addBonusGrowth, bonusGrowth, type PlayerBonuses } from '../../entities/playerBonuses';
+
+/** The parts of a saved run that say how it was set up. */
+export type RunSetupSnapshot = Pick<
+  IRunState,
+  'runSeed' | 'curseKey' | 'sporranPicks' | 'seasonalEventKey' | 'isDaily' | 'sharedRun'
+>;
 
 export interface RunPersistenceHooks {
   // Systems (reads)
@@ -55,7 +64,6 @@ export interface RunPersistenceHooks {
    * resumed runs keep the player's partial progress.
    */
   getCairnStacking?(): CairnStackingScheduler;
-  getLevelUpFlow(): LevelUpFlow;
   getSaveManager(): SaveManager;
   getActiveVariant(): VariantDef;
 
@@ -110,14 +118,31 @@ export interface RunPersistenceHooks {
    */
   restoreOwnedRunes?(ids: readonly string[]): void;
 
+  /** How this run was set up, so that resume can build it again. */
+  getRunSetup(): RunSetupSnapshot;
+  /** What this run gives only once and the player has used. */
+  getUsedLandmarks(): readonly LandmarkKey[];
+  /** `savedAt` of each fallen haggis' cairn walked over in this run. */
+  getTouchedCairns(): readonly number[];
+  /** Game time when the bell rang, or null before the bell. */
+  getBellTimeSec(): number | null;
+
   // Auto-save gate (skip when scene is already torn down)
   isSceneActive(): boolean;
 }
 
 export class RunPersistenceBridge {
   private pageHideBound?: () => void;
+  private hiddenBound?: () => void;
+  /** Stats before the run added anything. */
+  private startBonuses: PlayerBonuses | null = null;
 
   constructor(private readonly hooks: RunPersistenceHooks) {}
+
+  /** Call once per run, before play or resume changes the player's stats. */
+  markRunStart(): void {
+    this.startBonuses = this.hooks.getPlayer().getBonuses();
+  }
 
   /** Snapshot the current run into an IRunState. Read-only on scene. */
   collect(): IRunState {
@@ -129,14 +154,37 @@ export class RunPersistenceBridge {
     const score = h.getRunScore();
     const heldRelicKeys = h.getHeldRelicKeys?.() ?? [];
     const ownedRuneIds = h.getOwnedRuneIds?.() ?? [];
+    const spawns = h.getSpawnSystem();
+    const progress = xp.getProgressForSave();
+    const bellTimeSec = h.getBellTimeSec();
+    const overchargedWeaponKeys = weapons.getOverchargedKeys();
+    const mods = h.getRunModifiers();
+    const timeManager = h.getTimeManager();
+    const ironBrewStacks = player.getIronBrewStacks();
+    const usedLandmarks = h.getUsedLandmarks();
+    const touchedCairns = h.getTouchedCairns();
     return {
-      gameTimeSec: h.getSpawnSystem().getGameTimeSec(),
+      ...h.getRunSetup(),
+      ...(bellTimeSec !== null ? { bellTimeSec } : {}),
+      ...(overchargedWeaponKeys.length > 0 ? { overchargedWeaponKeys } : {}),
+      ...(this.startBonuses
+        ? { bonusGrowth: bonusGrowth(this.startBonuses, player.getBonuses()) }
+        : {}),
+      ...(ironBrewStacks > 0 ? { ironBrewStacks } : {}),
+      ...(usedLandmarks.length > 0 ? { usedLandmarks: [...usedLandmarks] } : {}),
+      ...(touchedCairns.length > 0 ? { touchedCairns: [...touchedCairns] } : {}),
+      modifiers: {
+        goldMult: mods.goldMult,
+        damageTakenMult: mods.damageTakenMult,
+        weaponCooldownMult: mods.weaponCooldownMult,
+      },
+      gameTimeSec: spawns.getGameTimeSec(),
       playerX: player.x,
       playerY: player.y,
       playerHealth: player.getHp(),
       playerMaxHp: player.getMaxHp(),
-      currentXp: xp.getCurrentXP(),
-      currentLevel: xp.getLevel(),
+      currentXp: progress.xp,
+      currentLevel: progress.level,
       acquiredWeapons: weapons.getWeapons().map((w) => ({
         key: w.config.key,
         level: w.level,
@@ -158,18 +206,25 @@ export class RunPersistenceBridge {
       dashCharges: player.getDashCharges(),
       dashCooldownMs: player.getDashCooldownMs(),
       weaponDamage: h.getRunStatsTracker().snapshot(),
-      spawnedBossKeys: h.getSpawnSystem().getSpawnedBossKeys(),
+      // Enemies are not saved. A boss still on the field must come back, or
+      // the player loses its reward, and the last boss is the only way to win.
+      spawnedBossKeys: spawns.getSpawnedBossKeys().filter((k) => !spawns.isBossOnField(k)),
       shieldCooldownMs: player.getShieldCooldownMs(),
       ...(heldRelicKeys.length > 0 ? { heldRelicKeys: [...heldRelicKeys] } : {}),
       ...(ownedRuneIds.length > 0 ? { ownedRuneIds: [...ownedRuneIds] } : {}),
-      actState: snapshotRunActState(h.getRunActState()),
+      actState: {
+        ...snapshotRunActState(h.getRunActState())!,
+        ...(timeManager.has('ACT_INTERMISSION') ? { routeCardsOpen: true } : {}),
+      },
       ironmoor: h.isIronmoorRun(),
       ...(() => {
         const cs = h.getCairnStacking?.();
         if (!cs) return {};
+        // A blessing that is not picked yet is offered again: one more stone comes.
+        const owed = timeManager.has('CAIRN_BOON') ? 1 : 0;
         return {
-          cairnStackCount: cs.getStoneCount(),
-          cairnSpawnedCount: cs.getSpawnedCount(),
+          cairnStackCount: cs.getStoneCount() - owed,
+          cairnSpawnedCount: cs.getSpawnedCount() - owed,
           cairnNextSpawnAtSec: cs.getNextSpawnAtSec(),
         };
       })(),
@@ -183,16 +238,18 @@ export class RunPersistenceBridge {
   }
 
   /**
-   * Persist the active run. Skipped when TimeManager is absent or a
-   * RUN_END timer is live (the scene is tearing down the run and a
-   * stale snapshot would reappear on next launch).
+   * Persist the active run. When the run is over (death or victory), an
+   * earlier snapshot goes too, or the player could resume a finished run.
    */
   persist(): void {
     const h = this.hooks;
     const timeManager = h.getTimeManager();
     if (!timeManager) return;
-    if (timeManager.has('RUN_END')) return;
     try {
+      if (timeManager.has('RUN_END') || timeManager.has('DEATH_SLOWMO')) {
+        h.getSaveManager().clearActiveRun();
+        return;
+      }
       h.getSaveManager().saveActiveRun(this.collect());
     } catch (err) {
       // SaveManager.save() already emits via emitSaveFailure on its own
@@ -212,7 +269,6 @@ export class RunPersistenceBridge {
     const xp = h.getXPSystem();
     const player = h.getPlayer();
     const weapons = h.getWeaponSystem();
-    const levelUpFlow = h.getLevelUpFlow();
     const score = h.getRunScore();
 
     xp.hydrateRunState(run.currentLevel, run.currentXp);
@@ -220,10 +276,14 @@ export class RunPersistenceBridge {
       player.onLevelUp(lv);
     }
     const passives = [...run.ownedPassives];
+    // Starter passives are on the player already. A second dose would, for
+    // one, give a second extra dash.
+    const startPassives = h.getOwnedPassives();
+    const missingPassives = passives.filter((p) => !startPassives.includes(p));
     h.setOwnedPassives(passives);
     h.setEvolvedWeapons([...run.evolvedWeaponKeys]);
-    for (const p of passives) {
-      levelUpFlow.applyPassiveEffect(p);
+    for (const p of missingPassives) {
+      applyPassiveEffect(player, p);
     }
     // U1 Runes — re-register the run's owned runes so a save-and-quit no longer
     // drops them. Only rune *identity* is persisted: condition-gated effects
@@ -242,6 +302,7 @@ export class RunPersistenceBridge {
     player.setResumeShieldCooldown(run.shieldCooldownMs);
     player.setResumeDashState(run.dashCharges, run.dashCooldownMs);
     weapons.replaceWeaponsFromRun(run.acquiredWeapons);
+    for (const key of run.overchargedWeaponKeys ?? []) weapons.applyOvercharge(key);
     // WeaponSystem can re-derive evolved state from the imported roster —
     // overwrite our transient copy so it matches what's actually equipped.
     h.setEvolvedWeapons(
@@ -250,7 +311,15 @@ export class RunPersistenceBridge {
         .filter((w) => w.evolved)
         .map((w) => w.config.key),
     );
-    h.getSpawnSystem().applyResumeTime(run.gameTimeSec, run.spawnedBossKeys);
+    let bossKeys = run.spawnedBossKeys;
+    if (run.gameTimeSec >= BALANCE.run.RUN_WIN_TIME_SEC) {
+      // The last boss is dead only when the bell has rung. Older saves can say
+      // that it has spawned when nothing is left to fight.
+      const finalBoss = BALANCE.run.FINAL_BOSS_KEY;
+      bossKeys = (bossKeys ?? []).filter((k) => k !== finalBoss);
+      if (run.bellTimeSec !== undefined) bossKeys.push(finalBoss);
+    }
+    h.getSpawnSystem().applyResumeTime(run.gameTimeSec, bossKeys);
     score.killCount = run.killCount;
     score.bossKillCount = Math.max(0, run.bossKillCount ?? 0);
     score.bossGoldEarned = Math.max(0, run.bossGoldEarned ?? 0);
@@ -287,6 +356,16 @@ export class RunPersistenceBridge {
         restoreShrineBuffs(bag, run.tempBuffs, { player });
       }
     }
+    // The saved change holds every bonus, passives and shrine buffs included,
+    // so it replaces what the steps above added.
+    if (run.bonusGrowth && this.startBonuses) {
+      player.setResumeBonuses(addBonusGrowth(this.startBonuses, run.bonusGrowth));
+      player.setResumeIronBrewStacks(run.ironBrewStacks ?? 0);
+    }
+    if (run.modifiers) {
+      Object.assign(h.getRunModifiers(), run.modifiers);
+      weapons.setCurseCooldownMul(run.modifiers.weaponCooldownMult);
+    }
   }
 
   /**
@@ -307,13 +386,20 @@ export class RunPersistenceBridge {
         /* ignore */
       }
     };
+    this.hiddenBound = () => {
+      if (document.visibilityState === 'hidden') this.pageHideBound?.();
+    };
     window.addEventListener('pagehide', this.pageHideBound);
     window.addEventListener('beforeunload', this.pageHideBound);
+    // A phone can close a hidden tab without any other event.
+    document.addEventListener('visibilitychange', this.hiddenBound);
   }
 
   /** Remove the listeners registered by registerMidRunHooks (idempotent). */
   unregisterMidRunHooks(): void {
     if (typeof window === 'undefined' || !this.pageHideBound) return;
+    if (this.hiddenBound) document.removeEventListener('visibilitychange', this.hiddenBound);
+    this.hiddenBound = undefined;
     window.removeEventListener('pagehide', this.pageHideBound);
     window.removeEventListener('beforeunload', this.pageHideBound);
     this.pageHideBound = undefined;

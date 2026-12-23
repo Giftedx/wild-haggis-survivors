@@ -110,7 +110,7 @@ export class Sound {
   /** Browsers only allow sound after a tap or a key, so this is called from one. */
   start(): void {
     if (this.ctx) {
-      if (this.ctx.state !== 'running') void this.ctx.resume();
+      this.nudge();
       return;
     }
     let ctx: AudioContext;
@@ -272,6 +272,8 @@ export class Sound {
   private hiss(t: number, len: number, peak: number, freq: number, to: AudioNode, q = 1, end?: number): void {
     const s = this.ctx!.createBufferSource();
     s.buffer = this.noise;
+    // There is one second of it, and a wave or a gust lasts longer.
+    s.loop = true;
     const f = this.ctx!.createBiquadFilter();
     f.type = 'bandpass';
     f.Q.value = q;

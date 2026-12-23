@@ -32,7 +32,7 @@ describe('buildSporranRunStartPlan', () => {
     expect(m).toEqual(defaultModifiers());
   });
 
-  it('short-circuits on a resumed run (idempotent re-apply guard)', () => {
+  it('ignores the pending picks on a resumed run', () => {
     const m = defaultModifiers();
     const plan = buildSporranRunStartPlan({
       resumeRun: true,
@@ -43,6 +43,22 @@ describe('buildSporranRunStartPlan', () => {
     expect(plan.extraDamageMultiplier).toBe(0);
     expect(plan.appliedIds).toEqual([]);
     expect(m).toEqual(defaultModifiers());
+  });
+
+  it('gives a resumed run its saved picks, without a second heal', () => {
+    const fresh = defaultModifiers();
+    buildSporranRunStartPlan({ resumeRun: false, pickedSporranIds: ['boon_silver', 'boon_coal'], runModifiers: fresh });
+    const m = defaultModifiers();
+    const plan = buildSporranRunStartPlan({
+      resumeRun: true,
+      pickedSporranIds: null,
+      resumedSporranIds: ['boon_silver', 'boon_coal'],
+      runModifiers: m,
+    });
+    expect(m).toEqual(fresh);
+    expect(m).not.toEqual(defaultModifiers());
+    expect(plan.appliedIds).toEqual(['boon_silver', 'boon_coal']);
+    expect(plan.extraStartingHpHeal).toBe(0);
   });
 
   it('quirk_haggis_blooded threads damageMultiplier through the plan (Phase 1.5)', () => {

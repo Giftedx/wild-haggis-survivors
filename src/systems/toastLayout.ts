@@ -2,27 +2,17 @@
  * Pure layout helpers for the JuiceSystem toast stack.
  *
  * Toasts slide in from the right edge and stack vertically; a fresh
- * toast reads the current active count, claims the next slot (capped
- * at MAX + 1 so overflow collapses onto the last slot rather than
- * flying off-screen), and computes its wrap width based on the
- * viewport.
+ * toast takes the highest place that no live toast covers, and
+ * computes its wrap width based on the viewport.
  *
- * Extracted so the three magic numbers (130px top pad, 36px gap,
- * 2-slot cap) and the wrap clamp (160..420) have a single source of
- * truth with tests.
+ * Extracted so the magic numbers (130px top pad, 8px gap) and the wrap
+ * clamp (160..420) have a single source of truth with tests.
  */
 
 /** Distance from the UI viewport top to the first toast's baseline. */
 export const TOAST_TOP_OFFSET_PX = 130;
-/** Vertical gap between stacked toasts. */
-export const TOAST_STACK_GAP_PX = 36;
-/**
- * Max visible stack index. With the P2.6 single-lane queue, no more
- * than `MAX + 1` toasts ever appear at once — overflow waits in the
- * pending queue (see toastQueue helpers), so this index is the slot
- * ceiling, not the overflow-collapse target it used to be.
- */
-export const TOAST_MAX_STACK_INDEX = 1;
+/** Clear space between stacked toasts. */
+export const TOAST_GAP_PX = 8;
 /** Lower bound on the word-wrap width — don't render a pencil-thin column. */
 export const TOAST_MIN_WRAP_WIDTH = 160;
 /** Upper bound — don't let toasts stretch across the whole viewport. */
@@ -47,15 +37,21 @@ export const MAX_VISIBLE_TOASTS = 2;
 export const MAX_PENDING_TOASTS = 3;
 
 /**
- * Compute the y-baseline for a new toast given the viewport's top y
- * and how many toasts are currently active. `activeToasts` is the
- * pre-increment value — this returns the y of the next toast.
- * Stack index is clamped to TOAST_MAX_STACK_INDEX so an overflowing
- * stack collapses onto the last slot instead of scrolling off.
+ * Top of a new toast of the given height: the highest place clear of the
+ * live ones. Counting them is not enough — a wrapped toast is taller, and
+ * when the upper of two leaves, the lower one stays where it is.
  */
-export function toastStackY(viewportY: number, activeToasts: number): number {
-  const stackIndex = Math.min(Math.max(0, Math.floor(activeToasts)), TOAST_MAX_STACK_INDEX);
-  return viewportY + TOAST_TOP_OFFSET_PX + stackIndex * TOAST_STACK_GAP_PX;
+export function toastY(
+  viewportY: number,
+  height: number,
+  live: readonly { readonly y: number; readonly height: number }[],
+): number {
+  let y = viewportY + TOAST_TOP_OFFSET_PX;
+  for (const toast of [...live].sort((a, b) => a.y - b.y)) {
+    if (y + height + TOAST_GAP_PX <= toast.y) break;
+    y = Math.max(y, toast.y + toast.height + TOAST_GAP_PX);
+  }
+  return y;
 }
 
 /**

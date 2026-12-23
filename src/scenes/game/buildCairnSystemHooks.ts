@@ -64,6 +64,7 @@ export function buildCairnSystemHooks(
       spawnedCount: resumeRun.cairnSpawnedCount ?? 0,
       nextSpawnAtSec: resumeRun.cairnNextSpawnAtSec,
     } : null,
+    touchedCairns: resumeRun?.touchedCairns ?? [],
     getCairns: () =>
       replayCairns !== null ? replayCairns : scene.metaSaveManager.getFallenCairns(),
     getRngSample: () => scene.runRng.next(),

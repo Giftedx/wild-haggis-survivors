@@ -8,7 +8,10 @@ const REACH = 52;
 export type PadButton = 'a' | 'b' | 'start' | 'up' | 'down' | 'left' | 'right';
 /** The buttons that mean something, by their number on a standard gamepad. */
 const PAD: Record<number, PadButton> = { 0: 'a', 1: 'b', 9: 'start', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
-const pads = (): Gamepad[] => [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g?.connected);
+const pads = (): Gamepad[] => {
+  // A page that puts the game in a frame can forbid gamepads, and then even asking is an error.
+  try { return [...(navigator.getGamepads?.() ?? [])].filter((g): g is Gamepad => !!g?.connected); } catch { return []; }
+};
 export interface Thumb { x: number; y: number; dx: number; dy: number }
 
 /** What one player is asking for. */
@@ -18,6 +21,8 @@ class Hand {
   leapHeld = false;
   /** Not yet seen by the game, so a slow frame can't swallow a tap. */
   leapNew = false;
+  /** A is still down from working a menu, so it doesn't count till it has been let go. */
+  padSpent = false;
   stick: { id: number; x: number; y: number; dx: number; dy: number; mouse: boolean; from: number; far: number } | null = null;
   leap(held = false): void {
     this.leapAt = performance.now();
@@ -26,6 +31,7 @@ class Hand {
   }
   rest(): void {
     this.leapHeld = this.leapNew = false;
+    this.padSpent = true;
     this.leapAt = -1e9;
   }
 }
@@ -53,7 +59,7 @@ export class Controls {
     addEventListener('keydown', (e) => {
       this.use('keys');
       // Held down since before the cards came up, it would take one for you.
-      if (e.repeat && e.code === 'Enter') e.preventDefault();
+      if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault();
       for (const h of this.both) {
         const job = h.jobs[e.code];
         // Remembered even while a card is up. If the key is still down afterwards, he should still be running.
@@ -90,6 +96,7 @@ export class Controls {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' && e.button >= 0) this.second(e);
       for (const h of this.both) {
         const s = h.stick;
         if (!s || s.id !== e.pointerId) continue;
@@ -120,6 +127,18 @@ export class Controls {
     };
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
+  }
+  /** While one mouse button is down, the browser reports any other as a kind of move. */
+  private second(e: PointerEvent): void {
+    const h = this.both[0];
+    const down = (e.buttons & (e.button === 0 ? 1 : e.button === 2 ? 2 : 0)) !== 0;
+    if (e.button === 2) {
+      if (down && this.live) h.leap(true);
+      else h.leapHeld = false;
+    } else if (e.button === 0) {
+      if (!down && h.stick?.mouse) h.stick = null;
+      else if (down && this.live) h.stick ??= { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, mouse: true, from: performance.now(), far: 0 };
+    }
   }
   /** Whose keys are whose. */
   set(keys: Keys, pair: boolean): void {
@@ -201,6 +220,8 @@ export class Controls {
         z = p.axes[1]!;
       }
       press = p.buttons[0]?.pressed ?? false;
+      if (!press) h.padSpent = false;
+      else if (h.padSpent) press = false;
     }
     const n = Math.hypot(x, z);
     if (n > 1) {

@@ -45,6 +45,8 @@ export interface SeasonalRunStartPlan {
 
 export interface SeasonalRunStartDeps {
   readonly resumeRun: boolean;
+  /** The event whose blessing the saved run started with, if any. */
+  readonly resumedEventKey?: string;
   readonly disableSeasonalEvents: boolean;
   readonly now: Date;
   readonly runRng: RNG;
@@ -104,15 +106,19 @@ function blessingPlan(
  * deltas immediately, before systems cache the modifier bag.
  */
 export function buildSeasonalRunStartPlan(deps: SeasonalRunStartDeps): SeasonalRunStartPlan {
+  const plan = buildPlan(deps);
+  // A resumed run keeps its blessing, without a second heal or welcome.
+  return deps.resumeRun ? { ...plan, extraStartingHpHeal: 0, toast: null } : plan;
+}
+
+function buildPlan(deps: SeasonalRunStartDeps): SeasonalRunStartPlan {
   const seasonalEventKey = deps.resumeRun
-    ? null
+    ? deps.resumedEventKey ?? null
     : getActiveSeasonalEventKey(deps.now, deps.disableSeasonalEvents);
 
   if (seasonalEventKey === null) return inertPlan();
 
-  const firstFootingGift = deps.resumeRun
-    ? null
-    : rollFirstFootingGift(deps.runRng, seasonalEventKey);
+  const firstFootingGift = rollFirstFootingGift(deps.runRng, seasonalEventKey);
   const firstFootingResult = applyFirstFootingToModifiers(
     firstFootingGift,
     deps.runModifiers,
