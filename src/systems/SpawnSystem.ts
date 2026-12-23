@@ -737,16 +737,16 @@ export class SpawnSystem {
 
     // ── Dramatic entrance worthy of a boss ──
     // Screen-edge vignette darkening (danger is here)
-    const vignette = this.scene.add.rectangle(cx, cy, width, height, 0x000000, 0)
-      .setScrollFactor(0).setDepth(149);
+    const vignette = this.scene.add.rectangle(cx, cy, width, height, 0x000000)
+      .setAlpha(0).setScrollFactor(0).setDepth(149);
     // Dark banner background with red-tinted edges
-    const bg = this.scene.add.rectangle(cx, cy, width, 80, 0x0a0000, 0)
-      .setScrollFactor(0).setDepth(150);
+    const bg = this.scene.add.rectangle(cx, cy, width, 80, 0x0a0000)
+      .setAlpha(0).setScrollFactor(0).setDepth(150);
     // Pulsing red glow line above and below the banner
-    const glowTop = this.scene.add.rectangle(cx, cy - 40, width, 2, 0xff4422, 0)
-      .setScrollFactor(0).setDepth(150);
-    const glowBot = this.scene.add.rectangle(cx, cy + 40, width, 2, 0xff4422, 0)
-      .setScrollFactor(0).setDepth(150);
+    const glowTop = this.scene.add.rectangle(cx, cy - 40, width, 2, 0xff4422)
+      .setAlpha(0).setScrollFactor(0).setDepth(150);
+    const glowBot = this.scene.add.rectangle(cx, cy + 40, width, 2, 0xff4422)
+      .setAlpha(0).setScrollFactor(0).setDepth(150);
     const propTexture = bossPropTextureKey(bossKey);
     const prop = propTexture && this.scene.textures.exists(propTexture)
       ? this.scene.add.image(

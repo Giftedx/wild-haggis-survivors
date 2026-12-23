@@ -141,8 +141,8 @@ function addUnlockSparkles(
   const { uiScale } = getSettingsManager().load();
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
-    const sparkle = scene.add.circle(cx, cy, 3, 0xffdd44, 0)
-      .setScrollFactor(0).setDepth(depth);
+    const sparkle = scene.add.circle(cx, cy, 3, 0xffdd44)
+      .setAlpha(0).setScrollFactor(0).setDepth(depth);
     scene.tweens.add({
       targets: sparkle,
       x: cx + Math.cos(angle) * Math.round(60 * uiScale),

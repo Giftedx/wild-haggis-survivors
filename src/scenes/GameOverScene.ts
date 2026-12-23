@@ -23,8 +23,7 @@ import { renderGameOverStatGrid } from './game-over/renderGameOverStatGrid';
 import { renderGameOverSeedAndLinkRows } from './game-over/renderGameOverSeedAndLinkRows';
 import { renderGameOverActionRow } from './game-over/renderGameOverActionRow';
 import { renderGameOverWeeTale } from './game-over/renderGameOverWeeTale';
-import { layoutTightGameOver, trackAdded } from './game-over/layoutTightGameOver';
-import { isTightLayout } from '../ui/smallScreen';
+import { layoutGameOver, trackAdded } from './game-over/layoutGameOver';
 
 /**
  * Run result screen — owns UI after GameScene tears down (macro lifecycle).
@@ -122,7 +121,7 @@ export class GameOverScene extends Phaser.Scene {
     this.tweens.add({ targets: overlay, alpha: UI.OVERLAY_ALPHA, duration: 420 });
     this.tweens.add({ targets: panel, alpha: 0.98, duration: 420 });
 
-    // For the tight layout: remember which objects each block below adds.
+    // For the layout at the end: remember which objects each block below adds.
     const takeAdded = trackAdded(this);
 
     // Rotating death titles/subtitles — each death feels different
@@ -260,13 +259,9 @@ export class GameOverScene extends Phaser.Scene {
     });
     const gold = takeAdded();
 
-    // Unlock content sits inside the unlockPanel — anchor on panel centre
-    // minus a small top-padding so scaled text stays visually contained at
-    // uiScale 1.4 instead of using the old fixed `panelTop + 512`.
+    // The layout calls this once it knows where the unlocks go.
     const renderUnlock = (y: number): void =>
       addRunResultUnlockContent(this, panelCenterX, y, d + 3, runResult.newlyUnlockedVariants, 1140);
-    const tight = isTightLayout(width, height, uiScale);
-    if (!tight) renderUnlock(unlockPanelY - Math.round(38 * panelScale));
 
     const getPayload = (): GameOverPayload | null => this.payload;
     takeAdded();
@@ -319,11 +314,9 @@ export class GameOverScene extends Phaser.Scene {
     });
     const tale = takeAdded();
 
-    if (tight) {
-      layoutTightGameOver(this, {
-        panel, header, variantChip, curseChip, boxes, statCells, loadout, gold, renderUnlock, links, buttons, tale,
-      }, uiScale);
-    }
+    layoutGameOver(this, {
+      panel, header, variantChip, curseChip, boxes, statCells, loadout, gold, renderUnlock, links, buttons, tale,
+    }, uiScale);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.focusController.dispose();

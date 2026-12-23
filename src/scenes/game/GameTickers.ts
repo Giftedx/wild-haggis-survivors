@@ -101,8 +101,8 @@ export class GameTickers {
       || this.boundaryWarning.y !== y + height / 2
     ) {
       this.boundaryWarning?.destroy();
-      this.boundaryWarning = scene.add.rectangle(x + width / 2, y + height / 2, width, height, 0xff0000, 0)
-        .setScrollFactor(0).setDepth(44);
+      this.boundaryWarning = scene.add.rectangle(x + width / 2, y + height / 2, width, height, 0xff0000)
+        .setAlpha(0).setScrollFactor(0).setDepth(44);
     }
     const margin = 200;
     const distToEdge = Math.min(

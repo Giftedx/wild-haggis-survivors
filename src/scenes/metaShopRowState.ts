@@ -110,7 +110,7 @@ export const META_SHOP_BUY_AFFORDABLE: MetaShopBuyButtonPalette = {
   fillColor: 0x2d6a3e, strokeColor: 0x5acf72, textColor: COLORS_CSS.WHITE,
 };
 export const META_SHOP_BUY_UNAFFORDABLE: MetaShopBuyButtonPalette = {
-  fillColor: 0x1a1828, strokeColor: 0x3a2a3a, textColor: '#6a5a4a',
+  fillColor: 0x1a1828, strokeColor: 0x3a2a3a, textColor: '#a8957c',
 };
 
 export function resolveMetaShopBuyButtonPalette(canAfford: boolean): MetaShopBuyButtonPalette {

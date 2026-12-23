@@ -128,10 +128,10 @@ export function playEvolutionSpectacle(
   // For screen-space banner, we need scroll factor 0 so use actual screen coords
   bannerBg.setPosition(cam.width / 2, cam.height / 2 - 40);
   bannerBg.setScrollFactor(0);
-  const bannerTop = scene.add.rectangle(cam.width / 2, cam.height / 2 - 65, cam.width, 2, JUICE_EVOLUTION_BANNER_LINE_COLOR, 0)
-    .setScrollFactor(0).setDepth(200);
-  const bannerBot = scene.add.rectangle(cam.width / 2, cam.height / 2 - 15, cam.width, 2, JUICE_EVOLUTION_BANNER_LINE_COLOR, 0)
-    .setScrollFactor(0).setDepth(200);
+  const bannerTop = scene.add.rectangle(cam.width / 2, cam.height / 2 - 65, cam.width, 2, JUICE_EVOLUTION_BANNER_LINE_COLOR)
+    .setAlpha(0).setScrollFactor(0).setDepth(200);
+  const bannerBot = scene.add.rectangle(cam.width / 2, cam.height / 2 - 15, cam.width, 2, JUICE_EVOLUTION_BANNER_LINE_COLOR)
+    .setAlpha(0).setScrollFactor(0).setDepth(200);
   const text = scene.add.text(cam.width / 2, cam.height / 2 - 40,
     `✦ LEGENDARY: ${legendaryName.toUpperCase()} ✦`,
     {

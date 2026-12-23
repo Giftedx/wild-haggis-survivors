@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { fitWidth, installMenuScroll, isTightLayout, NARROW_SCREEN_PX, stackRows } from '../ui/smallScreen';
+import { fitWidth, installMenuScroll, NARROW_SCREEN_PX, stackRows } from '../ui/smallScreen';
 import { COLORS, COLORS_CSS } from '../config';
 import { applyAudioFromUserSettings } from '../core/applyAudioFromSettings';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -58,7 +58,6 @@ export class MenuScene extends Phaser.Scene {
   /** Where the variant panel sits once the rows above it are placed. */
   private panelTop = 0;
   /** Set on phones and with larger text: the variant panel lists its lines one under the other. */
-  private tight = false;
   private panelBackdrop!: Phaser.GameObjects.Rectangle;
   /** Rows under the variant panel: the sound toggles and the version. */
   private footerRows: Array<Array<Phaser.GameObjects.Container | Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text>> = [];
@@ -90,7 +89,6 @@ export class MenuScene extends Phaser.Scene {
 
     const { width, height } = this.scale;
     const layout = this.getMenuLayout(height);
-    this.tight = isTightLayout(width, height, this.uiScale);
 
     addSceneBackdrop(this);
     // P3.4 — drop stroke alpha 0.9 → 0.35 (HC unchanged) so the title-panel
@@ -242,17 +240,15 @@ export class MenuScene extends Phaser.Scene {
 
     // On a phone the text above wraps, so push the buttons and the variant
     // panel down instead of letting them cover each other.
-    if (this.tight) {
-      const rowsBottom = stackRows([
-        [title],
-        [subtitle],
-        [this.loadoutBanner],
-        [statsText],
-        [play.rect, play.label],
-        [shop.rect, shop.label],
-      ], 8);
-      this.panelTop = Math.max(this.panelTop, rowsBottom + 12);
-    }
+    const rowsBottom = stackRows([
+      [title],
+      [subtitle],
+      [this.loadoutBanner],
+      [statsText],
+      [play.rect, play.label],
+      [shop.rect, shop.label],
+    ], 8);
+    this.panelTop = Math.max(this.panelTop, rowsBottom + 12);
     this.slideIn(play, 560);
     this.slideIn(shop, 660);
 
@@ -341,15 +337,9 @@ export class MenuScene extends Phaser.Scene {
   private renderVariantCarousel(): void {
     this.clearVariantPanel();
 
-    const { width, height } = this.scale;
-    const layout = this.getMenuLayout(height);
+    const { width } = this.scale;
     const panelX = width / 2;
-    const panelY = this.panelTop + layout.panelHeight / 2;
-    // Clamp panel width to viewport so mobile (390 px) doesn't render an
-    // off-screen 680-px panel — pre-fix the mascot frame at panelX-238
-    // landed at x ≈ -43 on iPhone widths.
-    const panelWidth = Math.min(this.tight ? 480 : 680, width - 24);
-    const panelHeight = layout.panelHeight;
+    const panelWidth = Math.min(480, width - 24);
     const variant = VARIANTS[this.carouselIndex];
     // V2 followup — structural typing masks the SaveData long-field ↔
     // VariantProgressSnapshot short-field mismatch; pass a properly-
@@ -366,186 +356,17 @@ export class MenuScene extends Phaser.Scene {
     const badgeStyle = resolveLoadoutBadgeStyle(selected, unlocked);
     this.variantSelectHit = null;
 
-    if (this.tight) {
-      this.renderTightVariantPanel({
-        panelX,
-        panelWidth,
-        variant,
-        unlocked,
-        selected,
-        progressRatio: unlocked ? 1 : unlockProgress?.ratio ?? 0,
-        requirementLine,
-        tally: variantStats && variantStats.runs > 0 ? variantStats : null,
-        badgeStyle,
-      });
-      return;
-    }
-
-    // Mascot frame and info column scale with panelWidth so the layout
-    // collapses cleanly on smaller viewports.
-    const mascotX = panelX - panelWidth / 2 + Math.min(64, panelWidth * 0.12);
-    const infoX = panelX - panelWidth / 2 + Math.min(160, panelWidth * 0.28);
-    // Vertical offsets scale with uiScale so the scaled variant rows
-    // (name 24px → 34px, flavor 13px → 18px wrap, modifier 13px, progress
-    // 12px, tally 11px) keep their row-to-row gaps and stay inside the
-    // scaled panelHeight. Without this the rows collapse into each other
-    // at 1.4x (flavor bottom crashes into modifier top).
-    const vy = (base: number) => Math.round(base * this.uiScale);
-
-    const panel = this.add
-      .rectangle(panelX, panelY, panelWidth, panelHeight, COLORS.PANEL, 0.95)
-      .setStrokeStyle(2, resolveVariantPanelStroke(unlocked), 1);
-    this.variantPanelElements.push(panel);
-
-    const header = this.add.text(panelX - panelWidth / 2 + 18, panelY - vy(68), t('ui.loadout.variant_loadout'), {
-      fontFamily: 'monospace',
-      fontSize: '13px',
-      color: '#9bb6eb',
-      fontStyle: 'bold',
-      letterSpacing: 1,
+    this.renderVariantPanel({
+      panelX,
+      panelWidth,
+      variant,
+      unlocked,
+      selected,
+      progressRatio: unlocked ? 1 : unlockProgress?.ratio ?? 0,
+      requirementLine,
+      tally: variantStats && variantStats.runs > 0 ? variantStats : null,
+      badgeStyle,
     });
-    const pageText = this.add
-      .text(panelX + panelWidth / 2 - 18, panelY - vy(68), `${this.carouselIndex + 1} / ${VARIANTS.length}`, {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#8097c2',
-      })
-      .setOrigin(1, 0);
-    this.variantPanelElements.push(header, pageText);
-
-    this.createCarouselArrows(panelX, panelWidth, panelY);
-
-    // Frame grew 118×112 → 124×128 and mascot scale dropped 3.05 → 2.7
-    // so the sprite head no longer crops out the top edge (audit 03b
-    // showed the mascot ears poking above the bbox stroke). mascotX is
-    // panel-relative (was hardcoded panelX-238) so the frame stays inside
-    // the panel on every viewport.
-    const previewFrame = this.add
-      .rectangle(mascotX, panelY + vy(8), 124, 128, 0x16213a, 0.95)
-      .setStrokeStyle(1, unlocked ? 0x406099 : 0x374157, 1);
-    const preview = this.add
-      .sprite(previewFrame.x, previewFrame.y + 4, variant.textureKey)
-      .setScale(2.7)
-      .setAlpha(unlocked ? 1 : 0.42);
-    this.variantPanelElements.push(previewFrame, preview);
-
-    // P1.5 — wrap widths are panel-relative so the variant info column
-    // doesn't run past the panel right edge on a 390-wide viewport.
-    // infoX sits at panel-left + 28 % of panelWidth; reserve 132 px on the
-    // right for the SELECTED badge column. The remaining wrap budget is
-    // panelWidth - mascotOffset - badgeReserve.
-    const badgeReserveW = Math.min(150, Math.max(110, panelWidth * 0.32));
-    const infoWrap = Math.max(
-      160,
-      panelWidth - (infoX - (panelX - panelWidth / 2)) - badgeReserveW,
-    );
-    const nameText = this.add.text(infoX, panelY - vy(42), t(variant.nameKey), {
-      fontFamily: 'monospace',
-      fontSize: '24px',
-      color: resolveVariantNameColor(unlocked),
-      fontStyle: 'bold',
-      wordWrap: { width: infoWrap },
-    });
-    const flavorText = this.add.text(infoX, panelY - vy(18), t(variant.flavorKey), {
-      fontFamily: 'monospace',
-      fontSize: '13px',
-      color: '#95a8ca',
-      wordWrap: { width: infoWrap },
-    });
-    const modifierText = this.add.text(infoX, panelY + vy(18), formatVariantModifierSummary(variant), {
-      fontFamily: 'monospace',
-      fontSize: '13px',
-      color: COLORS_CSS.TEXT_BRIGHT,
-      wordWrap: { width: infoWrap },
-      lineSpacing: 3,
-    });
-    const progressLine = this.add.text(
-      infoX,
-      panelY + vy(46),
-      requirementLine.text,
-      {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: requirementLine.color,
-      }
-    );
-    this.variantPanelElements.push(nameText, flavorText, modifierText, progressLine);
-
-    // Lifetime tally for unlocked variants — drawn from the recent
-    // runHistory window. Silent on locked tiles (the unlock progress
-    // bar already owns the right-of-modifier slot for them) and on
-    // unlocked tiles with zero recorded runs (fresh unlocks).
-    if (variantStats && variantStats.runs > 0) {
-      const tallyText = this.add.text(
-        infoX,
-        panelY + vy(76),
-        t('ui.loadout.variant_tally', {
-          wins: variantStats.wins,
-          runs: variantStats.runs,
-        }),
-        {
-          fontFamily: 'monospace',
-          fontSize: '11px',
-          color: resolveVariantTallyColor(variantStats.wins),
-          fontStyle: 'italic',
-        },
-      );
-      this.variantPanelElements.push(tallyText);
-    }
-
-    // P3.5 — hide the progress bar for the currently SELECTED variant.
-    // For an already-unlocked & selected variant the bar shows full
-    // green and adds no info; the SELECTED badge already conveys
-    // status. Pre-fix the bar read as "leftover unlock-progress UI".
-    if (!selected) {
-      const barX = infoX;
-      const barY = panelY + vy(66);
-      const barWidth = Math.min(286, infoWrap);
-      const progressBg = this.add.rectangle(barX, barY, barWidth, 8, 0x202839, 1).setOrigin(0, 0.5);
-      const progressFill = this.add
-        .rectangle(
-          barX + 1,
-          barY,
-          Math.max(0, (barWidth - 2) * (unlocked ? 1 : unlockProgress?.ratio ?? 0)),
-          6,
-          unlocked ? 0x51b36d : COLORS.WHISKY_GOLD,
-          1
-        )
-        .setOrigin(0, 0.5);
-      const progressBorder = this.add.rectangle(barX + barWidth / 2, barY, barWidth, 8, 0, 0).setStrokeStyle(1, 0x46536f, 1);
-      this.variantPanelElements.push(progressBg, progressFill, progressBorder);
-    }
-
-    // P1.5 — badge X is panel-relative (was `panelX + 235`, off-canvas at
-    // panelWidth=366). Anchor inside panel-right with a small inset.
-    const badgeW = Math.min(126, badgeReserveW - 12);
-    const badgeX = panelX + panelWidth / 2 - badgeW / 2 - 12;
-    const badge = this.add
-      .rectangle(badgeX, panelY - vy(6), badgeW, 38, badgeStyle.fillColor, 1)
-      .setStrokeStyle(1, badgeStyle.strokeColor, 1);
-    const badgeLabel = this.add
-      .text(badge.x, badge.y, badgeStyle.labelText, {
-        fontFamily: 'monospace',
-        fontSize: '15px',
-        color: badgeStyle.labelColor,
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-    this.variantPanelElements.push(badge, badgeLabel);
-
-    const statusNote = this.add
-      .text(badge.x, panelY + vy(30), badgeStyle.statusText, {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: '#aab4c7',
-        align: 'center',
-        wordWrap: { width: 170 },
-      })
-      .setOrigin(0.5);
-    this.variantPanelElements.push(statusNote);
-
-    if (unlocked && !selected) this.makeSelectButton(badge, variant.key);
-    this.refreshGamepadNav();
   }
 
   private makeSelectButton(badge: Phaser.GameObjects.Rectangle, key: VariantKey): void {
@@ -569,8 +390,8 @@ export class MenuScene extends Phaser.Scene {
     this.carouselRightHit = this.createCarouselButton(panelX + panelWidth / 2 - inset, y, '>', step(1));
   }
 
-  /** Fits the backdrop, the footer and the scroll range to the tight panel's height. */
-  private finishTightPanel(panelBottom: number): void {
+  /** Fits the backdrop, the footer and the scroll range to the panel's height. */
+  private finishVariantPanel(panelBottom: number): void {
     const { width, height } = this.scale;
     this.panelBackdrop
       .setPosition(width / 2, (this.panelTop + panelBottom) / 2)
@@ -583,11 +404,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
-   * Variant panel for phones and larger text: picture and badge between the arrows,
+   * Variant panel: picture and badge between the arrows,
    * then every line at full width, one under the other. The panel grows to
    * fit its text.
    */
-  private renderTightVariantPanel(v: {
+  private renderVariantPanel(v: {
     panelX: number;
     panelWidth: number;
     variant: (typeof VARIANTS)[number];
@@ -689,7 +510,7 @@ export class MenuScene extends Phaser.Scene {
     const panelBottom = y + 4;
     panel.setSize(panelWidth, panelBottom - this.panelTop);
     if (unlocked && !selected) this.makeSelectButton(badge, variant.key);
-    this.finishTightPanel(panelBottom);
+    this.finishVariantPanel(panelBottom);
   }
 
   private createCarouselButton(x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.Rectangle {
@@ -880,11 +701,9 @@ export class MenuScene extends Phaser.Scene {
     result.container.setAlpha(0).setScale(scale);
     this.tweens.add({ targets: result.container, alpha: 1, delay, duration: 320 });
 
-    // Transparent hit rect for GamepadMenuNav. Two 230px boxes would
-    // overlap in the tight layout, so there it hugs the toggle.
-    const hit = this.tight
-      ? this.add.rectangle(x - 42 * scale, y, 134 * scale, 34 * scale, 0x000000, 0)
-      : this.add.rectangle(x, y, 230, 34, 0x000000, 0);
+    // Transparent hit rect for GamepadMenuNav. It hugs the toggle, so that two
+    // side by side do not overlap.
+    const hit = this.add.rectangle(x - 42 * scale, y, 134 * scale, 34 * scale, 0x000000, 0);
     hit.setStrokeStyle(0);
 
     // fire() toggles the value programmatically (gamepad confirm path).
@@ -915,7 +734,7 @@ export class MenuScene extends Phaser.Scene {
     });
     button.rect.setScale(this.uiScale);
     button.label.setScale(this.uiScale);
-    if (this.tight) fitWidth(button.label, button.rect.displayWidth - 12);
+    fitWidth(button.label, button.rect.displayWidth - 12);
     button.rect.on('pointerdown', onClick);
     return button;
   }

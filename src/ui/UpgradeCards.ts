@@ -395,8 +395,8 @@ export class UpgradeCardsUI {
       for (let s = 0; s < 4; s++) {
         const sx = x + Phaser.Math.Between(-w / 2, w / 2);
         const sy = y + Phaser.Math.Between(-h / 2, h / 2);
-        const sparkle = this.scene.add.circle(sx, sy, 2, 0xffdd44, 0)
-          .setScrollFactor(0).setDepth(depth + 2);
+        const sparkle = this.scene.add.circle(sx, sy, 2, 0xffdd44)
+          .setAlpha(0).setScrollFactor(0).setDepth(depth + 2);
         this.elements.push(sparkle);
 
         this.scene.tweens.add({
@@ -633,8 +633,8 @@ export class UpgradeCardsUI {
       getSettingsManager().load().reduceParticles === true,
     );
     for (const s of specs) {
-      const spark = this.scene.add.circle(s.startX, s.startY, s.radius, 0xffdd44, 0)
-        .setScrollFactor(0)
+      const spark = this.scene.add.circle(s.startX, s.startY, s.radius, 0xffdd44)
+        .setAlpha(0).setScrollFactor(0)
         .setDepth(220);
       this.scene.tweens.add({
         targets: spark,

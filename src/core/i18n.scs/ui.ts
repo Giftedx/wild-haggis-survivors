@@ -308,6 +308,7 @@ export const ui = {
     rerun_same_seed_with_curse: '↻ same seed ☠ {curse}',
     victory_title: 'Tha moor\'s yours!',
     keep_going_offer: 'Keep gaun? Hit ENTER afore tha bell rings.',
+    keep_going_button: 'KEEP GAUN',
     post_bell_start: 'Post-Bell — tha moor\'s no duin wi ye yet.',
     post_bell_sendoff: 'Ye gaed further than ony haggis afore ye.',
     post_bell_reseed: 'Tha moor shifts unner ye.',

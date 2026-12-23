@@ -374,9 +374,9 @@ export class BootScene extends Phaser.Scene {
     heatherWash.fillEllipse(width * 0.7, height * 0.82, width * 0.3, 25);
 
     // ── Mist wisps (layered haar drifting across the moor) ──
-    const mist1 = this.add.ellipse(width * 0.25, height * 0.6, 220, 25, 0xccccbb, 0).setAlpha(0);
-    const mist2 = this.add.ellipse(width * 0.65, height * 0.57, 180, 18, 0xccddee, 0).setAlpha(0);
-    const mist3 = this.add.ellipse(width * 0.45, height * 0.63, 140, 15, 0xbbccbb, 0).setAlpha(0);
+    const mist1 = this.add.ellipse(width * 0.25, height * 0.6, 220, 25, 0xccccbb).setAlpha(0);
+    const mist2 = this.add.ellipse(width * 0.65, height * 0.57, 180, 18, 0xccddee).setAlpha(0);
+    const mist3 = this.add.ellipse(width * 0.45, height * 0.63, 140, 15, 0xbbccbb).setAlpha(0);
 
     // ── Title — whisky gold with warm glow ──
     const title = this.add.text(width / 2, height * 0.35, t('ui.menu.title'), {

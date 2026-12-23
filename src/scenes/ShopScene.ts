@@ -14,7 +14,7 @@ import { paginationState } from '../ui/pagination';
 import { resolveShopRowBgColor } from './shopRowBg';
 import { addSceneFadeIn, startSceneFadeOut, SCENE_FADE_OUT_MS } from './sceneFade';
 import { playPurchaseBurst } from './purchaseBurst';
-import { layoutTightShopRows } from './tightShopRows';
+import { layoutShopRows } from './shopRows';
 import { installShopBackdrop } from './installShopBackdrop';
 import { clearGameObjects } from '../utils/clearGameObjects';
 import { createGameButton, setGameButtonDisabled } from '../ui/gameButton';
@@ -24,7 +24,7 @@ import { globalEventBus } from '../core/GlobalEventBus';
 import { t } from '../core/i18n';
 import { ShopAmbientLoop } from '../systems/music/ShopAmbientLoop';
 import { textStyle } from '../ui/typography';
-import { fitWidth, flowRows, installMenuScroll, isTightLayout } from '../ui/smallScreen';
+import { fitWidth, flowRows, installMenuScroll } from '../ui/smallScreen';
 import { getSettingsManager } from '../core/SettingsManager';
 import {
   resolveSceneReturnTarget,
@@ -61,8 +61,6 @@ export class ShopScene extends Phaser.Scene {
   private flavourText!: Phaser.GameObjects.Text;
   private returnTo: SceneReturnTarget = 'MainMenu';
 
-  /** Phones and larger text: rows as tall as their text, and the page scrolls. */
-  private tight = false;
   private uiScale = 1;
   private rowsTop = 0;
   private rowsBottom = 0;
@@ -79,7 +77,6 @@ export class ShopScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     this.uiScale = getSettingsManager().load().uiScale;
-    this.tight = isTightLayout(width, height, this.uiScale);
     this.saveData = loadSave();
     this.currentPage = Phaser.Math.Clamp(this.currentPage, 0, this.getTotalPages() - 1);
 
@@ -106,51 +103,35 @@ export class ShopScene extends Phaser.Scene {
       .setOrigin(1, 0);
     tierLegend.setFontStyle('italic');
 
-    if (!this.tight) {
-      const lineGfx = this.add.graphics();
-      lineGfx.lineStyle(2, 0x3a2a3a, 1);
-      lineGfx.lineBetween(24, 92, width - 24, 92);
-      lineGfx.lineBetween(24, 510, width - 24, 510);
-      lineGfx.lineBetween(24, 548, width - 24, 548);
-    }
-
     this.pageText = this.add
       .text(width / 2, 528, '',
         textStyle('label', { color: COLORS_CSS.DUSTY_TAN }),
       )
       .setOrigin(0.5);
 
-    // C2 M1.5 — flavour-reveal strip. Sits in the empty gap between the
-    // last row bottom (y=479) and the footer line (y=510). Italic subtitle
-    // style, dusty-tan. Hidden by default; row hover flips it on.
+    // C2 M1.5 — flavour-reveal strip: lore of the row under the pointer, or last
+    // touched, over the bottom edge of the screen. Hidden until then.
     this.flavourText = this.add
-      .text(width / 2, 494, '',
+      .text(width / 2, height, '',
         textStyle('subtitle', {
           color: COLORS_CSS.DUSTY_TAN,
           align: 'center',
-          wordWrap: { width: width - 60 },
+          wordWrap: { width: (width - 32) / this.uiScale },
         }),
       )
-      .setOrigin(0.5)
+      .setBackgroundColor(COLORS_CSS.BLACK)
+      .setPadding(8, 6)
+      .setOrigin(0.5, 1)
+      .setScale(this.uiScale)
+      .setScrollFactor(0)
+      .setDepth(50)
       .setVisible(false);
 
     this.updateHeader();
-    if (this.tight) {
-      const text = [title, this.goldText, tierLegend];
-      for (const line of text) fitWidth(line.setScale(this.uiScale), width - 24);
-      this.rowsTop = flowRows(text.map((line) => [line]), 14, 4) + 6;
-      this.pageText.setScale(this.uiScale);
-      // Lore of the last row touched, over the bottom edge of the screen.
-      this.flavourText
-        .setScale(this.uiScale)
-        .setWordWrapWidth((width - 32) / this.uiScale)
-        .setBackgroundColor(COLORS_CSS.BLACK)
-        .setPadding(8, 6)
-        .setOrigin(0.5, 1)
-        .setPosition(width / 2, height)
-        .setScrollFactor(0)
-        .setDepth(50);
-    }
+    const text = [title, this.goldText, tierLegend];
+    for (const line of text) fitWidth(line.setScale(this.uiScale), width - 24);
+    this.rowsTop = flowRows(text.map((line) => [line]), 14, 4) + 6;
+    this.pageText.setScale(this.uiScale);
     this.renderRows();
     this.renderFooter();
 
@@ -247,7 +228,7 @@ export class ShopScene extends Phaser.Scene {
       ? t('ui.shop.gold_bank', { count: this.saveData.gold })
       : t('ui.shop.gold_bank_fresh');
     this.goldText.setText(goldCopy);
-    if (this.tight) fitWidth(this.goldText.setScale(this.uiScale), this.scale.width - 24);
+    fitWidth(this.goldText.setScale(this.uiScale), this.scale.width - 24);
     const pagination = this.getPagination();
     this.pageText.setText(t('ui.shop.page', { current: pagination.clampedPage + 1, total: pagination.pageCount }));
   }
@@ -270,9 +251,7 @@ export class ShopScene extends Phaser.Scene {
       this.renderUpgradeRow(upgrade, index, width);
       return this.rowElements.slice(start);
     });
-    if (this.tight) {
-      this.rowsBottom = layoutTightShopRows(rows, { width, top: this.rowsTop, actionW: 96, uiScale: this.uiScale });
-    }
+    this.rowsBottom = layoutShopRows(rows, { width, top: this.rowsTop, actionW: 96, uiScale: this.uiScale });
   }
 
   private renderUpgradeRow(upgrade: PermanentUpgrade, index: number, width: number): void {
@@ -306,7 +285,9 @@ export class ShopScene extends Phaser.Scene {
       }
     });
     // A finger leaves the row as soon as it lifts, so there the line stays.
-    if (!this.tight) rowBg.on('pointerout', () => this.flavourText.setVisible(false));
+    rowBg.on('pointerout', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.wasTouch) this.flavourText.setVisible(false);
+    });
     const nameText = this.add.text(34, y + 3, t(upgrade.nameKey),
       textStyle('body', { color: isMaxed ? '#73c37d' : COLORS_CSS.WHITE }),
     );
@@ -351,6 +332,7 @@ export class ShopScene extends Phaser.Scene {
     this.shopGamepadEntries.push({ rect: buyButton, activate: () => this.purchaseUpgrade(upgrade, rowState) });
     if (!canAfford) {
       setGameButtonDisabled({ rect: buyButton, label: buyText }, true, buyPalette.fillColor);
+      buyText.setAlpha(1); // The player needs to read what to save for.
     }
 
     this.rowElements.push(buyButton, buyText);
@@ -421,7 +403,7 @@ export class ShopScene extends Phaser.Scene {
     });
 
     this.footerElements.push(backButton, backText);
-    if (this.tight) this.fitFooter(newPage);
+    this.fitFooter(newPage);
 
     const entries: GamepadMenuEntry[] = [...this.shopGamepadEntries];
     entries.push({
