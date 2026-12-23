@@ -157,7 +157,8 @@ export function renderVariantChip(
   if (shouldSpawnVariantSparkles(payload.runResult?.newlyUnlockedVariants, reduceParticles)) {
     for (const spec of variantChipSparkleSpec(centerX, chipY, chipW)) {
       const sparkle = scene.add
-        .circle(spec.x, spec.y, spec.radius, 0xf7c270, 0)
+        .circle(spec.x, spec.y, spec.radius, 0xf7c270)
+        .setAlpha(0)
         .setScrollFactor(0)
         .setDepth(depth + 4);
       scene.tweens.add({
