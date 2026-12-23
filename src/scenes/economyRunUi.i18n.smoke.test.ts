@@ -103,6 +103,7 @@ describe('economy / run UI i18n smoke', () => {
 
   it('resolves RunLifecycle victory / Post-Bell toasts', () => {
     assertResolves('ui.gameOver.keep_going_offer');
+    assertResolves('ui.gameOver.keep_going_button');
     assertResolves('ui.gameOver.post_bell_start');
     assertResolves('ui.gameOver.post_bell_sendoff');
   });

@@ -32,12 +32,20 @@ import { audio } from '../../systems/AudioSystem';
 import { musicEngine } from '../../systems/music/ProceduralMusicEngine';
 import { tryCameraShake } from '../../utils/cameraShake';
 import { classifyDeath } from '../../core/deathCauseClassifier';
+import { createGameButton, type GameButtonResult } from '../../ui/gameButton';
 import { t } from '../../core/i18n';
 import {
   fireDailyFirstClearBanter,
   fireFirstNewVariantUnlockBanter,
 } from './firstTimeBanters';
 import type { FallenCairn, InheritedStatKey } from '../../utils/save/fallenCairns';
+
+/** How long the offer to keep going stays open after a win. */
+const OFFER_MS = 1200;
+/** Longer on a touch screen, because a finger has to find the button first. */
+const OFFER_TOUCH_MS = 3000;
+/** The button waits this long, so that a dash tap at the moment of the win does not take the offer. */
+const OFFER_BUTTON_AFTER_MS = 400;
 
 export interface RunLifecycleHooks {
   getPlayer(): Player;
@@ -152,6 +160,7 @@ export class RunLifecycle {
   private bellTimeSec = 0;
   private postBellOfferActive = false;
   private postBellKeyHandler?: (e: KeyboardEvent) => void;
+  private postBellButton?: GameButtonResult;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -164,6 +173,7 @@ export class RunLifecycle {
     this.bellTimeSec = 0;
     this.postBellOfferActive = false;
     this.uninstallPostBellKeyHandler();
+    this.removePostBellButton();
   }
 
   isPostBell(): boolean { return this.postBell; }
@@ -214,7 +224,10 @@ export class RunLifecycle {
     timeManager.scheduleRealTime(500, () => juice.victorySparkleRain());
     juice.showToast(t('ui.gameOver.victory_title'), COLORS_CSS.WHISKY_GOLD);
     this.hooks.caption('victory', t('captions.victory_chorus'), '#ffe08a');
-    juice.showToast(t('ui.gameOver.keep_going_offer'), COLORS_CSS.TOAST_GOLD);
+    const { os, input } = this.scene.sys.game.device;
+    // A phone has no Enter key. A laptop with a touch screen gets the button as well.
+    if (os.desktop || !input.touch) juice.showToast(t('ui.gameOver.keep_going_offer'), COLORS_CSS.TOAST_GOLD);
+    if (input.touch) timeManager.scheduleRealTime(OFFER_BUTTON_AFTER_MS, () => this.showPostBellButton());
     // Taxman Grudge Ledger (DESIGN_IDEAS §1) — judge how the player
     // finished elites and bosses through the run, fire a verdict-keyed
     // line on the Taxman's pool. Priority 85 wins same-tick arbitration
@@ -307,8 +320,8 @@ export class RunLifecycle {
     const fade = this.scene.add.rectangle(
       uiX + uiW / 2, uiY + uiH / 2,
       uiW + 200, uiH + 200,
-      COLORS.WHISKY_GOLD, 0,
-    ).setScrollFactor(0).setDepth(500).setInteractive();
+      COLORS.WHISKY_GOLD,
+    ).setAlpha(0).setScrollFactor(0).setDepth(500).setInteractive();
     this.hooks.setVictoryFade(fade);
     this.scene.tweens.add({
       targets: fade, alpha: 0.5,
@@ -316,13 +329,14 @@ export class RunLifecycle {
       ease: 'Sine.easeIn',
     });
 
-    this.hooks.setVictoryResultTicker(1200, () => {
+    this.hooks.setVictoryResultTicker(input.touch ? OFFER_TOUCH_MS : OFFER_MS, () => {
       if (this.postBell) {
         this.finalizePostBellEntry();
         return;
       }
       this.postBellOfferActive = false;
       this.uninstallPostBellKeyHandler();
+      this.removePostBellButton();
       musicEngine.fadeOut(600);
       this.hooks.transitionToGameOver(
         this.hooks.buildGameOverPayload('victory', summary, runResult, previousBests),
@@ -346,6 +360,7 @@ export class RunLifecycle {
     this.bellTimeSec = this.hooks.getSpawnSystem().getGameTimeSec();
     this.postBellOfferActive = false;
     this.uninstallPostBellKeyHandler();
+    this.removePostBellButton();
   }
 
   /** Game time when the bell rang, or null before the bell. */
@@ -388,6 +403,28 @@ export class RunLifecycle {
     if (!this.postBellKeyHandler) return;
     window.removeEventListener('keydown', this.postBellKeyHandler);
     this.postBellKeyHandler = undefined;
+  }
+
+  /** The same offer for a finger. It lies above the gold fade, which takes every other tap. */
+  private showPostBellButton(): void {
+    if (!this.postBellOfferActive) return;
+    const { x, y, width, height } = this.hooks.getUiViewport();
+    const button = createGameButton(this.scene, {
+      x: x + width / 2, y: y + height * 0.62, width: 220, height: 56,
+      label: t('ui.gameOver.keep_going_button'), tier: 'primary', fontSize: '22px',
+    });
+    button.rect.setScrollFactor(0).setDepth(501).on('pointerdown', () => {
+      this.acceptPostBellOffer();
+      this.hooks.setVictoryResultTicker(1, () => this.finalizePostBellEntry());
+    });
+    button.label.setScrollFactor(0).setDepth(502);
+    this.postBellButton = button;
+  }
+
+  private removePostBellButton(): void {
+    this.postBellButton?.rect.destroy();
+    this.postBellButton?.label.destroy();
+    this.postBellButton = undefined;
   }
 
   private finalizePostBellEntry(): void {
@@ -586,8 +623,8 @@ export class RunLifecycle {
       const deathFade = scene.add.rectangle(
         duiX + duiW / 2, duiY + duiH / 2,
         duiW + 200, duiH + 200,
-        0x000000, 0,
-      ).setScrollFactor(0).setDepth(500).setInteractive();
+        0x000000,
+      ).setAlpha(0).setScrollFactor(0).setDepth(500).setInteractive();
       this.hooks.setDeathFade(deathFade);
       scene.tweens.add({
         targets: deathFade, alpha: 0.85,

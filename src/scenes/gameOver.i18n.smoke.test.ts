@@ -104,6 +104,7 @@ describe('game over / run result i18n smoke', () => {
 
   it('resolves post-bell and run-end ceremony strings', () => {
     assertResolves('ui.gameOver.keep_going_offer');
+    assertResolves('ui.gameOver.keep_going_button');
     assertResolves('ui.gameOver.post_bell_start');
     assertResolves('ui.gameOver.post_bell_sendoff');
   });

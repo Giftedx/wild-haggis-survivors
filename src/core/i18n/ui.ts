@@ -531,6 +531,8 @@ export const ui = {
     victory_title: 'The moor is yours!',
     /** Post-Bell opt-in prompt, flashed during the victory ceremony. */
     keep_going_offer: 'Keep goin\'? Hit ENTER afore the bell rings.',
+    /** The same offer on a touch screen, as a button. */
+    keep_going_button: 'KEEP GOIN\'',
     /** Confirmation toast once the player has committed to Post-Bell. */
     post_bell_start: 'Post-Bell — the moor\'s no\' done with ye yet.',
     /** Send-off toast when the player finally falls in Post-Bell. */
