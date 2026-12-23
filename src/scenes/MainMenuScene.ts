@@ -34,6 +34,8 @@ import { clickToScene } from './clickToScene';
 import { textStyle } from '../ui/typography';
 import { showFriendChallengesPanel } from './main-menu/friendChallengesPanel';
 import type { FriendChallengeRecord } from '../utils/save/friendChallenges';
+import { createNewGameLink } from './main-menu/newGameLink';
+import { newGameUrl } from '../utils/basePath';
 
 /**
  * Entry hub after boot: shows persistent meta stats and routes into loadout (Menu).
@@ -584,6 +586,20 @@ export class MainMenuScene extends Phaser.Scene {
       });
     }
 
+    // === Link to the new game ===
+    // Only once this game has moved out of /wild/ (see basePath.ts).
+    const newGame = newGameUrl(import.meta.env.BASE_URL);
+    const goNewGame = () => { if (newGame) window.location.assign(newGame); };
+    const newGameBox = newGame === null ? null : createNewGameLink(this, {
+      x: vp.x,
+      y: uiTop,
+      // The haggis fills about 80% of its sprite.
+      width: vp.width / 2 - mascot.displayWidth * 0.42,
+      uiScale,
+      style: seedLinkStyle,
+      onActivate: goNewGame,
+    });
+
     // === Campfire hearth anchor below the buttons ===
     // A tiny "glow" of three concentric ellipses pulsing gently, with a soft
     // orange cone above them. Visually anchors the button cluster as a
@@ -769,6 +785,10 @@ export class MainMenuScene extends Phaser.Scene {
     pushMain(optBtn, { id: 'main-options', label: t('ui.menu.options') }, () => {
       this.scene.start('Settings');
     });
+    // Last, so the number keys for the other rows stay the same.
+    if (newGameBox) {
+      pushMain(newGameBox, { id: 'main-new-game', label: t('ui.menu.new_game_link') }, goNewGame);
+    }
 
     this.gamepadNav = new GamepadMenuNav(this, entries, {
       onHighlightChange: (i) => this.domFocusLayer?.setFocusedIndex(i),

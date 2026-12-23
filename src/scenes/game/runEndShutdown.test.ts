@@ -320,7 +320,7 @@ describe('installRunEndShutdown', () => {
 
   it('registers exactly one shutdown listener per call', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(scene.once).toHaveBeenCalledTimes(1);
     expect(scene.once).toHaveBeenCalledWith('shutdown', expect.any(Function));
   });
@@ -330,15 +330,28 @@ describe('installRunEndShutdown', () => {
     // `registerShutdownCleanup` — no memoization or double-install guard.
     const a = makeDeps(log, scene);
     const b = makeDeps(log, scene);
-    installRunEndShutdown(a.deps);
-    installRunEndShutdown(b.deps);
+    installRunEndShutdown(a.deps.scene, () => a.deps);
+    installRunEndShutdown(b.deps.scene, () => b.deps);
     expect(scene.once).toHaveBeenCalledTimes(2);
     expect(scene.shutdownHandlers).toHaveLength(2);
   });
 
+  it('reads the refs when the run ends, so it cleans up this run and not the last', () => {
+    // The listener is added before most systems of the run exist.
+    const lastRun = vi.fn();
+    const thisRun = vi.fn();
+    const live = { eventBusDispose: lastRun };
+    const { deps } = makeDeps(log, scene);
+    installRunEndShutdown(deps.scene, () => ({ ...deps, eventBusDispose: live.eventBusDispose }));
+    live.eventBusDispose = thisRun;
+    scene.fireShutdown();
+    expect(thisRun).toHaveBeenCalledTimes(1);
+    expect(lastRun).not.toHaveBeenCalled();
+  });
+
   it('does not invoke any teardown call before the shutdown event fires', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     // Helper installs a one-shot listener; the body sits dormant until
     // the scene actually shuts down.
     expect(log.events).toEqual([]);
@@ -346,7 +359,7 @@ describe('installRunEndShutdown', () => {
 
   it('runs every destroy/dispose call when shutdown fires', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     // Spot-check: each major lifecycle disposer was called at least once.
     expect(log.events).toContain('clip.stop');
@@ -401,7 +414,7 @@ describe('installRunEndShutdown', () => {
     // Pre-extraction comment: "Remove event listeners before destroying
     // systems to prevent stacking on restart."
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     const removeIdx = log.events.indexOf('weaponSystem.events.removeAllListeners');
     const destroyIdx = log.events.indexOf('weaponSystem.destroy');
@@ -412,7 +425,7 @@ describe('installRunEndShutdown', () => {
 
   it('preserves the destroy/null pair order: xpSystem listener removal BEFORE destroy', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     const removeIdx = log.events.indexOf('xpSystem.events.removeAllListeners');
     const destroyIdx = log.events.indexOf('xpSystem.destroy');
@@ -423,7 +436,7 @@ describe('installRunEndShutdown', () => {
 
   it('resets nodeMapSystem and nodeWaveTracker (run-state flush)', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     expect(deps.nodeMapSystem.reset).toHaveBeenCalledTimes(1);
     expect(deps.nodeWaveTracker.reset).toHaveBeenCalledTimes(1);
@@ -431,7 +444,7 @@ describe('installRunEndShutdown', () => {
 
   it('chestRegistry walks each sprite, tween-kills it, then destroys it, then resets the registry', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
 
     expect(deps.chestRegistry.forEachSprite).toHaveBeenCalledTimes(1);
@@ -451,7 +464,7 @@ describe('installRunEndShutdown', () => {
   it('skips world.removeCollider when playerEnemyCollider is null', () => {
     const { deps } = makeDeps(log, scene, { playerEnemyCollider: null });
     deps.playerEnemyCollider = null;
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     expect(log.events).not.toContain('world.removeCollider');
     expect(deps.setPlayerEnemyCollider).not.toHaveBeenCalled();
@@ -489,7 +502,7 @@ describe('installRunEndShutdown', () => {
     deps.victoryFade = null;
     deps.deathFade = null;
     deps.filmGrain = null;
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
 
     expect(() => scene.fireShutdown()).not.toThrow();
     // Essential singletons still fire even when refs are null.
@@ -512,7 +525,7 @@ describe('installRunEndShutdown', () => {
         throw new Error('boom: partial-init floraScatter');
       }),
     } as unknown as RunEndShutdownDeps['floraScatter'];
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
 
     expect(() => scene.fireShutdown()).not.toThrow();
     // Calls AFTER floraScatter.destroy must still have fired.
@@ -536,7 +549,7 @@ describe('installRunEndShutdown', () => {
         throw new Error('boom: subs');
       }),
     } as unknown as RunEndShutdownDeps['subs'];
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(() => scene.fireShutdown()).not.toThrow();
     expect(log.events).toContain('biomeController.destroy');
     expect(log.events).toContain('weaponSystem.destroy');
@@ -560,14 +573,14 @@ describe('installRunEndShutdown', () => {
       }),
       reset: vi.fn(() => log2.push('chestRegistry.reset')),
     } as unknown as RunEndShutdownDeps['chestRegistry'];
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(() => scene.fireShutdown()).not.toThrow();
     expect(log2.events).toContain('chestRegistry.reset');
   });
 
   it('reassigned refs are nulled via setters after shutdown fires', () => {
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     // Every setter was invoked at least once, with `null` (or -1 for
     // the index field).
@@ -595,7 +608,7 @@ describe('installRunEndShutdown', () => {
     // F1 M5 — drop the haar reference; the camera's filter list is torn
     // down with the scene. Helper only nulls; no destroy call.
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     expect(deps.setHaarFog).toHaveBeenCalledTimes(1);
     expect(deps.setHaarFog).toHaveBeenCalledWith(null);
@@ -604,7 +617,7 @@ describe('installRunEndShutdown', () => {
   it('eventBusDispose null path skips invocation but setter still nulls', () => {
     const { deps } = makeDeps(log, scene);
     deps.eventBusDispose = null;
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     expect(log.events).not.toContain('eventBusDispose');
     expect(deps.setEventBusDispose).toHaveBeenCalledWith(null);
@@ -613,8 +626,8 @@ describe('installRunEndShutdown', () => {
   it('two installs both fire their handlers when each shutdown event arrives', () => {
     const a = makeDeps(log, scene);
     const b = makeDeps(log, scene);
-    installRunEndShutdown(a.deps);
-    installRunEndShutdown(b.deps);
+    installRunEndShutdown(a.deps.scene, () => a.deps);
+    installRunEndShutdown(b.deps.scene, () => b.deps);
     scene.fireShutdown();
     scene.fireShutdown();
     // Both setters fired (one per install — scene-reuse symmetry).
@@ -629,7 +642,7 @@ describe('installRunEndShutdown', () => {
     deps.uninstallAutoBattleTimeScale = vi.fn(() => {
       throw new Error('boom: no token held');
     });
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(() => scene.fireShutdown()).not.toThrow();
     expect(log.events).toContain('sfxManager.clear');
   });
@@ -642,7 +655,7 @@ describe('installRunEndShutdown', () => {
         throw new Error('boom: guard');
       }),
     } as unknown as RunEndShutdownDeps['gameplaySessionGuard'];
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(() => scene.fireShutdown()).not.toThrow();
     expect(log.events).toContain('sfxManager.clear');
   });
@@ -654,7 +667,7 @@ describe('installRunEndShutdown', () => {
         throw new Error('boom: collider already removed');
       },
     );
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     expect(() => scene.fireShutdown()).not.toThrow();
     // The setter still fires after the silenced throw — the field
     // must be nulled so a recycled scene re-enters with a clean slate.
@@ -668,7 +681,7 @@ describe('installRunEndShutdown', () => {
     // → gameplaySessionGuard.endIfStarted → world.removeCollider →
     // setPlayerEnemyCollider null → sfxManager.clear → audio.resetTransient.
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     const events = log.events;
     expect(events[0]).toBe('clip.stop');
@@ -687,7 +700,7 @@ describe('installRunEndShutdown', () => {
     // victoryFade.destroy → setVictoryFade null → deathFade.destroy →
     // setDeathFade null → filmGrain.destroy → setFilmGrain null.
     const { deps } = makeDeps(log, scene);
-    installRunEndShutdown(deps);
+    installRunEndShutdown(deps.scene, () => deps);
     scene.fireShutdown();
     const events = log.events;
     const len = events.length;

@@ -40,6 +40,7 @@ export const ui = {
     rerun_last: '⟲ Run tha last yin again',
     seed_prompt: 'Pit in an 8-character seed code (or a number):',
     seed_invalid: 'That seed didnae take — check it an gaun again.',
+    new_game_link: '↗ New gemme neist door',
     challenges: '↗ FREEN CHALLENGES ({n})',
     challenges_panel_title: 'FREEN CHALLENGES',
     challenges_none: 'Nae challenges received yet.\nShare a run an send tha link tae a freen.',

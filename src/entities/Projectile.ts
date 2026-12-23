@@ -1,13 +1,11 @@
 import * as Phaser from 'phaser';
-import type { StatusFxPool } from '../systems/StatusFxPool';
+import type { ISceneContext } from '../core/ISceneContext';
 
 /**
  * Projectile — poolable sprite that travels in a direction and damages enemies.
  * Deactivated after hitting an enemy or traveling beyond max range.
  */
 export class Projectile extends Phaser.Physics.Arcade.Sprite {
-  /** Shared FX pool — set once by WeaponSystem on init. */
-  static fxPool: StatusFxPool | null = null;
   private damage: number = 0;
   private critFlag: boolean = false;
   private pierceCount: number = 0;
@@ -162,7 +160,8 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
 
     // Small pop effect so projectiles don't just vanish
     if (this.scene && this.visible) {
-      const pool = Projectile.fxPool;
+      // Ask the scene each time. A kept reference can outlive its run.
+      const pool = (this.scene as Phaser.Scene & Partial<ISceneContext>).getStatusFxPool?.();
       if (pool) {
         const pop = pool.acquireArc(this.x, this.y, 3, 0xffffff, 0.5);
         this.scene.tweens.add({

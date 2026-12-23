@@ -48,7 +48,7 @@ describe('wireWeaponSystemListeners', () => {
     wireWeaponSystemListeners({
       weaponSystem: { events } as never,
       enemyKillHandler: { handle: vi.fn() } as never,
-      player: { notifyWeaponFired: vi.fn() } as never,
+      player: { notifyWeaponFired: vi.fn(), bankWhiskyKill: vi.fn() } as never,
       getJuice: () => liveJuice as never,
       getHud: () => liveHud as never,
       runStatsTracker: runStatsTracker as never,
@@ -78,7 +78,7 @@ describe('wireWeaponSystemListeners', () => {
     wireWeaponSystemListeners({
       weaponSystem: { events } as never,
       enemyKillHandler: { handle: vi.fn() } as never,
-      player: { notifyWeaponFired: vi.fn() } as never,
+      player: { notifyWeaponFired: vi.fn(), bankWhiskyKill: vi.fn() } as never,
       getJuice: () => liveJuice as never,
       getHud: () => ({ logDamage: vi.fn() }) as never,
       runStatsTracker: { addWeaponDamage: vi.fn() } as never,
@@ -92,6 +92,27 @@ describe('wireWeaponSystemListeners', () => {
 
     events.emit('projectileTrail', 50, 60, false, 'sgian_dubh');
     expect(spawnTrail).toHaveBeenCalled();
+  });
+
+  it('banks a kill for Whisky Breath, but not a boss', () => {
+    const events = makeEmitter();
+    const bankWhiskyKill = vi.fn();
+    wireWeaponSystemListeners({
+      weaponSystem: { events } as never,
+      enemyKillHandler: { handle: vi.fn() } as never,
+      player: { bankWhiskyKill } as never,
+      getJuice: () => ({}) as never,
+      getHud: () => ({}) as never,
+      runStatsTracker: {} as never,
+      runeBag: {} as never,
+      onNamedEliteKilled: vi.fn(),
+      getSFXManager: () => ({}) as never,
+      grudgeLedger: { finishes: [] },
+    });
+    events.emit('enemyKilled', 0, 0, 1, 'tourist', false, false);
+    expect(bankWhiskyKill).toHaveBeenCalledTimes(1);
+    events.emit('enemyKilled', 0, 0, 1, 'taxman', true, false);
+    expect(bankWhiskyKill).toHaveBeenCalledTimes(1);
   });
 
   it('weaponFired flags player animation', () => {
@@ -120,7 +141,7 @@ describe('wireWeaponSystemListeners', () => {
     wireWeaponSystemListeners({
       weaponSystem: { events } as never,
       enemyKillHandler: { handle } as never,
-      player: { notifyWeaponFired: vi.fn() } as never,
+      player: { notifyWeaponFired: vi.fn(), bankWhiskyKill: vi.fn() } as never,
       getJuice: () => ({ showDamageNumber: vi.fn(), spawnImpactRing: vi.fn(), spawnTrail: vi.fn() }) as never,
       getHud: () => ({ logDamage: vi.fn() }) as never,
       runStatsTracker: { addWeaponDamage: vi.fn() } as never,
@@ -140,7 +161,7 @@ describe('wireWeaponSystemListeners', () => {
     const inputs = {
       weaponSystem: { events } as never,
       enemyKillHandler: { handle: vi.fn() } as never,
-      player: { notifyWeaponFired: vi.fn() } as never,
+      player: { notifyWeaponFired: vi.fn(), bankWhiskyKill: vi.fn() } as never,
       getJuice: () => ({ showDamageNumber: vi.fn(), spawnImpactRing: vi.fn(), spawnTrail: vi.fn() }) as never,
       getHud: () => ({ logDamage: vi.fn() }) as never,
       runStatsTracker: { addWeaponDamage: vi.fn() } as never,

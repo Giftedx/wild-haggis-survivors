@@ -1,6 +1,6 @@
 # Put the new game at /wild/ and keep the old one playable
 
-> **STATUS:** In progress — most of steps 1 and 2 are built (2026-12-23). Nothing is deployed. The switch itself waits for the owner's word (step 5).
+> **STATUS:** In progress — steps 2 and 3 and most of step 1 are built (2026-12-23). Nothing is deployed. The switch itself waits for the owner's word (step 5).
 
 **Goal.** `ha.ggis.xyz/wild` opens the new game (`brae/`). The current Phaser game moves to its own address with every save intact. Returning players land in the new game by themselves, and the switch can be undone in minutes.
 
@@ -50,14 +50,14 @@ Can follow later: assist mode, colour-blind filters, captions, more moors and ha
 
 ### 3. Move the old game
 
-- [ ] Let its base path be set at build time, default `/wild/` until the switch, then `/wild-survivors/`. Touches `vite.config.ts` (base, manifest id, scope and start address), `index.html` and `playwright.config.ts`.
-- [ ] Fix the freeze on a second run: a shared effects pool outlives its scene (`Projectile.fxPool`, set in `src/systems/WeaponSystem.ts`).
-- [ ] Add a line on its menu pointing to the new game.
+- [x] Let its base path be set at build time: `WHS_BASE=/wild-survivors/ npm run build`. Without it the build is still for `/wild/`. A save made at one address reads back the same at the other on the same site.
+- [x] Fix the freeze on a second run. A shared effects pool outlived its scene. `e2e/second-run.spec.ts` plays two runs in a row to keep it fixed.
+- [x] Add a line on its menu pointing to the new game. It only shows in a build for `/wild-survivors/`.
 - [ ] After that, fixes only. The code stays where it is in this repository.
 
 ### 4. Change the hub (`Giftedx/ha-ggis-hub`, a separate pull request there)
 
-- [ ] `scripts/game-mounts.mjs`: `/wild/` builds from `../wild-haggis-survivors/brae`, and a new `/wild-survivors/` builds from `../wild-haggis-survivors`. `build:all` has to build and copy both.
+- [ ] `scripts/game-mounts.mjs`: `/wild/` builds from `../wild-haggis-survivors/brae`, and a new `/wild-survivors/` builds from `../wild-haggis-survivors` with `WHS_BASE=/wild-survivors/`. `build:all` has to build and copy both.
 - [ ] `public/_redirects`: a `/wild-survivors/*` rule above the hub's catch-all.
 - [ ] `public/_headers`: the same caching for `/wild-survivors/` assets, worker and manifest as `/wild/` has. Its worker must always revalidate.
 - [ ] `scripts/check-production.mjs` looks for the words "Wild Haggis Survivors" at `/wild/` and will fail on the new name. Update it, and add the new route there, in `verify-dist.mjs`, `write-version-manifest.mjs` and the matching tests.

@@ -238,10 +238,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private whiskyBreathState: WhiskyBreathState = createWhiskyBreathState();
   private whiskyBreathKey: Phaser.Input.Keyboard.Key | null = null;
   private whiskyBreathKeyPrevDown: boolean = false;
-  /** Kill events buffered between Player.update ticks. Subscribed to
-   *  `weaponSystem.events.on('enemyKilled', …)` in the constructor;
-   *  flushed to the helper as `killsThisFrame` and reset to 0. Excludes
-   *  bosses (handled in the listener). */
+  /** Kills since the last Player.update tick, from {@link bankWhiskyKill}.
+   *  Flushed to the helper as `killsThisFrame` and reset to 0. */
   private whiskyBreathKillsBuffer: number = 0;
   /** First-bank tutorial caption — fires once per run on the first
    *  whisky stack banked. */
@@ -487,23 +485,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
 
     this.refreshSkillKeyBindings(scene);
-    // Subscribe to the run's enemy-kill stream so the helper can bank
-    // a stack per kill. Bosses excluded — Whisky Breath rewards the
-    // sustained mob-clear rhythm, not boss damage. SubscriptionBag
-    // owns the listener so a scene-restart cleanly drops it.
-    const sceneCtxInit = scene as Phaser.Scene & Partial<ISceneContext>;
-    const ws = sceneCtxInit.getWeaponSystem?.();
-    if (ws) {
-      const killHandler = (
-        _x: number, _y: number, _xp: number, _key: string, wasBoss: boolean,
-      ): void => {
-        if (wasBoss) return;
-        this.whiskyBreathKillsBuffer += 1;
-      };
-      ws.events.on('enemyKilled', killHandler);
-      this.subs.add(() => ws.events.off('enemyKilled', killHandler));
-    }
-
     // Soft boundary — no hard wall, player slows near edges
     this.setCollideWorldBounds(false);
     const body = this.body as Phaser.Physics.Arcade.Body;
@@ -585,6 +566,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       ease: 'Quad.easeOut',
       onComplete: () => inner.destroy(),
     });
+  }
+
+  /**
+   * Banks one kill for Whisky Breath. Called by `wireWeaponSystemListeners`,
+   * because this run's WeaponSystem doesn't exist yet when the player is made.
+   * Bosses don't count: this rewards clearing the mob.
+   */
+  bankWhiskyKill(): void {
+    this.whiskyBreathKillsBuffer += 1;
   }
 
   /**

@@ -51,6 +51,8 @@ export const ui = {
     rerun_last: '⟲ Rerun last run',
     seed_prompt: 'Enter an 8-character seed code (or a number):',
     seed_invalid: 'That seed didn\'t take — check it and try again.',
+    /** Shown only once the new game has this one's old address. Keep it short. */
+    new_game_link: '↗ New game next door',
     // ── W27 Friend Challenges ──
     challenges: '↗ FRIEND CHALLENGES ({n})',
     challenges_panel_title: 'FRIEND CHALLENGES',

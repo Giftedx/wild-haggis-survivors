@@ -28,6 +28,7 @@ const MAIN_MENU_AND_PAUSE_STATIC_KEYS = [
   'ui.menu.trend_steady',
   'ui.menu.seed_prompt',
   'ui.menu.seed_invalid',
+  'ui.menu.new_game_link',
   'ui.menu.challenges_panel_title',
   'ui.menu.challenges_none',
   'ui.menu.challenges_beaten',
