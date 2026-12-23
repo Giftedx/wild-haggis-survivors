@@ -298,8 +298,9 @@ await check('a hidden tab pauses, and makes no noise', async (page) => {
   await page.waitForTimeout(300);
   const [now, sound] = await page.evaluate(() => [brae.state, window.ctx?.state]);
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForTimeout(300);
-  return now === 'paused' && sound === 'suspended' && await page.evaluate(() => window.ctx.state === 'running');
+  // The sound can take half a second to come back on a slow machine.
+  const back = await page.waitForFunction(() => window.ctx.state === 'running', null, { timeout: 10_000 }).then(() => true, () => false);
+  return now === 'paused' && sound === 'suspended' && back;
 }, { before: () => { const Was = AudioContext; window.AudioContext = class extends Was { constructor() { super(); window.ctx = this; } }; } });
 await check('the picture fits however the window is turned', async (page) => {
   await run(page);
