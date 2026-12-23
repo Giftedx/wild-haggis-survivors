@@ -45,6 +45,8 @@ const oldGame = (cls: string): HTMLAnchorElement | null => {
   return a;
 };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** A thing to do, part way through a sentence. It only gives up its first capital. */
+const into = (deed: string): string => { const d = say(deed); return d.charAt(0).toLowerCase() + d.slice(1); };
 /** A hill's name in the middle of a sentence. */
 const mid = (name: string): string => say(name).replace(/^Th(?=[ea] )/, 'th');
 /** Which side of him something is on. */
@@ -508,7 +510,7 @@ export class Ui {
     const pick = <K extends BreedId | PlaceId>(to: HTMLElement, k: K, on: boolean, open: boolean, name: string, html: string, go: () => void): void => {
       const b = add(to, k, `${to === faces ? 'face' : 'chip'}${on ? ' on' : ''}${open ? '' : ' shut'}`, html, () => {
         if (open) go();
-        else line.innerHTML = `<strong>${name}.</strong> ${k in PLACES ? say('To get here: {deed}.', { deed: say(deedFor(k)!.name).toLowerCase() }) : say('To meet this one: {deed}.', { deed: say(deedFor(k)!.name).toLowerCase() })}`;
+        else line.innerHTML = `<strong>${name}.</strong> ${k in PLACES ? say('To get here: {deed}.', { deed: into(deedFor(k)!.name) }) : say('To meet this one: {deed}.', { deed: into(deedFor(k)!.name) })}`;
       });
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', open ? name : say('{name}, locked', { name }));
@@ -796,7 +798,7 @@ export class Ui {
         <div><dt>${say('Time')}</dt><dd>${clock(sim.time)}</dd></div><div><dt>${say('Folk seen off')}</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>${say('Cairns lit')}</dt><dd>${say('{n} of {of}', { n: sim.stats.best, of: six })}</dd></div><div><dt>${say('Times round')}</dt><dd>${sim.stats.laps}</dd></div>
         <div><dt>${say('Longest reel')}</dt><dd>${sim.stats.reels > 1 ? say('Full, {n} times', { n: sim.stats.reels }) : sim.stats.reels ? say('Full') : sim.stats.reel}</dd></div><div><dt>${sim.pal ? say('Met round the back') : say('Most in one go')}</dt><dd>${sim.pal ? sim.stats.meets : sim.stats.streak}</dd></div>
-      </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? say('Your best go today.') : say('Your best today is still {how}.', { how: howItWent(o.today.best) })}</p>` : ''}<p class="tip">${o.best ? `${say('Your fastest win yet.')} ` : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">${say('On Gran’s list: {deed}.', { deed: say(next.d.name).toLowerCase() })}${next.k > 0 ? ` ${say('You got {n}% of the way.', { n: Math.round(next.k * 100) })}` : ''}</p>` : ''}</div>`);
+      </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? say('Your best go today.') : say('Your best today is still {how}.', { how: howItWent(o.today.best) })}</p>` : ''}<p class="tip">${o.best ? `${say('Your fastest win yet.')} ` : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">${say('On Gran’s list: {deed}.', { deed: into(next.d.name) })}${next.k > 0 ? ` ${say('You got {n}% of the way.', { n: Math.round(next.k * 100) })}` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     const row = el('div', 'row');
     const again = el('button', 'btn', say('Again'));

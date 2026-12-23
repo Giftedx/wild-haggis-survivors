@@ -302,7 +302,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 @media (max-width: 1000px) { .note { top: auto; bottom: calc(108px + var(--b)); } }
 @media (max-width: 720px), (max-height: 520px) {
   /* Run is always in sight, whatever has to be scrolled for. */
-  .title .row { position: sticky; bottom: calc(-18px - var(--b)); margin: 0 -20px -18px; padding: 14px 20px calc(16px + var(--b)); width: auto; max-width: none; background: linear-gradient(transparent, #251a2c 16px); }
+  .title .row { position: sticky; bottom: calc(-18px - var(--b)); margin: 0 -20px -18px calc(-1 * clamp(20px, 6vw, 92px)); padding: 14px 20px calc(16px + var(--b)) clamp(20px, 6vw, 92px); width: auto; max-width: none; background: linear-gradient(transparent, #251a2c 16px calc(100% - 16px), transparent); }
   .title .keys { margin-top: 20px; }
 }
 /* The band goes right across, however wide the screen. */
@@ -356,6 +356,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .title h1 { font-size: 44px; }
   .title .lead { display: none; }
   .title .in { width: min(560px, 92vw); }
+  /* All the moors on one line, or the last of them ends up under Run. */
+  .where { gap: 8px; }
+  .title .chip { padding: 8px 12px; font-size: calc(15px * var(--k)); }
   .face { width: 58px; height: 58px; }
   .faces { margin-top: 12px; }
   .about { margin: 8px 0; min-height: 0; }
