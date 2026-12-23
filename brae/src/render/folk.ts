@@ -425,8 +425,8 @@ export class Folk {
         .replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vF; uniform vec3 uRim;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vC;')
         .replace('#include <emissivemap_fragment>', /* glsl */ `
-          float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.5);
-          totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*1.1;`);
+          float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
+          totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*(0.45 + rim*1.7);`);
     };
     for (const k of BODIES) {
       this.coats[k] = COATS[k].map((c) => new THREE.Color(c));

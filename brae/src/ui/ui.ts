@@ -3,6 +3,8 @@ import type { BargainKey, BreedId, CardKey, PassiveKey } from '../sim/data.ts';
 import type { Daily } from '../sim/daily.ts';
 import { deedFor, DEEDS } from '../sim/deeds.ts';
 import type { Deed, DeedId, unlocked } from '../sim/deeds.ts';
+import { versus } from '../sim/ghost.ts';
+import type { Ghost } from '../sim/ghost.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { BossKind, PlaceId } from '../sim/terrain.ts';
@@ -44,6 +46,16 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 const mid = (name: string): string => name.replace(/^The /, 'the ');
 const nice = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 export const howItWent = (t: Today): string => (t.won ? `home in ${clock(t.time)}` : `${clock(t.time)}, ${t.best} of 6 cairns`);
+/** Who won, you or the ghost. */
+function duel(sim: Sim, g: Ghost): string {
+  const won = sim.over === 'won';
+  const v = versus({ won, time: sim.time }, g);
+  const by = Math.max(1, Math.round(Math.abs(sim.time - g.time)));
+  const secs = `${by} second${by === 1 ? '' : 's'}`;
+  if (v === 0) return 'Dead level with the ghost. Nobody’s happy with that.';
+  if (v > 0) return won ? g.won ? `You beat them home by ${secs}.` : 'You got home and they didn’t. You win.' : `You lasted ${secs} longer. You win.`;
+  return won ? `They beat you home by ${secs}.` : g.won ? 'They got home. You didn’t. Again?' : `They lasted ${secs} longer.`;
+}
 /** What a card is called at its next level, and anything worth knowing before you take it. */
 function face(sim: Sim, k: CardKey): { name: string; level: string; line: string; hint: string; great: boolean } {
   const c = CARDS[k];
@@ -113,6 +125,8 @@ export class Ui {
   private hand = 'right';
   private keys: Keys = KEYS;
   touch = matchMedia('(pointer: coarse)').matches;
+  /** Where the ghost is, if there is one. */
+  rival: { x: number; z: number } | null = null;
   onLeap: () => void = () => {};
   onPause: () => void = () => {};
 
@@ -188,6 +202,13 @@ export class Ui {
     this.hud.hidden = false;
     this.clear();
     this.set('say', 'class', 'say');
+    this.rival = null;
+  }
+  /** Says whose ghost it is as they set off, and how it went for them when they are done. */
+  ghost(g: Ghost, yours: boolean, done: boolean): void {
+    if (!done) this.tell('ghost', yours ? 'The ghost is you, on your best go today.' : 'The ghost is how they ran it. Beat it.', 4.5);
+    else if (yours) this.tell('ghostly', g.won ? 'You were home by now last time.' : 'You’ve lasted longer than last time.', 3.5, true);
+    else this.tell('ghostly', g.won ? 'They were home by now. Get a shift on.' : 'That’s where they went down. You’re ahead.', 4, true);
   }
   /** One line at a time, each only once a run. */
   private tell(key: string, text: string, hold = 4, now = false): void {
@@ -305,7 +326,7 @@ export class Ui {
     // The map is small and he crosses it slowly, so a few times a second is plenty.
     if (time - this.mapped > 0.06 || time < this.mapped) {
       this.mapped = time;
-      this.map.draw(sim, time);
+      this.map.draw(sim, time, this.rival);
     }
     this.set('arrow', 'hidden', boss?.hidden && !sim.over ? '' : '1');
     if (boss?.hidden) {
@@ -475,6 +496,31 @@ export class Ui {
     this.open(veil, go);
   }
 
+  /** Somebody has sent you their ghost. Null if the link got broken on the way. */
+  dared(g: Ghost | null, o: { have: { gold: boolean; feather: boolean }; onRun: () => void; onClose: () => void }): void {
+    const veil = el('div', 'veil');
+    const box = el('div', 'sheet panel today');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'You’ve been dared');
+    const row = el('div', 'row');
+    const back = el('button', g ? 'btn plain' : 'btn', g ? 'Not now' : 'Right');
+    back.onclick = o.onClose;
+    if (g) {
+      const twist = g.twist && TWISTS[g.twist];
+      box.innerHTML = `<h2>You’ve been dared</h2><p class="hint">Somebody sent you their ghost. It runs beside you, on the same moor with the same luck.</p>
+        <div class="who">${portrait(g.breed, o.have)}<p><strong>${BREEDS[g.breed].name}</strong>${PLACES[g.place].name}${g.dreich ? ', on a dreich day' : ''}</p></div>
+        <p class="twist"><strong>${g.won ? `Home in ${clock(g.time)}` : `Lasted ${clock(g.time)}`}</strong>${g.kills} folk seen off, ${g.best} of 6 cairns lit${g.gentle ? ', with Gentle going on' : ''}.${twist ? ` ${twist.name}: ${twist.line}` : ''}</p>
+        <p class="hint">${g.won ? 'Get home quicker and you’ve won.' : 'Get home, or just last longer, and you’ve won.'}</p>`;
+      const go = el('button', 'btn', 'Take it on');
+      go.onclick = o.onRun;
+      row.append(go);
+    } else box.innerHTML = '<h2>That dare’s broken</h2><p class="hint">Some of the link went missing on the way here. Ask them to send it again.</p>';
+    row.append(back);
+    box.append(row);
+    veil.append(box);
+    this.open(veil, row.firstElementChild as HTMLElement);
+  }
+
   bargain(sim: Sim, onPick: (k: BargainKey) => void): void {
     const veil = el('div', 'veil');
     const box = el('div', 'offer stones', '<h2>The stones have an offer</h2>');
@@ -621,7 +667,7 @@ export class Ui {
     this.open(veil, close);
   }
 
-  end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; card: HTMLCanvasElement | null; onAgain: () => void; onTitle: () => void; onStay: (() => void) | null }): void {
+  end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; card: HTMLCanvasElement | null; onAgain: () => void; onTitle: () => void; onStay: (() => void) | null; dare: Ghost | null; link: string | null }): void {
     const won = sim.over === 'won';
     const boss = sim.boss?.kind ?? sim.beat ?? sim.place.boss;
     const again2 = !won && sim.beaten > 0;
@@ -644,7 +690,7 @@ export class Ui {
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
         <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Most in one go</dt><dd>${sim.stats.streak}</dd></div>
-      </dl><p class="did">${did}</p>${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
+      </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Run over');
     const row = el('div', 'row');
@@ -658,9 +704,10 @@ export class Ui {
       stay.onclick = () => { if (this.settled) o.onStay!(); };
       row.append(stay);
     }
+    if (o.link) row.append(this.dareButton(sim, o.link, !!o.dare));
     row.append(home);
     if (o.card) this.keepsake(box.querySelector('.body')!, o.card, sim);
-    if (o.today) {
+    if (o.today && !o.link) {
       const { d, best } = o.today;
       const copy = el('button', 'btn plain', 'Copy result');
       const text = `Wild Haggis, ${nice(d.day)}\n${BREEDS[d.breed].name}, ${PLACES[d.place].name}. ${TWISTS[d.twist].name}.\n${best.won ? `Home in ${clock(best.time)}` : `Lasted ${clock(best.time)}`}, ${best.best} of ${six} cairns lit`;
@@ -673,6 +720,18 @@ export class Ui {
     box.querySelector('.body')!.append(row);
     veil.append(box);
     this.open(veil, again);
+  }
+
+  /** Sends your ghost to somebody. */
+  private dareButton(sim: Sim, link: string, back: boolean): HTMLButtonElement {
+    const b = el('button', 'btn plain', back ? 'Dare them back' : 'Dare a pal');
+    const text = `${sim.over === 'won' ? `Home in ${clock(sim.time)}` : `Lasted ${clock(sim.time)}`} on ${mid(sim.place.name)}. My ghost’s waiting for you.`;
+    b.onclick = () => {
+      if (this.touch && 'share' in navigator) navigator.share({ text, url: link }).catch(() => { /* changed their mind */ });
+      else if (navigator.clipboard) navigator.clipboard.writeText(`${text}\n${link}`).then(() => { b.textContent = 'Link copied'; }, () => { b.textContent = 'Couldn’t copy'; });
+      else b.textContent = 'Couldn’t copy';
+    };
+    return b;
   }
 
   /** The postcard on the sheet, and a button to keep it. */

@@ -42,6 +42,20 @@ const offline = (): Plugin => ({
   },
 });
 
+/** Nothing may run or load here but the game's own files. Even if somebody found a way to slip a script into the page, it wouldn't start. */
+const strict = (): Plugin => ({
+  name: 'strict',
+  transformIndexHtml: () => [{
+    tag: 'meta',
+    injectTo: 'head-prepend',
+    attrs: {
+      'http-equiv': 'Content-Security-Policy',
+      content: "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'",
+    },
+  }],
+  apply: 'build',
+});
+
 /** `npm run build` makes the copy the hub serves at /wild/. `--mode page` makes one file that runs from anywhere. */
 export default defineConfig(({ mode }) => ({
   base: mode === 'page' ? './' : '/wild/',
@@ -53,5 +67,5 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'page' ? 'dist-page' : 'dist',
     ...(mode === 'page' ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const } : {}),
   },
-  plugins: mode === 'page' ? [onePage()] : [offline()],
+  plugins: mode === 'page' ? [onePage()] : [strict(), offline()],
 }));

@@ -58,7 +58,7 @@ export class WormModel {
             vec2 sc = vec2(len*2.4, vAt.y*18.0); sc.x += 0.5*mod(floor(sc.y), 2.0);
             diffuseColor.rgb *= 0.86 + 0.24*smoothstep(0.52, 0.2, length(fract(sc) - 0.5));` : '#include <color_fragment>')
           .replace('#include <emissivemap_fragment>', /* glsl */ `
-            float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.4);
+            float rim = pow(1.0 - min(1.0, abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.4);
             totalEmissiveRadiance += diffuseColor.rgb*0.12 + uRim*rim*0.42 + ${lin(0xffa040)}*uDry*(0.1 + rim*0.5) + vec3(1.0, 0.8, 0.6)*uFlash*0.6;`);
       };
       return m;

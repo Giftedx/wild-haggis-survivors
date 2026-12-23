@@ -99,6 +99,9 @@ export class Sound {
   private howl!: { gain: GainNode; tone: BiquadFilterNode };
   private next = 0;
   private beat = 0;
+  private asleep = false;
+  /** What each layer was last told, so it is only told when that changes. */
+  private readonly told = new Map<GainNode, number>();
   private last = new Map<string, number>();
   private pitch = 0;
   private mood: Mood = { stride: 0, crowd: 0, boss: false, quiet: true, place: 'brae', who: null, wind: 0 };
@@ -174,6 +177,16 @@ export class Sound {
     this.next = ctx.currentTime + 0.1;
   }
 
+  /** Silence while nobody is looking. The drone and the wind would hum on by themselves. */
+  sleep(on: boolean): void {
+    this.asleep = on;
+    if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => { /* gone already */ });
+  }
+  /** A phone call or an alarm can stop the sound and never start it again. The next touch does. */
+  nudge(): void {
+    if (this.ctx && !this.asleep && this.ctx.state !== 'running') void this.ctx.resume().catch(() => { /* next time */ });
+  }
+
   setVolume(music: number, fx: number): void {
     this.vol = { music, fx };
     if (!this.ctx) return;
@@ -191,7 +204,11 @@ export class Sound {
     const winter = m.place === 'corrie';
     const shore = m.place === 'strand';
     const now = c.currentTime;
-    const to = (g: GainNode, v: number): void => { g.gain.setTargetAtTime(v, now, 0.35); };
+    const to = (g: GainNode, v: number): void => {
+      if (Math.abs((this.told.get(g) ?? -1) - v) < 0.004) return;
+      this.told.set(g, v);
+      g.gain.setTargetAtTime(v, now, 0.35);
+    };
     const heat = Math.max(m.stride, m.crowd * 0.8, m.boss ? 0.9 : 0);
     to(this.layers.drone, m.quiet ? 0.5 : 0.75);
     to(this.layers.harp, m.quiet ? 0.5 : 0.42 + heat * 0.2);
@@ -223,11 +240,11 @@ export class Sound {
     if (lead !== null && lead !== undefined) {
       let len = 1;
       while (i + len < 6 && tune[bar]![i + len] === _) len++;
-      this.whistle(t, hz(lead + 12), len * 0.17);
+      if (!quiet) this.whistle(t, hz(lead + 12), len * 0.17);
       if (quiet && Math.floor(n / 96) % 2 === 1) this.pluck(t, hz(lead), 0.18, 0.9);
     }
     const hit = [1, 0, 0.35, 0.7, 0.2, 0.5][i]!;
-    if (hit) this.drum(t, hit, i === 0);
+    if (hit && !quiet) this.drum(t, hit, i === 0);
   }
   private env(t: number, peak: number, len: number, to: AudioNode, attack = 0.004): GainNode {
     const g = this.ctx!.createGain();

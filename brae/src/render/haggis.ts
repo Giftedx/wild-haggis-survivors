@@ -79,7 +79,9 @@ export class HaggisModel {
     this.parts.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       (o.geometry as THREE.BufferGeometry).dispose();
-      (o.material as THREE.Material).dispose();
+      const m = o.material as THREE.MeshLambertMaterial;
+      m.map?.dispose();
+      m.dispose();
     });
     this.parts.clear();
     this.legs = [];
@@ -168,6 +170,9 @@ export class HaggisModel {
     const shape = this.fur?.scale.clone();
     if (this.fur) {
       this.spin.remove(this.fur);
+      const core = this.fur.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      core.geometry.dispose();
+      core.material.dispose();
       this.fur.geometry.dispose();
       (this.fur.material as THREE.Material).dispose();
       this.fur.dispose();
@@ -202,7 +207,7 @@ export class HaggisModel {
           vec3 root = uRoot, tip = mix(uTip, uTip2, patchy*0.6 + strand*0.4);
           diffuseColor.rgb = mix(root, tip, pow(vS, 0.8)) * (0.75 + 0.35*strand);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
-          float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.0);
+          float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.0);
           totalEmissiveRadiance += diffuseColor.rgb*0.24 + uRim*rim*vS*0.35 + ${lin(0xffa23a)}*uHot*vS*vS*(0.5 + rim*1.4) + vec3(1.0,0.35,0.25)*uHurt*0.9;`);
     };
     const fur = new THREE.InstancedMesh(geo, mat, shells);

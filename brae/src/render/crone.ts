@@ -44,7 +44,7 @@ export class CroneModel {
             float frost = smoothstep(0.42, 0.7, fbm(vP.xy*1.6 + vP.z)) * smoothstep(4.0, 0.0, vP.y);
             diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xe6f4ff)}, frost*(1.0 - uThaw)*0.85);`)
           .replace('#include <emissivemap_fragment>', /* glsl */ `
-            float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.4);
+            float rim = pow(1.0 - min(1.0, abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.4);
             totalEmissiveRadiance += mix(${lin(0x5cc4ff)}*rim*0.8, ${lin(0xff8a3a)}*(rim*1.1 + 0.16), uThaw) + vec3(uFlash)*0.5;`);
       };
       return m;

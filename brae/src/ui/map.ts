@@ -85,7 +85,7 @@ export class MiniMap {
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
   }
-  draw(sim: Sim, time: number): void {
+  draw(sim: Sim, time: number, rival: { x: number; z: number } | null): void {
     const g = this.canvas.getContext('2d')!;
     g.clearRect(0, 0, SIZE, SIZE);
     const get = (id: string, sea: number | null): HTMLCanvasElement => {
@@ -164,6 +164,15 @@ export class MiniMap {
       g.lineWidth = 5;
       g.beginPath();
       g.arc(at(h.x), at(h.z), 20 + 4 * Math.sin(time * 6), 0, 7);
+      g.stroke();
+    }
+    if (rival) {
+      g.fillStyle = '#e4f3ff';
+      g.strokeStyle = '#3d6a94';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(at(rival.x), at(rival.z), 7, 0, 7);
+      g.fill();
       g.stroke();
     }
     if (sim.chief && !sim.over) {

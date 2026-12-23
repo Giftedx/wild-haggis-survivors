@@ -9,6 +9,8 @@ import { daily, dayOf } from './sim/daily.ts';
 import type { Daily } from './sim/daily.ts';
 import { DEEDS, unlocked } from './sim/deeds.ts';
 import type { Deed, DeedId } from './sim/deeds.ts';
+import { ghostAt, sameAgain, Trail, unpack } from './sim/ghost.ts';
+import type { Ghost } from './sim/ghost.ts';
 import { Sim } from './sim/sim.ts';
 import type { SimEvent } from './sim/sim.ts';
 import { LIVE, oldRun } from './ui/hub.ts';
@@ -22,7 +24,7 @@ import type { Choice, Settings, Today } from './ui/ui.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('#moor')!;
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!);
 
-const TEST = location.hash.includes('test');
+const TEST = /^#test\b/.test(location.hash);
 
 /** Storage can be off limits inside a frame. The game never depends on it. */
 const store = {
@@ -60,6 +62,19 @@ async function start(): Promise<void> {
   let earned: Deed[] = [];
   /** Set while playing today's run. */
   let today: Daily | null = null;
+  /** Somebody else's run to beat, or yours from earlier today. */
+  let dare: Ghost | null = null;
+  let mine: Ghost | null = null;
+  let trail: Trail | null = null;
+  /** A dare that came in on the link and hasn't been answered yet. */
+  let sent = '';
+  const listen = (): void => {
+    const got = new URLSearchParams(location.hash.slice(1)).get('dare');
+    if (got === null) return;
+    sent = got || '?';
+    // Gone from the address, so opening the page again doesn't ask again.
+    history.replaceState(null, '', location.pathname + location.search);
+  };
   const have = (): ReturnType<typeof unlocked> => unlocked(settings.open ? DEEDS.map((d) => d.id) : done);
   let choice: Choice = { breed: 'classic', place: 'brae', dreich: false, ...store.get<Partial<Choice>>('choice', {}) };
   /** Never start as someone, or somewhere, still to be found. */
@@ -130,9 +145,19 @@ async function start(): Promise<void> {
     void view.warmBoss();
     ui.today(d, bestToday(d.day), { have: have(), onRun: () => run(d), onClose: () => title('today') });
   };
+  const openDare = (): void => {
+    const g = unpack(sent);
+    sent = '';
+    if (g) {
+      sim = new Sim(5, g);
+      view.setRun(sim, have());
+      void view.warmBoss();
+    }
+    ui.dared(g, { have: have(), onRun: () => run(null, g), onClose: () => title() });
+  };
   const title = (focus?: string): void => {
     state = 'title';
-    today = null;
+    today = dare = mine = null;
     controls.live = false;
     allow();
     sim = new Sim(5, choice);
@@ -150,6 +175,7 @@ async function start(): Promise<void> {
         title(key);
       },
     }, focus);
+    if (sent) openDare();
   };
   /** Tick off anything on the list this run has just managed. */
   const tally = (): void => {
@@ -161,12 +187,19 @@ async function start(): Promise<void> {
       ui.deed(d);
     }
   };
-  const run = (d: Daily | null = null): void => {
+  const run = (d: Daily | null = null, g: Ghost | null = null): void => {
     sound.start();
     today = d;
+    dare = g;
+    const old = d && store.get<{ day: string; ghost: string } | null>('today.ghost', null);
+    mine = old && old.day === d.day ? unpack(String(old.ghost)) : null;
     const { locked, swaps, piece } = have();
     // Today's run gives everybody the same start, whatever is ticked off their list.
-    sim = d ? new Sim(d.seed, { breed: d.breed, place: d.place, twist: d.twist }) : new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0, { ...choice, locked, swaps, piece });
+    const { seed, options } = g ? sameAgain(g)
+      : d ? { seed: d.seed, options: { breed: d.breed, place: d.place, twist: d.twist } }
+        : { seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, options: { ...choice, locked, swaps, piece } };
+    sim = new Sim(seed, options);
+    trail = new Trail(sim, seed, options);
     owed = hold = 0;
     earned = [];
     sim.gentle = settings.gentle;
@@ -176,6 +209,8 @@ async function start(): Promise<void> {
     controls.clear();
     controls.live = true;
     ui.begin(sim);
+    const them = dare ?? mine;
+    if (them) ui.ghost(them, !dare, false);
     state = 'play';
   };
   const open = (paused: boolean): void => {
@@ -214,14 +249,20 @@ async function start(): Promise<void> {
       const now: Today = { day: today.day, won: sim.over === 'won', time: sim.time, best: sim.stats.best };
       // A win beats a loss. Then it's the quickest win, or the longest go.
       const better = !was || (now.won !== was.won ? now.won : now.won ? now.time < was.time : now.time > was.time);
-      if (better) store.set('today', now);
+      if (better) {
+        store.set('today', now);
+        store.set('today.ghost', { day: today.day, ghost: trail!.pack(sim) });
+      }
       day = { d: today, best: better ? now : was, better };
     }
-    const best = today ? 0 : store.get(bestKey(), 0);
-    const fastest = !today && sim.over === 'won' && sim.beaten === 1 && !settings.gentle && (!best || sim.time < best);
+    const best = today || dare ? 0 : store.get(bestKey(), 0);
+    const fastest = !today && !dare && sim.over === 'won' && sim.beaten === 1 && !settings.gentle && (!best || sim.time < best);
     if (fastest) store.set(bestKey(), sim.time);
-    ui.end(sim, { best: fastest && best > 0, earned, done, today: day, card: sim.over === 'won' ? card : null, onAgain: () => run(today), onTitle: () => title(),
-      onStay: sim.over === 'won' && !today ? () => {
+    // Only a first day can be sent. After that everybody's moor is different. And a link needs a page to go to.
+    const first = sim.beaten === (sim.over === 'won' ? 1 : 0);
+    const link = first && location.protocol.startsWith('http') && !('claude' in window) && self === top ? `${location.origin}${location.pathname}#dare=${trail!.pack(sim)}` : null;
+    ui.end(sim, { dare, link, best: fastest && best > 0, earned, done, today: day, card: sim.over === 'won' ? card : null, onAgain: () => run(today, dare), onTitle: () => title(),
+      onStay: sim.over === 'won' && !today && !dare ? () => {
         sim.stayOut();
         earned = [];
         card = null;
@@ -250,10 +291,16 @@ async function start(): Promise<void> {
     }
   });
   addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); stale = 2; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.sleep(document.hidden); stale = 2; });
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => sound.nudge());
+  // Nobody should be flattened while the screen is blank.
+  canvas.addEventListener('webglcontextlost', pause);
   canvas.addEventListener('webglcontextrestored', () => { stale = 2; });
   const fit = (): void => { view.resize(innerWidth, innerHeight); stale = 2; };
   addEventListener('resize', fit);
+  // Dragged to a sharper screen, the window is the same size and nothing else says so.
+  const sharpness = (): void => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { fit(); sharpness(); }, { once: true });
+  sharpness();
   fit();
   apply();
 
@@ -301,7 +348,10 @@ async function start(): Promise<void> {
             sim.hp = sim.maxHp;
             if (sim.offer) sim.choose(pick(sim));
             sim.step(circle(sim, 0));
-          } else sim.step(autopilot ? think(sim, autopilot) : controls.read());
+          } else {
+            sim.step(autopilot ? think(sim, autopilot) : controls.read());
+            trail?.feed(sim);
+          }
           if (sim.offer || sim.bargain || sim.over) break;
         }
         drain();
@@ -326,12 +376,19 @@ async function start(): Promise<void> {
         if (endIn <= 0) finish();
       }
     }
+    const them = state === 'title' ? null : dare ?? mine;
+    if (them) {
+      view.rival = ui.rival = ghostAt(them, sim.place.start, sim.time);
+      if (!view.rival && !sim.over) ui.ghost(them, !dare, true);
+    }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, `${/^[AEIOU]/.test(sim.breed.name) ? 'An' : 'A'} ${sim.breed.name} saw off ${sim.stats.kills} folk and was home by ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`);
     if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null, look);
     sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
+  listen();
+  addEventListener('hashchange', () => { listen(); if (sent && state === 'title') openDare(); });
   title();
   await view.warm(view.detail);
   going = true;
@@ -349,6 +406,7 @@ async function start(): Promise<void> {
         if (sim.offer) sim.choose(pick(sim));
         if (sim.bargain) sim.strike(sim.bargain[0]!);
         sim.step(think(sim, bot));
+        trail?.feed(sim);
         sim.events.length = 0;
       }
       view.newRun();
@@ -359,6 +417,7 @@ async function start(): Promise<void> {
         if (sim.offer) sim.choose(pick(sim));
         if (sim.bargain) sim.strike(sim.bargain[0]!);
         sim.step(think(sim, bot));
+        trail?.feed(sim);
         for (const e of sim.events) { seen.push(e); ui.onEvent(e, sim); }
         sim.events.length = 0;
       }

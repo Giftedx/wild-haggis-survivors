@@ -57,6 +57,13 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
         diffuseColor.rgb = moorAt(vW.xz).rgb;
         // The sand stays wet a while after the sea has been over it.
         if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), smoothstep(uSea + 0.5, uSea + 0.05, vW.y) * smoothstep(1.3, 0.8, vW.y));
+        // Where it is too steep for grass, the bare side of the hill: worn into shelves, with loose bits showing.
+        float bare = smoothstep(0.5, 0.85, vSlope) * step(0.4, vW.y);
+        if (bare > 0.0) {
+          float shelf = cloudy(vec2((vW.x + vW.z)*0.12, vW.y*1.5 + cloudy(vW.xz*0.35)*1.2));
+          float grit = cloudy(vW.xz*2.3 + vW.y);
+          diffuseColor.rgb *= 1.0 + bare*((shelf - 0.5)*0.75 + (grit - 0.5)*0.5);
+        }
         // Contour lines, as on the map.
         float hl = vW.y, fw = max(fwidth(hl), 1e-4);
         float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
@@ -275,7 +282,10 @@ function water(place: Place): THREE.Mesh {
         c = mix(c, uSky, 0.16 + 0.12*body + swell*0.2);
         // Fine bright threads where the two are level, broken up so they twinkle.
         float glint = smoothstep(0.05, 0.0, abs(a - b)) * smoothstep(0.46, 0.66, cloudy(p*vec2(1.3, 2.9) + vec2(uTime*0.5, 0.0)));
-        c += uRim * glint * (0.12 + 0.3*body) + uSky * smoothstep(0.1, 0.3, swell) * 0.06;
+        // And where the light catches the chop, a scatter of sparks.
+        float chop = cloudy(p*vec2(2.1, 3.7) + vec2(uTime*0.35, -uTime*0.22)) * cloudy(p*vec2(3.3, 2.3) - vec2(uTime*0.28, uTime*0.4) + 3.0);
+        c += (uRim*0.6 + uSunny*0.4) * smoothstep(0.4, 0.56, chop) * (0.15 + 0.35*body);
+        c += uRim * glint * (0.05 + 0.13*body) + uSky * smoothstep(0.1, 0.3, swell) * 0.06;
         // How far off the edge is. Over flat sand the same inch of water goes a long way.
         vec2 fall = vec2(groundAt(p + vec2(0.7, 0.0)), groundAt(p + vec2(0.0, 0.7))) - groundAt(p);
         float out1 = deep / max(length(fall)/0.7, 0.05);
@@ -546,9 +556,15 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
     fragmentShader: /* glsl */ `
       uniform float uTime; varying float vH; varying vec3 vN; varying vec3 vV; varying vec3 vP;
       ${NOISE}
+      // Comes round again every so often. Left to climb, the numbers get too big to be random, and the fire goes smooth.
+      float fhash(vec2 p){ return hash21(mod(p, 97.0)); }
+      float fnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(fhash(i), fhash(i+vec2(1,0)), f.x), mix(fhash(i+vec2(0,1)), fhash(i+vec2(1,1)), f.x), f.y);
+      }
       void main(){
         float an = atan(vP.z, vP.x);
-        float n = vnoise(vec2(an*2.2, vH*3.2 - uTime*2.6)) * 0.65 + vnoise(vec2(an*4.6 + 3.0, vH*6.0 - uTime*4.2)) * 0.35;
+        float n = fnoise(vec2(an*2.2, vH*3.2 - uTime*2.6)) * 0.65 + fnoise(vec2(an*4.6 + 3.0, vH*6.0 - uTime*4.2)) * 0.35;
         float body = smoothstep(vH*0.95 - 0.12, vH*0.95 + 0.2, n + 0.18);
         float face = pow(abs(dot(normalize(vN), normalize(vV))), 1.3);
         float heat = body * face * (1.0 - vH*0.55);
@@ -700,6 +716,12 @@ export class World {
   }
 
   /** Has to be done again if the graphics card forgets everything. */
+  /** Nobody is here. Keep the picture of the ground, which is slow to make, and give back the shadows, which aren't. */
+  rest(): void {
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+
   bake(): void {
     this.map.draw(this.renderer, this.place.winter, this.place.tidal);
   }

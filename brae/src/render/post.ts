@@ -112,6 +112,11 @@ export class Post {
     this.pass(mat.finish, this.frame, 0, null);
   }
 
+  /** Gives back the memory. It is all made again the next time it is drawn. */
+  free(): void {
+    for (const t of [this.frame, ...this.down, ...this.up]) t.dispose();
+  }
+
   /** Everything here that needs building before it can be drawn. */
   warm(): void {
     for (const m of Object.values(this.mat)) {

@@ -14,17 +14,19 @@ The common haggis has short legs on the right and long legs on the left. Run rou
 - **Great weapons.** A full weapon and the right thing in the other pocket make it great: seven weapons, seven partners. The cards say which go together.
 - **Places to go.** Gran leaves a pie on the step when you need mending. Go once round the standing stones and they offer one bargain a run, for a price.
 - **Today's run.** One haggis, one moor and one odd rule, the same for everybody till midnight where they are. It turns up on the title once something is ticked off Gran's list.
+- **Dare a pal.** Every result has a link in it. Whoever opens it gets the same moor, haggis and luck, with your ghost running beside them. The whole run is in the link itself, so nothing is stored anywhere. A second go at today's run is against your own best.
 - **Comfort.** Gentle going halves the hurt. Reduced flashing is on from the start. There are also larger text, keys you can change, shake and buzz off, and full screen.
-- **Gran's list.** Twelve things to do. They open the other moors, the other haggis, two weapons, a card swap, a piece in your pocket a harder day, and things to wear. Progress is kept in the browser under `brae.*`.
+- **Gran's list.** Twelve things to do. They open the other moors, the other haggis, two weapons, a card swap, a piece in your pocket, a harder day, and things to wear. Progress is kept in the browser under `brae.*`.
 
 ## Commands
 
-Run these from this folder.
+Run these from this folder. They need Node 22.18 or later.
 
 - `npm install`, then `npm run dev` to play at `localhost:3001/wild/`
 - `npm test` for the rules
 - `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins` or `-- 24 strand drookit`, and `dreich` for a hard day
-- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has four parts, `home`, `away`, `detours` and `shore`: `node scripts/playtest.mjs phone '' detours` runs one of them
+- `npm run shake -- 60` to throw a minute of senseless play at the rules and stop at the first thing that makes no sense, with the seed to see it again
+- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has five parts, `home`, `away`, `detours`, `shore` and `dares`: `node scripts/playtest.mjs phone '' detours` runs one of them
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
 - `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
@@ -44,6 +46,7 @@ Run these from this folder.
 
 - `src/sim/` is the game: hills, legs, crowd, weapons, bosses, Gran's list. It has no graphics in it and runs under plain Node. The same seed and the same input always give the same run.
 - `src/sim/tide.ts` is the sea. `src/sim/visits.ts` is Gran's door and the standing stones. `src/sim/daily.ts` works out today's run from the date.
+- `src/sim/ghost.ts` packs a run into a link and unpacks it, trusting nothing it is given. `rough.ts` is the senseless play.
 - `src/sim/data.ts` holds every number worth tuning, and the card text.
 - `src/render/` draws it with Three.js. It reads the rules' state and never changes it. All models and textures are made in code.
 - `src/audio/` makes the tunes and every sound with Web Audio.
@@ -52,6 +55,7 @@ Run these from this folder.
 - `src/ui/hub.ts` works out where "Back to the bothy" goes. The link is on the title, pause and result screens.
 - `src/ui/keys.ts` is which key does what.
 - `src/site/sw.js` keeps the game playable offline and takes over from the old game's worker. It has to stay at `/wild/sw.js`.
+- `vite.config.ts` also gives the site its content security policy: only the game's own files may load.
 - `public/` is the manifest, icons and share picture. The one-file page leaves these out.
 - `src/main.ts` ties them together at a fixed 60 steps a second.
 

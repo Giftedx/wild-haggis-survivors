@@ -19,6 +19,8 @@ import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
 import { paintedGeometry, World } from './world.ts';
 import { WormModel } from './worm.ts';
+import { Wraith } from './wraith.ts';
+import type { Rival } from './wraith.ts';
 
 export type Detail = 0 | 1 | 2;
 interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number; size: number }
@@ -34,6 +36,7 @@ const GAIT: Record<EnemyKind, [number, number, number]> = {
   walker: [8, 0.1, 1.14], crow: [13, 0, 1.05], skier: [3, 0, 1.15], snowman: [6, 0.16, 1.1], snowball: [0, 0, 1.1],
   bather: [9, 0.1, 1.14], gull: [11, 0, 1.15], jet: [5, 0.06, 1.1], partan: [11, 0.05, 1],
 };
+const WIDEST = 1.95;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class View {
@@ -48,6 +51,9 @@ export class View {
   private readonly coach = new CoachModel();
   private readonly crone = new CroneModel();
   private readonly worm = new WormModel();
+  private readonly wraith = new Wraith();
+  /** Whoever is running this same run beside him, and where they have got to. */
+  rival: Omit<Rival, 'y'> | null = null;
   private beasts: Critters;
   /** How far the wind has carried things. */
   private readonly blow = new THREE.Vector2();
@@ -57,7 +63,7 @@ export class View {
   private readonly post: Post;
   /** What the camera can see this frame. */
   private readonly sight = new THREE.Frustum();
-  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail' | 'pie', Swarm>;
+  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail' | 'pie' | 'ripple', Swarm>;
   private readonly arc: THREE.Mesh;
   private readonly focus = new THREE.Vector3();
   private flung: Flung[] = [];
@@ -96,7 +102,10 @@ export class View {
     this.worlds.set(place, this.world);
     this.beasts = new Critters(PLACES[place], this.ground);
     // Everything else is sent again by itself. The baked maps have to be drawn again.
-    canvas.addEventListener('webglcontextrestored', () => { for (const w of this.worlds.values()) w.bake(); });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.met.clear();
+      for (const w of this.worlds.values()) w.bake();
+    });
     this.scene.fog = this.world.fog;
 
     const lam = (o: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial(o);
@@ -127,6 +136,7 @@ export class View {
       net: new Swarm(new THREE.TorusGeometry(0.34, 0.07, 6, 10), hot(0xff5a48, 1.7), 40),
       ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 60),
       hail: new Swarm(new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.9, 0.7), hot(0xbfeaff, 1.3), 24, true),
+      ripple: new Swarm(new THREE.RingGeometry(0.62, 0.8, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xdff2f4, transparent: true, opacity: 0.5, depthWrite: false }), 220),
       pie: new Swarm(
         mergeGeometries([
           paintedGeometry(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 14).translate(0, 0.17, 0), 0xb9762f),
@@ -137,6 +147,8 @@ export class View {
       ),
       blade: new Swarm(sword, lam({ vertexColors: true, emissive: 0x445066 }), 3, true),
     };
+    // On top of the water, not under it.
+    this.swarms.ripple.mesh.renderOrder = 5;
     this.arc = new THREE.Mesh(
       new THREE.RingGeometry(0.35, 1, 40, 1, 0, Math.PI * 0.6).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
@@ -147,7 +159,7 @@ export class View {
       }),
     );
     this.scene.add(
-      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.worm.root, this.glow.points, this.dust.points, this.arc,
+      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.worm.root, this.wraith.root, this.glow.points, this.dust.points, this.arc,
       ...Object.values(this.swarms).map((s) => s.mesh),
     );
     this.post = new Post(this.renderer);
@@ -195,6 +207,8 @@ export class View {
   setDetail(d: Detail, scale = 1, capped = true): void {
     if (d >= 1 !== this.detail >= 1) this.haggis.setDetail(d >= 1);
     this.detail = d;
+    // The quickest picture goes straight to the screen. Whoever needs that needs the memory too.
+    if (d === 0) this.post.free();
     this.scale = scale;
     this.capped = capped;
     this.world.setDetail(d === 2);
@@ -202,6 +216,8 @@ export class View {
   }
 
   resize(w: number, h: number): void {
+    // A frame folded away to nothing has no shape. Keep the last one till it is opened again.
+    if (!(w > 0 && h > 0)) return;
     this.w = w;
     this.h = h;
     const dpr = Math.min(window.devicePixelRatio || 1, this.detail === 2 ? 2 : this.detail === 1 ? 1.25 : 0.8, this.capped ? Math.sqrt(ENOUGH[this.detail] / (w * h)) : 9);
@@ -228,6 +244,7 @@ export class View {
       }
       w.setDetail(this.detail === 2);
       this.scene.remove(this.world.root);
+      this.world.rest();
       this.scene.add(w.root);
       this.world = w;
       this.ground = terrain(place);
@@ -242,6 +259,8 @@ export class View {
     this.mood = 0;
     this.hint = 1;
     this.fresh = true;
+    this.rival = null;
+    this.wraith.gone();
   }
 
   onEvent(e: SimEvent, sim: Sim): void {
@@ -421,6 +440,8 @@ export class View {
       stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
       hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? (this.calm ? 0.45 : 0.35 + 0.35 * Math.sin(t * BLINK)) : 0, dead: sim.over === 'dead',
     });
+    const them = this.rival;
+    this.wraith.update(them && { ...them, y: Math.max(g.height(them.x, them.z), sim.tide.y - 0.55) }, { x, z }, dt);
     this.trail(sim, x, y, z, dt);
     this.drawFolk(sim, alpha, dt);
     this.drawKit(sim, x, y, z, alpha, t, dt);
@@ -435,16 +456,16 @@ export class View {
     if (worm && dt > 0 && !sim.over && worm.mode !== 'beached') {
       // Spray off the bow, and off every hump.
       const fast = worm.mode === 'charge' ? 4 : 1;
-      for (let i = 0; i < fast; i++) this.dust.add(worm.x + (Math.random() - 0.5) * 2, sim.tide.y + 0.2, worm.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6, 3 + fast * 1.4, (Math.random() - 0.5) * 6, 11, 0.7, 0.8, 0xe4f4f6);
+      for (let i = this.many(fast, dt); i > 0; i--) this.dust.add(worm.x + (Math.random() - 0.5) * 2, sim.tide.y + 0.2, worm.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6, 3 + fast * 1.4, (Math.random() - 0.5) * 6, 11, 0.7, 0.8, 0xe4f4f6);
       const h = worm.humps[(Math.random() * worm.humps.length) | 0]!;
-      this.dust.add(h.x, sim.tide.y + 0.1, h.z, (Math.random() - 0.5) * 3, 1.6, (Math.random() - 0.5) * 3, 6, 0.6, 0.8, 0xe4f4f6);
+      if (this.now(1, dt)) this.dust.add(h.x, sim.tide.y + 0.1, h.z, (Math.random() - 0.5) * 3, 1.6, (Math.random() - 0.5) * 3, 6, 0.6, 0.8, 0xe4f4f6);
     }
     if (crone && dt > 0 && !sim.over) {
       const { tip } = this.crone;
       const warm = crone.thaw > 0;
-      if (Math.random() < 0.6) this.glow.add(tip.x + Math.random() - 0.5, tip.y, tip.z + Math.random() - 0.5, 0, 1, 0, 2, 0.9, 0.5, warm ? 0xffb060 : 0x9fe4ff);
-      if (warm) this.dust.add(crone.x + (Math.random() - 0.5) * 2.6, crone.y + 1 + Math.random() * 3, crone.z + (Math.random() - 0.5) * 2.6, 0, 0, 0, 12, 0.6, 0.3, 0xbfe6ff);
-      else if (Math.random() < 0.5) this.dust.add(crone.x + (Math.random() - 0.5) * 3.5, crone.y + 0.3, crone.z + (Math.random() - 0.5) * 3.5, 0, 0.8, 0, 0, 1.1, 1.6, 0xe6f0fa);
+      if (this.now(0.6, dt)) this.glow.add(tip.x + Math.random() - 0.5, tip.y, tip.z + Math.random() - 0.5, 0, 1, 0, 2, 0.9, 0.5, warm ? 0xffb060 : 0x9fe4ff);
+      if (warm) for (let i = this.many(1, dt); i > 0; i--) this.dust.add(crone.x + (Math.random() - 0.5) * 2.6, crone.y + 1 + Math.random() * 3, crone.z + (Math.random() - 0.5) * 2.6, 0, 0, 0, 12, 0.6, 0.3, 0xbfe6ff);
+      else if (this.now(0.5, dt)) this.dust.add(crone.x + (Math.random() - 0.5) * 3.5, crone.y + 0.3, crone.z + (Math.random() - 0.5) * 3.5, 0, 0.8, 0, 0, 1.1, 1.6, 0xe6f0fa);
     }
 
     // --- light on the ground
@@ -452,7 +473,7 @@ export class View {
     shared.uSea.value = sim.tide.y;
     this.world.live(t, sim.pie <= 0, sim.tide.y);
     const { lum } = this.world.croft;
-    if (dt > 0 && Math.random() < dt * 9 && this.seen(lum.x, lum.y, lum.z, 6)) this.dust.add(lum.x, lum.y, lum.z, 0.5 + Math.random() * 0.5, 1.7, -0.3, -0.35, 3.2, 1.0, 0xd8d2cc);
+    if (Math.random() < dt * 9 && this.seen(lum.x, lum.y, lum.z, 6)) this.dust.add(lum.x, lum.y, lum.z, 0.5 + Math.random() * 0.5, 1.7, -0.3, -0.35, 3.2, 1.0, 0xd8d2cc);
     shared.uPlay.value.set(x, y, z, sim.stride);
     if (sim.hill >= 0) this.lastHill = sim.hill;
     const h = sim.hills[this.lastHill]!;
@@ -473,7 +494,7 @@ export class View {
       const v = shared.uFires.value[i]!;
       if (!f) { v.w = 0; continue; }
       v.set(f.x, f.z, f.r, Math.min(1, f.life * 1.6));
-      if (dt > 0 && Math.random() < 0.55) {
+      if (this.now(0.55, dt)) {
         const a = Math.random() * 6.283;
         const d = Math.sqrt(Math.random()) * f.r * 0.85;
         const fx = f.x + Math.cos(a) * d;
@@ -512,7 +533,7 @@ export class View {
     this.world.burn(sim.lit, sim.heat, t, x, z);
     if (dt > 0) {
       sim.hills.forEach((hill, i) => {
-        if (sim.lit[i] && Math.random() < 0.35 && Math.hypot(hill.x - x, hill.z - z) < 50) {
+        if (sim.lit[i] && this.now(0.35, dt) && Math.hypot(hill.x - x, hill.z - z) < 50) {
           const top = this.world.cairns[i]!.top;
           this.glow.add(top.x + Math.random() - 0.5, top.y + 1, top.z + Math.random() - 0.5, Math.random() * 2, 4, 0, -1, 1.6, 0.35, 0xffa040);
         }
@@ -587,9 +608,21 @@ export class View {
     this.setFov(36 + sim.stride * 3 * this.shakeAmount, Math.min(1, dt * 3));
   }
   private dist = 1;
+  private fov = 36;
   private setFov(f: number, k: number): void {
-    this.camera.fov += (f - this.camera.fov) * (this.fresh ? 1 : k);
+    this.fov += (f - this.fov) * (this.fresh ? 1 : k);
+    // Folk arrive just off the sides of an ordinary wide screen. A wider one looks closer in, or they would pop up in front of you.
+    const slim = Math.max(0.72, Math.min(1, WIDEST / this.camera.aspect));
+    this.camera.fov = (Math.atan(Math.tan((this.fov * Math.PI) / 360) * slim) * 360) / Math.PI;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** How many to let go this frame, for about `n` every sixtieth of a second. The same on a slow phone as on a fast screen, and none while time stands still. */
+  private many(n: number, dt: number): number {
+    return Math.floor(n * dt * 60 + Math.random());
+  }
+  private now(n: number, dt: number): boolean {
+    return Math.random() < n * dt * 60;
   }
 
   private trail(sim: Sim, x: number, y: number, z: number, dt: number): void {
@@ -598,23 +631,23 @@ export class View {
     if (sim.wet(x, z) && !sim.place.winter) {
       const sea = sim.tide.y + 0.1;
       // Fast enough and he throws up a proper wake.
-      if (speed > 9) for (const k of [-1, 1]) this.dust.add(x, sea, z, -sim.vz * 0.3 * k - sim.vx * 0.1, 3.2, sim.vx * 0.3 * k - sim.vz * 0.1, 11, 0.6, 0.6, 0xeaf6f8);
-      if (speed > 2 && Math.random() < 0.6) this.dust.add(x, sea, z, (Math.random() - 0.5) * 3, 3.5, (Math.random() - 0.5) * 3, 10, 0.5, 0.45, 0xd8ecf5);
+      if (speed > 9 && this.now(1, dt)) for (const k of [-1, 1]) this.dust.add(x, sea, z, -sim.vz * 0.3 * k - sim.vx * 0.1, 3.2, sim.vx * 0.3 * k - sim.vz * 0.1, 11, 0.6, 0.6, 0xeaf6f8);
+      if (speed > 2 && this.now(0.6, dt)) this.dust.add(x, sea, z, (Math.random() - 0.5) * 3, 3.5, (Math.random() - 0.5) * 3, 10, 0.5, 0.45, 0xd8ecf5);
       return;
     }
-    if (speed > 4 && Math.random() < 0.3 + sim.stride * 0.4) {
+    if (speed > 4 && this.now(0.3 + sim.stride * 0.4, dt)) {
       this.dust.add(x - sim.vx * 0.06, y + 0.15, z - sim.vz * 0.06, -sim.vx * 0.12, 1, -sim.vz * 0.12, 1, 0.5, 0.75 + sim.stride * 0.6, sim.place.winter ? 0xf2f7fc : 0xc4ad80);
     }
     if (sim.tilting) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = this.many(2, dt) - 1; i >= 0; i--) {
         this.glow.add(
           x + (Math.random() - 0.5) * 1.1, y + 0.3 + Math.random() * 1.1, z + (Math.random() - 0.5) * 1.1,
-          -sim.vx * 0.1, Math.random() * 2, -sim.vz * 0.1, 0, 0.55, 0.65, i ? 0xffc040 : 0xff8a30,
+          -sim.vx * 0.1, Math.random() * 2, -sim.vz * 0.1, 0, 0.55, 0.65, i % 2 ? 0xffc040 : 0xff8a30,
         );
       }
     }
-    if (sim.tumble > 0) this.dust.add(x, y + 0.3, z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, 5, 0.7, 1.1, sim.place.winter ? 0xf2f7fc : 0xb59a6a);
-    if (sim.wobble > 0.35 && Math.random() < 0.3) this.glow.add(x, y + 2.2, z, (Math.random() - 0.5) * 5, 4, (Math.random() - 0.5) * 5, 14, 0.5, 0.4, 0xbfe6ff);
+    if (sim.tumble > 0 && this.now(1, dt)) this.dust.add(x, y + 0.3, z, (Math.random() - 0.5) * 4, 2, (Math.random() - 0.5) * 4, 5, 0.7, 1.1, sim.place.winter ? 0xf2f7fc : 0xb59a6a);
+    if (sim.wobble > 0.35 && this.now(0.3, dt)) this.glow.add(x, y + 2.2, z, (Math.random() - 0.5) * 5, 4, (Math.random() - 0.5) * 5, 14, 0.5, 0.4, 0xbfe6ff);
   }
 
   private drawFolk(sim: Sim, a: number, dt: number): void {
@@ -635,21 +668,21 @@ export class View {
       const flash = e.flash > 0 ? (this.calm ? 0.2 : 0.6) / (e.big * e.big) : e.mode === 'aim' ? (this.calm ? 0.35 : 0.25 + 0.25 * Math.sin(sim.time * BLINK)) : 0;
       if (e.kind === 'snowball') {
         f.put(e.kind, e.id, x, y + 0.6, z, e.heading, 0, flash, size, sim.time * e.pace * 1.5 + e.phase);
-        if (dt > 0 && Math.random() < 0.1) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);
+        if (this.now(0.1, dt)) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);
         continue;
       }
       if (e.kind === 'skier') {
         // Lie to the slope, or the skis stick out of it.
         const lean = -Math.atan(Math.cos(e.heading) * g.gradX(x, z) + Math.sin(e.heading) * g.gradZ(x, z));
         f.put(e.kind, e.id, x, y + 0.05, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
-        if (dt > 0 && e.pace > 5 && Math.random() < 0.25) this.dust.add(x, y + 0.2, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 5, 0.6, 0.9, 0xf4f8fc);
+        if (e.pace > 5 && this.now(0.25, dt)) this.dust.add(x, y + 0.2, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 5, 0.6, 0.9, 0xf4f8fc);
         continue;
       }
       if (e.kind === 'jet') {
         const wet = sim.wet(x, z);
         const bump = wet ? Math.sin(ph * 1.7) * 0.07 : 0;
         f.put(e.kind, e.id, x, y + (wet ? 0.12 : 0) + bump, z, e.heading, ph, flash, size, wet ? -Math.min(0.22, e.pace * 0.02) + bump : 0, e.flash > 0 ? 0.6 : 0);
-        if (dt > 0 && wet && e.pace > 5 && Math.random() < 0.5) this.dust.add(x - Math.cos(e.heading) * 1.4, sim.tide.y + 0.1, z - Math.sin(e.heading) * 1.4, (Math.random() - 0.5) * 3, 3.4, (Math.random() - 0.5) * 3, 10, 0.55, 0.7, 0xeaf6f8);
+        if (wet && e.pace > 5 && this.now(0.5, dt)) this.dust.add(x - Math.cos(e.heading) * 1.4, sim.tide.y + 0.1, z - Math.sin(e.heading) * 1.4, (Math.random() - 0.5) * 3, 3.4, (Math.random() - 0.5) * 3, 10, 0.55, 0.7, 0xeaf6f8);
         continue;
       }
       if (e.kind === 'crow' || e.kind === 'gull') {
@@ -702,7 +735,7 @@ export class View {
     for (const c of sim.cabers) {
       const h = Math.atan2(c.vz, c.vx);
       s.caber.put(c.x + c.vx * ahead, c.y + 0.35 + Math.abs(Math.sin(c.spin * 0.5)) * 0.5, c.z + c.vz * ahead, c.spin, Math.PI / 2 - h, 0, c.half, 1.15, 1.15);
-      if (Math.random() < 0.4) this.dust.add(c.x, c.y + 0.2, c.z, 0, 1, 0, 1, 0.5, 1, 0xc4ad80);
+      if (this.now(0.4, dt)) this.dust.add(c.x, c.y + 0.2, c.z, 0, 1, 0, 1, 0.5, 1, 0xc4ad80);
     }
     for (const b of sim.bottles) {
       const k = (b.t + ahead) / b.time;
@@ -710,7 +743,7 @@ export class View {
       const bz = lerp(b.z0, b.z1, k);
       const by = lerp(b.y0, sim.floor(b.x1, b.z1), k) + Math.sin(k * Math.PI) * 4;
       s.bottle.put(bx, by, bz, t * 13, 0, t * 5, 1.3);
-      this.glow.add(bx, by, bz, 0, 0, 0, 0, 0.25, 0.7, 0xff9a30);
+      if (this.now(1, dt)) this.glow.add(bx, by, bz, 0, 0, 0, 0, 0.25, 0.7, 0xff9a30);
     }
     for (const o of sim.oatsOut) {
       const ox = o.x + o.vx * ahead;
@@ -722,11 +755,17 @@ export class View {
     }
     for (const o of sim.balls) {
       s.ball.put(o.x + o.vx * ahead, o.y + 0.2, o.z + o.vz * ahead, t * 20, t * 17, 0, 1.2);
-      this.glow.add(o.x, o.y + 0.2, o.z, 0, 0, 0, 0, 0.22, 0.55, 0xffe2b0);
+      if (this.now(1, dt)) this.glow.add(o.x, o.y + 0.2, o.z, 0, 0, 0, 0, 0.22, 0.55, 0xffe2b0);
     }
     for (const m of sim.marks) {
       const up = Math.max(0, m.t - ahead);
       if (up < 0.8) s.hail.put(m.x + up * 4, sim.floor(m.x, m.z) + up * 30, m.z - up * 3, 0, m.x, 0.13, 1.2);
+    }
+    // Rings round anybody up to their knees, going out and starting again.
+    if (sim.place.tidal && sim.tide.mode !== 'out') for (const e of sim.enemies) {
+      if (e.kind === 'midge' || e.kind === 'gull' || !this.seen(e.x, sim.tide.y, e.z, 2) || !sim.wet(e.x, e.z)) continue;
+      const k = 0.75 + ((t * 0.7 + e.phase) % 1) * 0.75;
+      s.ripple.put(lerp(e.px, e.x, a), sim.tide.y + 0.05, lerp(e.pz, e.z, a), 0, 0, 0, k * (0.7 + e.r * 0.6), 1);
     }
     for (const n of sim.nets) s.net.put(n.x + n.vx * ahead, n.y, n.z + n.vz * ahead, t * 9, t * 12, 0, 1.15);
     if (sim.pie <= 0) {
@@ -734,8 +773,8 @@ export class View {
       const py = g.height(at.x, at.z) + 0.5 + Math.sin(t * 2.4) * 0.12;
       if (this.seen(at.x, py, at.z, 4)) {
         s.pie.put(at.x, py, at.z, 0.35, t * 0.8, 0, 1.5);
-        if (dt > 0 && Math.random() < 0.25) this.dust.add(at.x + (Math.random() - 0.5) * 0.6, py + 0.7, at.z + (Math.random() - 0.5) * 0.6, 0, 1.6, 0, -0.4, 1.3, 0.7, 0xfff4e0);
-        if (dt > 0 && Math.random() < 0.3) this.glow.add(at.x + (Math.random() - 0.5) * 2, py, at.z + (Math.random() - 0.5) * 2, 0, 1.8, 0, 0, 1, 0.35, 0xffc860);
+        if (this.now(0.25, dt)) this.dust.add(at.x + (Math.random() - 0.5) * 0.6, py + 0.7, at.z + (Math.random() - 0.5) * 0.6, 0, 1.6, 0, -0.4, 1.3, 0.7, 0xfff4e0);
+        if (this.now(0.3, dt)) this.glow.add(at.x + (Math.random() - 0.5) * 2, py, at.z + (Math.random() - 0.5) * 2, 0, 1.8, 0, 0, 1, 0.35, 0xffc860);
       }
     }
     const clay = sim.weapons.get('claymore') ?? 0;
@@ -779,6 +818,8 @@ export class View {
     if (!who) return null;
     const p = tmp.set(who.x, who.y + 2, who.z).project(this.camera);
     const pad = BUS.halfLength * 0.02;
+    // Behind the camera everything comes out the wrong way round.
+    if (p.z > 1) return { x: -p.x, y: -p.y, hidden: true };
     return { x: p.x, y: p.y, hidden: Math.abs(p.x) > 1 + pad || Math.abs(p.y) > 1 + pad };
   }
 }

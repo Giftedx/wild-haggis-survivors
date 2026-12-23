@@ -14,6 +14,6 @@ const OLD = '/wild-survivors/';
 export const oldUrl = (): string | null => (LIVE ? OLD : null);
 
 /** A run somebody shared from the old game, back when it lived here. Null for anything else. */
-export function oldRun(search: string): string | null {
-  return LIVE && new URLSearchParams(search).has('run') ? OLD + search : null;
+export function oldRun(search: string, live = LIVE): string | null {
+  return live && new URLSearchParams(search).has('run') ? OLD + search : null;
 }

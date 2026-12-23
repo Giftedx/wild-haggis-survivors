@@ -18,10 +18,12 @@ describe('the way back to the bothy', () => {
 
 describe('runs shared from the old game', () => {
   it('go to its new address with everything still on them', () => {
-    expect(oldRun('?run=ABCD-1&v=classic&t=300&o=v')).toBe('/wild-survivors/?run=ABCD-1&v=classic&t=300&o=v');
+    expect(oldRun('?run=ABCD-1&v=classic&t=300&o=v', true)).toBe('/wild-survivors/?run=ABCD-1&v=classic&t=300&o=v');
   });
   it('and nothing else does', () => {
-    expect(oldRun('')).toBeNull();
-    expect(oldRun('?from=hub')).toBeNull();
+    expect(oldRun('', true)).toBeNull();
+    expect(oldRun('?from=hub', true)).toBeNull();
+    // Anywhere but the hub there is no old game to send them to.
+    expect(oldRun('?run=ABCD-1', false)).toBeNull();
   });
 });

@@ -125,7 +125,9 @@ vec3 paint(vec3 w, float slope){
   if (uGust.w > 0.0) {
     float al = dot(w.xz, uGust.xy), ac = dot(w.xz, vec2(-uGust.y, uGust.x));
     float st = smoothstep(0.6, 0.85, vnoise(vec2(al*0.13 - uGust.z, ac*1.5 + sin(al*0.2)*0.8)));
-    c += ${lin(0xdfeaff)} * st * uGust.w * 0.5;
+    // Streaks of blown snow, not sheets of it.
+    st *= 0.25 + smoothstep(0.35, 0.75, vnoise(vec2(al*0.7 - uGust.z*2.2, ac*5.0)));
+    c += ${lin(0xdfeaff)} * st * uGust.w * 0.55;
   }
   if (uLane.w > 0.0) {
     vec2 q = w.xz - uLane.xy;

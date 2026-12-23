@@ -2,7 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
- *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours or shore
+ *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours, shore or dares
  * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -22,7 +22,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, ar
 let failed = 0;
 
 /** A fresh page, and the few things every part of the test does with it. */
-async function open(name, { big, ...options }, saved) {
+async function open(name, { big, ...options }, saved, more = '') {
   const page = await (await browser.newContext(options)).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.stack));
@@ -31,7 +31,7 @@ async function open(name, { big, ...options }, saved) {
   await page.addInitScript((s) => {
     for (const [k, v] of Object.entries(s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, JSON.stringify(v));
   }, { 'brae.settings': { detail: '0', sound: 0.5, music: 0.5, big: !!big }, ...saved });
-  await page.goto(url);
+  await page.goto(url + more);
   await page.waitForFunction(() => window.brae, null, { timeout: 60000 });
   const check = (what, ok) => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}`);
@@ -289,7 +289,7 @@ async function detours(name, options) {
   await until(() => brae.state === 'over');
   await page.waitForTimeout(450);
   await shot('today-over');
-  check('the result can be copied', await get(() => [...document.querySelectorAll('.end button')].some((b) => b.textContent === 'Copy result')));
+  check('the result can be copied', await get(() => [...document.querySelectorAll('.end button')].some((b) => b.textContent === 'Dare a pal')));
   check('and the whole of it fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
   await page.click('text=Title');
   await page.click('text=Today’s run');
@@ -356,6 +356,64 @@ async function shore(name, options) {
   finish();
 }
 
+/** Sending somebody your ghost, and the one they get. */
+async function dares(name, options) {
+  const a = await open(name, options, { 'brae.deeds': ['cairn'] });
+  const over = async (p) => { while (await p.get(() => brae.state === 'offer')) { await p.page.waitForTimeout(450); await p.page.click('.card'); } await p.get(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); }); await p.until(() => brae.state === 'over'); await p.page.waitForTimeout(450); };
+  const fits = (p, sel) => p.page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }, sel);
+  await a.get(() => {
+    Object.defineProperty(navigator, 'share', { value: async (d) => { window.sent = `${d.text} ${d.url}`; } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.sent = t; } } });
+  });
+  await a.page.click('.title .btn');
+  await a.until(() => brae.state === 'play');
+  await a.get(() => { brae.sim.hp = brae.sim.maxHp = 1e6; brae.skip(24, 'sunwise'); });
+  await over(a);
+  await a.shot('dare-send');
+  await a.page.click('text=Dare a pal');
+  const link = (await a.get(() => window.sent) ?? '').match(/#(dare=[\w-]+)$/)?.[1];
+  a.check('a run can be sent to somebody', !!link && link.length < 1600);
+  const first = await a.get(() => ({ id: brae.sim.breed.id, time: brae.sim.time }));
+  a.finish();
+
+  const b = await open(name, options, {}, `&${link}`);
+  await b.until(() => document.querySelector('.today'));
+  await b.page.waitForTimeout(400);
+  await b.shot('dare-got');
+  b.check('they are told what they have to beat', await fits(b, '.today') && await b.get(() => document.querySelector('.today').textContent.includes('Lasted 0:24')));
+  b.check('and it is gone from the address', await b.get(() => !location.hash));
+  await b.page.click('text=Take it on');
+  b.check('the ghost runs beside them', await b.until(() => brae.state === 'play' && brae.sim.time > 1.2 && brae.view.rival));
+  await b.get(() => { brae.sim.hp = brae.sim.maxHp = 1e6; brae.skip(9, 'flat'); });
+  await b.page.waitForTimeout(1200);
+  await b.shot('dare-run');
+  await b.get(() => brae.skip(25, 'flat'));
+  b.check('and says so when it goes down', await b.until(() => document.querySelector('.say').textContent.includes('went down')));
+  await over(b);
+  await b.shot('dare-over');
+  b.check('they are told who won', await b.get(() => /You lasted \d+ seconds? longer/.test(document.querySelector('.end').textContent) && document.querySelector('.end').textContent.includes('Dare them back')));
+  b.check(`with the same haggis (${first.id})`, await b.page.evaluate((id) => brae.sim.breed.id === id, first.id));
+  await b.page.click('text=Again');
+  b.check('and can go again', await b.until(() => brae.state === 'play' && brae.sim.time > 0.6 && brae.view.rival));
+  b.finish();
+
+  const c = await open(name, options, { 'brae.deeds': ['cairn'] }, '&dare=nonsense');
+  await c.until(() => document.querySelector('.today'));
+  c.check('a broken link says so', await c.get(() => document.querySelector('.today').textContent.includes('broken')));
+  await c.page.waitForTimeout(400);
+  await c.page.click('text=Right');
+  await c.page.click('text=Today’s run');
+  await c.page.waitForTimeout(400);
+  await c.page.click('.today .btn');
+  await c.until(() => brae.state === 'play');
+  await c.get(() => { brae.sim.hp = brae.sim.maxHp = 1e6; brae.skip(12, 'sunwise'); });
+  c.check('nobody runs with you the first time today', await c.get(() => !brae.view.rival));
+  await over(c);
+  await c.page.click('text=Again');
+  c.check('your own ghost does the second', await c.until(() => brae.state === 'play' && brae.sim.time > 0.6 && brae.view.rival));
+  c.finish();
+}
+
 async function keys(page) {
   const down = new Set();
   return async (x, z) => {
@@ -392,7 +450,7 @@ const screens = {
   'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
   'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore].filter((f) => !part || f.name === part).map((f) => f(name, o)));
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore, dares].filter((f) => !part || f.name === part).map((f) => f(name, o)));
 await Promise.all(runs);
 await browser.close();
 await server.close();
