@@ -144,6 +144,19 @@ describe('HUD', () => {
     expect((hud as any).dashSuffixText.text as string).toMatch(/%/);
   });
 
+  it('keeps the dash row off the clock on a phone held sideways', () => {
+    for (const width of [500, 686, 830, 1040]) {
+      const scene = createScene();
+      scene.cameras.main.width = width;
+      scene.cameras.main.height = 317;
+      const hud = new HUD(scene) as any;
+      hud.update(100, 100, 2, 0.4, 10, 1, 2, 1, 1, 0);
+      const besideClock = hud.dashPrefixText.y < hud.objectiveText.y + 20;
+      const rowRight = hud.dashPrefixText.x + 122; // as measured in the game
+      if (besideClock) expect(rowRight, `${width} wide`).toBeLessThan(width / 2 - 38);
+    }
+  });
+
   it('Drift Mastery pips stay hidden until the first bank, then surface for the rest of the run', () => {
     const scene = createScene();
     const hud = new HUD(scene);

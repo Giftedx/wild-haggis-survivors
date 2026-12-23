@@ -16,7 +16,7 @@ import type { ISceneContext } from '../core/ISceneContext';
 import { BALANCE } from '../core/BalanceConfig';
 import { fillCirclePool } from './fillCirclePool';
 import { damageNumberStyle } from './damageNumberStyle';
-import { decideEnqueue, toastStackY, toastWrapWidth } from './toastLayout';
+import { decideEnqueue, toastWrapWidth, toastY } from './toastLayout';
 import { resolveComboDisplay } from './comboDisplay';
 import { resolveComboMilestoneVfx } from './comboMilestoneVfx';
 import {
@@ -653,16 +653,16 @@ export class JuiceSystem {
   /** Render a toast immediately. Caller is responsible for the queue gate. */
   private spawnToastNow(message: string, color: string): void {
     const { x, y, width } = this.getUiViewport();
-    const yOffset = toastStackY(y, this.activeToasts);
     this.activeToasts++;
 
     const wrapW = toastWrapWidth(width);
-    const toast = this.scene.add.text(x + width + 10, yOffset, message, {
+    const toast = this.scene.add.text(x + width + 10, y, message, {
       fontFamily: 'monospace', fontSize: scaledFontSize(16), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
       backgroundColor: '#1a1a2ecc', padding: { x: 10, y: 5 },
       wordWrap: { width: wrapW },
     }).setScrollFactor(0).setDepth(85).setOrigin(1, 0);
+    toast.setY(toastY(y, toast.height, this.liveToasts));
     this.liveToasts.push(toast);
 
     // Slide in

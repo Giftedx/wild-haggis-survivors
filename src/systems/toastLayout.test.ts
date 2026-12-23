@@ -1,44 +1,41 @@
 import { describe, it, expect } from 'vitest';
 import {
   decideEnqueue,
-  toastStackY,
+  toastY,
   toastWrapWidth,
   MAX_PENDING_TOASTS,
   MAX_VISIBLE_TOASTS,
   TOAST_TOP_OFFSET_PX,
-  TOAST_STACK_GAP_PX,
-  TOAST_MAX_STACK_INDEX,
+  TOAST_GAP_PX,
   TOAST_MIN_WRAP_WIDTH,
   TOAST_MAX_WRAP_WIDTH,
   TOAST_HORIZONTAL_PADDING,
 } from './toastLayout';
 
-describe('toastStackY', () => {
+describe('toastY', () => {
+  const TOP = 100 + TOAST_TOP_OFFSET_PX;
+
   it('places the first toast at viewportY + top offset', () => {
-    expect(toastStackY(100, 0)).toBe(100 + TOAST_TOP_OFFSET_PX);
+    expect(toastY(100, 28, [])).toBe(TOP);
   });
 
-  it('stacks the second toast one gap apart from the first', () => {
-    expect(toastStackY(0, 1)).toBe(TOAST_TOP_OFFSET_PX + TOAST_STACK_GAP_PX);
+  it('puts the second toast under the first, however many lines that has', () => {
+    for (const height of [28, 58, 90]) {
+      expect(toastY(100, 28, [{ y: TOP, height }])).toBe(TOP + height + TOAST_GAP_PX);
+    }
   });
 
-  it('clamps the stack index at MAX — overflow defensively collapses onto last slot', () => {
-    // Under the P2.6 queue, activeToasts is capped at MAX_VISIBLE_TOASTS,
-    // so toastStackY only ever sees 0..MAX_VISIBLE_TOASTS-1. The clamp
-    // is now a defensive safety net for any path that bypasses the
-    // queue (e.g. an old test fixture passing a large index).
-    const lastSlotY = toastStackY(0, TOAST_MAX_STACK_INDEX);
-    expect(toastStackY(0, TOAST_MAX_STACK_INDEX + 1)).toBe(lastSlotY);
-    expect(toastStackY(0, 100)).toBe(lastSlotY);
+  it('takes the top place again once it is free, and does not cover the toast still below', () => {
+    const lower = { y: TOP + 28 + TOAST_GAP_PX, height: 28 };
+    expect(toastY(100, 28, [lower])).toBe(TOP);
+    // Two lines do not fit above it, so under it.
+    expect(toastY(100, 58, [lower])).toBe(lower.y + lower.height + TOAST_GAP_PX);
   });
 
-  it('clamps negative activeToasts to 0 (defensive)', () => {
-    expect(toastStackY(0, -1)).toBe(TOAST_TOP_OFFSET_PX);
-    expect(toastStackY(0, -10)).toBe(TOAST_TOP_OFFSET_PX);
-  });
-
-  it('floors fractional activeToasts', () => {
-    expect(toastStackY(0, 1.7)).toBe(toastStackY(0, 1));
+  it('goes under the lowest toast whatever order they came in', () => {
+    const upper = { y: TOP, height: 28 };
+    const lower = { y: TOP + 36, height: 58 };
+    expect(toastY(100, 28, [lower, upper])).toBe(lower.y + lower.height + TOAST_GAP_PX);
   });
 });
 
@@ -76,15 +73,11 @@ describe('tuning constants', () => {
   });
 
   it('stack gap is positive — toasts don\'t overlap', () => {
-    expect(TOAST_STACK_GAP_PX).toBeGreaterThan(0);
+    expect(TOAST_GAP_PX).toBeGreaterThan(0);
   });
 
-  it('visible cap is at least 1 and stack-index ceiling matches it', () => {
+  it('visible cap is at least 1', () => {
     expect(MAX_VISIBLE_TOASTS).toBeGreaterThanOrEqual(1);
-    // Stack indices run 0..MAX_VISIBLE-1, so MAX_STACK_INDEX must be
-    // exactly MAX_VISIBLE-1 — drift between the two would either waste
-    // a slot or land toasts off-grid.
-    expect(TOAST_MAX_STACK_INDEX).toBe(MAX_VISIBLE_TOASTS - 1);
   });
 });
 
