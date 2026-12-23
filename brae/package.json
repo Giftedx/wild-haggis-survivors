@@ -13,7 +13,8 @@
     "balance": "node scripts/balance.ts",
     "playtest": "node scripts/playtest.mjs",
     "flashes": "node scripts/flashes.mjs",
-    "changeover": "node scripts/changeover.mjs"
+    "changeover": "node scripts/changeover.mjs",
+    "speed": "node scripts/speed.mjs"
   },
   "dependencies": {
     "@fontsource/cabin": "5.3.1",

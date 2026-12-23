@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ENEMY_KINDS } from '../sim/data.ts';
 import type { EnemyKind } from '../sim/data.ts';
+import { send } from './fx.ts';
 import { shared } from './glsl.ts';
 
 /** Everyone with legs that isn't you. */
@@ -240,11 +241,6 @@ export class Folk {
   private readonly fx = {} as Record<Body, THREE.InstancedBufferAttribute>;
   private readonly tint = {} as Record<Body, THREE.InstancedBufferAttribute>;
   private readonly n = {} as Record<Body, number>;
-  private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
-  private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
-  private readonly p = new THREE.Vector3();
-  private readonly s = new THREE.Vector3();
   private readonly coats = {} as Record<Body, THREE.Color[]>;
 
   constructor() {
@@ -298,12 +294,19 @@ export class Folk {
     const i = this.n[kind];
     if (i >= CAP) return;
     this.n[kind] = i + 1;
-    this.e.set(spin, Math.PI / 2 - heading, 0);
-    this.q.setFromEuler(this.e);
-    this.p.set(x, y, z);
-    this.s.set(scale * (1 + squash * 0.3), scale * (1 - squash * 0.3), scale * (1 + squash * 0.3));
-    this.m.compose(this.p, this.q, this.s);
-    this.mesh[kind].setMatrixAt(i, this.m);
+    // Turn, then tip, written straight in: this runs for everybody, every frame.
+    const m = this.mesh[kind].instanceMatrix.array;
+    const o = i * 16;
+    const ca = Math.sin(heading);
+    const sa = Math.cos(heading);
+    const cb = Math.cos(spin);
+    const sb = Math.sin(spin);
+    const wide = scale * (1 + squash * 0.3);
+    const tall = scale * (1 - squash * 0.3);
+    m[o] = ca * wide; m[o + 1] = 0; m[o + 2] = -sa * wide; m[o + 3] = 0;
+    m[o + 4] = sa * sb * tall; m[o + 5] = cb * tall; m[o + 6] = ca * sb * tall; m[o + 7] = 0;
+    m[o + 8] = sa * cb * wide; m[o + 9] = -sb * wide; m[o + 10] = ca * cb * wide; m[o + 11] = 0;
+    m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
     this.fx[kind].setXY(i, phase, flash);
     const c = this.coats[kind][id % this.coats[kind].length]!;
     this.tint[kind].setXYZ(i, c.r, c.g, c.b);
@@ -313,9 +316,10 @@ export class Folk {
       const m = this.mesh[k];
       m.count = this.n[k];
       m.visible = m.count > 0;
-      m.instanceMatrix.needsUpdate = true;
-      this.fx[k].needsUpdate = true;
-      this.tint[k].needsUpdate = true;
+      if (!m.count) continue;
+      send(m.instanceMatrix, m.count);
+      send(this.fx[k], m.count);
+      send(this.tint[k], m.count);
     }
   }
 }

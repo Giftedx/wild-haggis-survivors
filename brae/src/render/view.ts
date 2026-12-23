@@ -1,9 +1,5 @@
 /** Reads the rules' state and draws it. Nothing in here can change how a run goes. */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOSS_AT, BUS, CAILLEACH } from '../sim/data.ts';
 import type { EnemyKind } from '../sim/data.ts';
@@ -17,15 +13,18 @@ import { Folk } from './folk.ts';
 import { Particles, Swarm } from './fx.ts';
 import { shared } from './glsl.ts';
 import { HaggisModel } from './haggis.ts';
+import { Post } from './post.ts';
 import { paintedGeometry, World } from './world.ts';
 
 export type Detail = 0 | 1 | 2;
 interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number }
 
 const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0 } as const;
-/** Steps a second, how high they bob, and how big they are drawn. */
 /** Slow enough to stay under three blinks a second. */
 const BLINK = 15;
+/** The most pixels worth drawing when nobody has asked for more: a 1440p screen, and a big phone or small tablet. */
+const ENOUGH: Record<Detail, number> = { 2: 3.7e6, 1: 1.7e6, 0: 0.9e6 };
+/** Steps a second, how high they bob, and how big they are drawn. */
 const GAIT: Record<EnemyKind, [number, number, number]> = {
   tourist: [9, 0.1, 1.12], guide: [9, 0.1, 1.12], midge: [21, 0, 1.15], hunter: [9, 0.1, 1.12], coo: [5.5, 0.05, 1.12],
   walker: [8, 0.1, 1.14], crow: [13, 0, 1.05], skier: [3, 0, 1.15], snowman: [6, 0.16, 1.1], snowball: [0, 0, 1.1],
@@ -48,8 +47,9 @@ export class View {
   private gust = 0;
   private readonly glow = new Particles(true);
   private readonly dust = new Particles(false);
-  private readonly composer: EffectComposer;
-  private readonly bloom: UnrealBloomPass;
+  private readonly post: Post;
+  /** What the camera can see this frame. */
+  private readonly sight = new THREE.Frustum();
   private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail', Swarm>;
   private readonly arc: THREE.Mesh;
   private readonly focus = new THREE.Vector3();
@@ -66,19 +66,27 @@ export class View {
   private w = 1;
   private h = 1;
   detail: Detail = 2;
+  private scale = 1;
+  private capped = true;
+  /** Bosses whose shaders are ready. */
+  private readonly met = new Set<string>();
   /** 0 to 1, from the settings. */
   shakeAmount = 1;
   private calm = true;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, place: PlaceId, checked: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // Asking whether each shader built makes the browser stop and wait for it, so only ask when testing.
+    this.renderer.debug.checkShaderErrors = checked;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.world = new World(PLACES.brae);
-    this.ground = terrain(PLACES.brae);
-    this.worlds.set('brae', this.world);
+    this.world = new World(PLACES[place], this.renderer);
+    this.ground = terrain(PLACES[place]);
+    this.worlds.set(place, this.world);
+    // Everything else is sent again by itself. The baked maps have to be drawn again.
+    canvas.addEventListener('webglcontextrestored', () => { for (const w of this.worlds.values()) w.bake(); });
     this.scene.fog = this.world.fog;
 
     const lam = (o: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial(o);
@@ -124,37 +132,63 @@ export class View {
       this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.glow.points, this.dust.points, this.arc,
       ...Object.values(this.swarms).map((s) => s.mesh),
     );
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.92);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.post = new Post(this.renderer);
     this.setDetail(2);
+  }
+
+  /** Builds every shader `d` will use before any is needed, letting the browser do it in the background if it can. */
+  async warm(d: Detail): Promise<void> {
+    if (d >= 1) this.post.warm();
+    await this.build(d);
+  }
+  /** A boss brings lamps, and every lit shader has to be built again to allow for them. Do it early, or the game stops dead as they arrive. */
+  async warmBoss(): Promise<void> {
+    const boss = this.world.place.winter ? this.crone.root : this.coach.root;
+    const what = `${this.world.place.id} ${this.detail >= 1}`;
+    if (this.met.has(what)) return;
+    this.met.add(what);
+    const was = boss.visible;
+    boss.visible = true;
+    const built = this.build(this.detail);
+    boss.visible = was;
+    await built;
+  }
+  private async build(d: Detail): Promise<void> {
+    const { renderer, scene } = this;
+    // No sense in building a boss who isn't here.
+    const away = [this.coach.root, this.crone.root].filter((o) => !o.visible);
+    scene.remove(...away);
+    renderer.setRenderTarget(d >= 1 ? this.post.frame : null);
+    const built = renderer.compileAsync(scene, this.camera);
+    renderer.setRenderTarget(null);
+    scene.add(...away);
+    await built;
   }
 
   /** Hits, blasts and warnings glow instead of flashing, and nothing blows out to white. */
   setCalm(on: boolean): void {
     this.calm = on;
-    this.bloom.strength = on ? 0.3 : 0.4;
+    this.post.strength = on ? 0.3 : 0.4;
     this.glow.gain.value = on ? 0.9 : 1.8;
     this.coach.dazzle = this.crone.dazzle = on ? 0.35 : 1;
   }
 
-  setDetail(d: Detail): void {
+  /** `scale` draws fewer pixels than that detail usually would. `capped` stops it filling a huge screen dot for dot. */
+  setDetail(d: Detail, scale = 1, capped = true): void {
+    if (d >= 1 !== this.detail >= 1) this.haggis.setDetail(d >= 1);
     this.detail = d;
+    this.scale = scale;
+    this.capped = capped;
     this.world.setDetail(d === 2);
-    this.haggis.setDetail(d >= 1);
     this.resize(this.w, this.h);
   }
 
   resize(w: number, h: number): void {
     this.w = w;
     this.h = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.detail === 2 ? 2 : this.detail === 1 ? 1.25 : 0.8);
-    this.renderer.setPixelRatio(dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.detail === 2 ? 2 : this.detail === 1 ? 1.25 : 0.8, this.capped ? Math.sqrt(ENOUGH[this.detail] / (w * h)) : 9);
+    this.renderer.setPixelRatio(dpr * this.scale);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(dpr);
-    this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     // Tall screens pull back so the sides of the moor stay in view.
     this.zoom = Math.max(1, Math.min(1.5, 1.12 / Math.max(0.4, this.camera.aspect)));
@@ -170,7 +204,7 @@ export class View {
     if (this.world.place !== place) {
       let w = this.worlds.get(place.id);
       if (!w) {
-        w = new World(place);
+        w = new World(place, this.renderer);
         this.worlds.set(place.id, w);
       }
       w.setDetail(this.detail === 2);
@@ -313,6 +347,9 @@ export class View {
     const want = scene === 'title' ? (sim.place.winter ? 0.12 : 0.62) : sim.over === 'won' ? 4 : Math.min(3, (sim.time / BOSS_AT) * 2.55 + (sim.boss ? 0.45 : 0));
     this.mood = this.fresh || scene === 'title' ? want : this.mood + Math.sign(want - this.mood) * Math.min(Math.abs(want - this.mood), dt * 0.4);
     this.world.setMood(this.mood);
+    this.aim(sim, x, y, z, dt, scene);
+    this.camera.updateMatrixWorld();
+    this.sight.setFromProjectionMatrix(sees.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
     this.haggis.update({
       x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t, hot: sim.tilting,
@@ -366,9 +403,12 @@ export class View {
         this.glow.add(fx, g.height(fx, fz) + 0.2, fz, 0, 2.6, 0, -1.5, 0.55, 1.25, Math.random() < 0.3 ? 0x5a9cff : 0xff8424);
       }
     }
-    for (let i = 0; i < 4; i++) {
-      const r = sim.rings[i];
-      shared.uRings.value[i]!.set(r?.x ?? 0, r?.z ?? 0, r ? r.r + (CAILLEACH.ringSpeed * alpha) / 60 : 0, r && r.r > 0 ? Math.min(1, (r.max - r.r) / 4) * (r.hit ? 0.5 : 1) : 0);
+    for (const v of shared.uRings.value) v.w = 0;
+    let ring = 0;
+    for (const r of sim.rings) {
+      // One that hasn't set off yet must not hide the ones behind it in the list.
+      if (r.r <= 0 || ring > 3) continue;
+      shared.uRings.value[ring++]!.set(r.x, r.z, r.r + (CAILLEACH.ringSpeed * alpha) / 60, Math.min(1, (r.max - r.r) / 4) * (r.hit ? 0.5 : 1));
     }
     for (let i = 0; i < 12; i++) {
       const m = sim.marks[i];
@@ -393,7 +433,7 @@ export class View {
       });
     }
 
-    this.aim(sim, x, y, z, dt, scene);
+    this.world.mow(this.focus.x, this.focus.z, this.sight);
     this.world.follow(this.focus.x, this.focus.y, this.focus.z, this.camera.position);
     const px = this.renderer.getDrawingBufferSize(size).y;
     const k = px / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
@@ -401,8 +441,14 @@ export class View {
     this.glow.tick(t, k);
     this.dust.tick(t, k);
     this.fresh = false;
-    if (this.detail >= 1) this.composer.render();
+    if (this.detail >= 1) this.post.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
+  }
+  /** Is any of a thing this big in the picture? Leave room for its shadow. */
+  private seen(x: number, y: number, z: number, r: number): boolean {
+    ball.center.set(x, y, z);
+    ball.radius = r;
+    return this.sight.intersectsSphere(ball);
   }
 
   private aim(sim: Sim, x: number, y: number, z: number, dt: number, scene: 'title' | 'play'): void {
@@ -484,6 +530,7 @@ export class View {
       const x = lerp(e.px, e.x, a);
       const y = lerp(e.py, e.y, a);
       const z = lerp(e.pz, e.z, a);
+      if (!this.seen(x, y, z, e.kind === 'midge' ? 2.5 : 6)) continue;
       const [beat, lift, size] = GAIT[e.kind];
       const pace = beat * (e.mode === 'charge' ? 2.4 : e.mode === 'aim' ? 0 : e.hurry > 0 ? 1.4 : 1);
       const ph = sim.time * pace + e.phase;
@@ -562,6 +609,7 @@ export class View {
     for (const o of sim.oatsOut) {
       const ox = o.x + o.vx * ahead;
       const oz = o.z + o.vz * ahead;
+      if (!this.seen(ox, g.height(ox, oz), oz, 2)) continue;
       const oy = Math.max(g.height(ox, oz), -0.7) + 0.42 + Math.sin(t * 3 + o.x) * 0.1 + Math.max(0, 0.4 - o.t) * 3;
       if (o.food) s.food.put(ox, oy + 0.1, oz, 0.3, t * 2, 0, 1.15);
       else s.oat.put(ox, oy, oz, 0, t * 2.4 + o.z, 0.35, 0.15 + Math.min(0.24, o.value * 0.032));
@@ -602,4 +650,6 @@ export class View {
   }
 }
 const tmp = new THREE.Vector3();
+const sees = new THREE.Matrix4();
+const ball = new THREE.Sphere();
 const size = new THREE.Vector2();

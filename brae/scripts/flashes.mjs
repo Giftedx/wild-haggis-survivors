@@ -35,6 +35,8 @@ async function watch(where) {
     window.tickOnce = () => { now += step; const f = next; next = null; f?.(now); };
   }, { calm: full !== 'full', step: 1000 / FPS, keep: !!process.env.KEEP });
   await page.goto(`${server.resolvedUrls.local[0]}#test`);
+  // Loading waits for a frame too, so hand it one.
+  await page.waitForFunction(() => { if (!window.brae) window.tickOnce(); return !!window.brae; }, null, { polling: 100, timeout: 60000 });
   const seen = await page.evaluate(async ({ where, from, frames, W, H }) => {
     brae.choose({ place: where, breed: 'classic' });
     brae.run();
@@ -42,7 +44,6 @@ async function watch(where) {
     brae.skip(from, 'sunwise');
     brae.autopilot = 'sunwise';
     brae.view.renderer.setPixelRatio(0.5);
-    brae.view.composer?.setPixelRatio(0.5);
     const began = new Date().getTime();
     const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
     const c = small.getContext('2d', { willReadFrequently: true });

@@ -69,6 +69,7 @@ export class Ui {
   private wrong = 0;
   private crowded = 0;
   private noteLeft = 0;
+  private mapped = -1;
   /** Which side the hill goes on. */
   private hand = 'right';
   private keys: Keys = KEYS;
@@ -105,6 +106,8 @@ export class Ui {
     });
     this.p.leap = leap;
     this.hud.append(leap);
+    // The page comes with the title already on it. It goes when the first real sheet opens.
+    this.layer.append(...root.children);
     root.append(this.hud, this.layer);
     this.setTouch(this.touch);
     this.hud.hidden = true;
@@ -139,6 +142,7 @@ export class Ui {
     this.noteLeft = 0;
     this.hand = sim.breed.side > 0 ? 'right' : 'left';
     this.told.clear();
+    this.mapped = -1;
     this.queue = [];
     this.sayLeft = 0;
     this.wrong = this.crowded = 0;
@@ -232,7 +236,11 @@ export class Ui {
     this.set('stridet', 'text', sim.tumble > 0 ? 'Tumbling' : bad ? 'Wrong way' : full ? 'Full tilt' : sim.fit > 0.5 ? 'Good footing' : 'Stride');
     this.set('leap', '--wait', (sim.leapWait / HAGGIS.leapCooldown).toFixed(2));
 
-    this.map.draw(sim, time);
+    // The map is small and he crosses it slowly, so a few times a second is plenty.
+    if (time - this.mapped > 0.06 || time < this.mapped) {
+      this.mapped = time;
+      this.map.draw(sim, time);
+    }
     this.set('arrow', 'hidden', boss?.hidden && !sim.over ? '' : '1');
     if (boss?.hidden) {
       const a = Math.atan2(-boss.y * innerHeight, boss.x * innerWidth);

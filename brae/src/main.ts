@@ -11,11 +11,14 @@ import { Sim } from './sim/sim.ts';
 import { LIVE, oldRun } from './ui/hub.ts';
 import { Controls } from './ui/input.ts';
 import { jobsOf, KEYS, mend } from './ui/keys.ts';
+import { Pace, RUNGS } from './ui/pace.ts';
 import { Ui } from './ui/ui.ts';
 import type { Choice, Settings } from './ui/ui.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#moor')!;
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!);
+
+const TEST = location.hash.includes('test');
 
 /** Storage can be off limits inside a frame. The game never depends on it. */
 const store = {
@@ -34,7 +37,7 @@ const store = {
   },
 };
 
-function start(view: View): void {
+async function start(): Promise<void> {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +57,15 @@ function start(view: View): void {
     if (!places.includes(choice.place)) choice.place = 'brae';
     choice.dreich &&= dreich;
   };
-  let sim = new Sim(1);
+  allow();
+  let view: View;
+  try {
+    view = new View(canvas, choice.place, import.meta.env.DEV || TEST);
+  } catch {
+    ui.sorry();
+    return;
+  }
+  let sim = new Sim(5, choice);
   /** Fastest wins are kept for each moor, fair weather and dreich. */
   const bestKey = (): string => `best${choice.place === 'brae' ? '' : `.${choice.place}`}${choice.dreich ? '.dreich' : ''}`;
   let owed = 0;
@@ -65,30 +76,31 @@ function start(view: View): void {
   let autopilot: BotKind | null = null;
 
   // --- picture quality: start where the device probably belongs, and step down if it struggles
-  let auto: Detail = matchMedia('(pointer: coarse)').matches ? 1 : 2;
-  let slow = 0;
-  let settling = 40;
+  const pace = new Pace(matchMedia('(pointer: coarse)').matches ? 2 : 0, store.get<number | null>('pace', null));
+  /** Frames still to draw while nothing moves. A paused picture only needs drawing when something about it changes. */
+  let stale = 2;
+  let changing = 0;
+  /** Set once frames are being drawn. */
+  let going = false;
   const apply = (): void => {
     sound.setVolume(settings.music, settings.sound);
     view.shakeAmount = settings.shake ? 1 : 0;
     view.setCalm(settings.calm);
     controls.jobs = jobsOf(settings.keys);
     ui.setLook(settings.big, settings.keys);
-    const want = settings.detail === 'auto' ? auto : (Number(settings.detail) as Detail);
-    if (want !== view.detail) {
-      view.setDetail(want);
-      settling = 40;
-    }
+    stale = 2;
+    const auto = settings.detail === 'auto';
+    const { detail, scale } = auto ? RUNGS[pace.rung]! : { detail: Number(settings.detail) as Detail, scale: 1 };
+    const go = (): void => { view.setDetail(detail, scale, auto); pace.settle(); stale = 2; };
+    const turn = ++changing;
+    // The quickest picture is drawn by different shaders. Have them ready before changing over.
+    if (going && detail >= 1 !== view.detail >= 1) void view.warm(detail).then(() => { if (turn === changing) { go(); void view.warmBoss(); } });
+    else go();
   };
   const watch = (ms: number): void => {
-    if (settling > 0) { settling--; return; }
-    if (settings.detail !== 'auto' || auto === 0 || ms > 400) return;
-    slow = slow * 0.97 + ms * 0.03;
-    if (slow > 23) {
-      auto = (auto - 1) as Detail;
-      slow = 0;
-      apply();
-    }
+    if (settings.detail !== 'auto' || !pace.feed(ms)) return;
+    store.set('pace', pace.rung);
+    apply();
   };
 
   const title = (focus?: string): void => {
@@ -97,6 +109,7 @@ function start(view: View): void {
     allow();
     sim = new Sim(5, choice);
     view.setRun(sim, have().gold);
+    if (going) void view.warmBoss();
     ui.title({
       best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: run,
       onSettings: () => open(false),
@@ -184,8 +197,9 @@ function start(view: View): void {
     }
   });
   addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  const fit = (): void => view.resize(innerWidth, innerHeight);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); stale = 2; });
+  canvas.addEventListener('webglcontextrestored', () => { stale = 2; });
+  const fit = (): void => { view.resize(innerWidth, innerHeight); stale = 2; };
   addEventListener('resize', fit);
   fit();
   apply();
@@ -211,7 +225,10 @@ function start(view: View): void {
     requestAnimationFrame(frame);
     const ms = now - last;
     last = now;
-    watch(ms);
+    const still = state === 'paused' || state === 'offer';
+    const skip = still && stale <= 0;
+    stale = still ? stale - 1 : 2;
+    if (!still) watch(ms);
     const dt = Math.min(0.1, ms / 1000);
     clock += dt;
     controls.poll();
@@ -246,16 +263,23 @@ function start(view: View): void {
         if (endIn <= 0) finish();
       }
     }
-    view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
-    if (state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null);
+    if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
+    if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null);
     sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, winter: sim.place.winter,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
   title();
-  requestAnimationFrame(frame);
+  await view.warm(view.detail);
+  going = true;
+  last = performance.now();
+  requestAnimationFrame((t) => {
+    frame(t);
+    canvas.classList.add('on');
+    setTimeout(() => void view.warmBoss(), 600);
+  });
 
   // For the playtest script: look at a run, or let a bot play up to some point in it.
-  if (location.hash.includes('test')) {
+  if (TEST) {
     const skip = (until: number, bot: BotKind): void => {
       while (sim.time < until && !sim.over) {
         if (sim.offer) sim.choose(pick(sim));
@@ -270,15 +294,9 @@ function start(view: View): void {
 
 const elsewhere = oldRun(location.search);
 if (elsewhere) location.replace(elsewhere);
-else {
-  let view: View | null = null;
-  try {
-    view = new View(canvas);
-  } catch {
-    ui.sorry();
-  }
-  if (view) start(view);
-}
+// Let the name on the page show before the heavy lifting starts.
+else if (document.hidden) void start();
+else requestAnimationFrame(() => setTimeout(() => void start()));
 // Keeps a copy for playing with no signal, and takes over from the one the old game left behind.
 if (LIVE && import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' }).catch(() => { /* plays fine without */ }); });

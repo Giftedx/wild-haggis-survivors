@@ -30,6 +30,7 @@ async function open(name, { big, ...options }, saved) {
     for (const [k, v] of Object.entries(s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, JSON.stringify(v));
   }, { 'brae.settings': { detail: '0', sound: 0.5, music: 0.5, big: !!big }, ...saved });
   await page.goto(url);
+  await page.waitForFunction(() => window.brae, null, { timeout: 60000 });
   const check = (what, ok) => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}`);
     if (!ok) failed++;

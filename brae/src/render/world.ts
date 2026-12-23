@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRID_HALF, terrain, WATER_Y } from '../sim/terrain.ts';
 import type { Place } from '../sim/terrain.ts';
-import { HEIGHT, heightTexture, lin, MOOR, NOISE, PAINT, shared } from './glsl.ts';
+import { cloudy, LOOKUP, MoorMap } from './bake.ts';
+import { HEIGHT, heightTexture, lin, NOISE, PAINT, shared } from './glsl.ts';
 
 export function paintedGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -16,7 +17,15 @@ export function paintedGeometry(geo: THREE.BufferGeometry, hex: number): THREE.B
   return g;
 }
 
-function ground(place: Place): THREE.Mesh {
+/** The quickest picture has no last pass to grade it, so everything solid has to grade itself. This does nothing in the others. */
+const GRADE = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+/** Drawn in this order so that whatever is in front hides the dear stuff behind it: folk, grass, ground, then sky. */
+const ORDER = { grass: 1, ground: 2, sky: 3 } as const;
+/** The ground is cut into this many squares a side, so the ones out of sight cost nothing. */
+const TILES = 6;
+
+/** Colour comes from the baked map. Contours, light and mist are worked out here, because they have to be sharp or to move. */
+function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THREE.Texture | null }; tiles: THREE.Group } {
   const g = terrain(place);
   const n = 300;
   const geo = new THREE.PlaneGeometry(GRID_HALF * 2 - 2, GRID_HALF * 2 - 2, n, n).rotateX(-Math.PI / 2);
@@ -36,15 +45,16 @@ function ground(place: Place): THREE.Mesh {
   }
   geo.setAttribute('aSlope', new THREE.BufferAttribute(slope, 1));
   const mat = new THREE.MeshLambertMaterial();
+  const map: { value: THREE.Texture | null } = { value: null };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared);
+    Object.assign(s.uniforms, shared, { uMoor: map, uCloudy: { value: cloudy } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSlope; varying vec3 vW; varying float vSlope;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vSlope = aSlope;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist;\n${MOOR}\n${PAINT}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
       .replace('#include <color_fragment>', /* glsl */ `
-        diffuseColor.rgb = moorColor(vW.xz, vW.y, vSlope);
+        diffuseColor.rgb = moorAt(vW.xz).rgb;
         // Contour lines, as on the map.
         float hl = vW.y, fw = max(fwidth(hl), 1e-4);
         float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
@@ -53,17 +63,44 @@ function ground(place: Place): THREE.Mesh {
         diffuseColor.rgb = mix(diffuseColor.rgb, uWinter > 0.5 ? ${lin(0x5f86b4)} : ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
-        float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, fbm(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
+        float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*0.3);
         #include <fog_fragment>`);
   };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
+  const tiles = new THREE.Group();
+  const side = n / TILES;
+  const all = geo.index!.array;
+  for (let tj = 0; tj < TILES; tj++) {
+    for (let ti = 0; ti < TILES; ti++) {
+      const index = new Uint32Array(side * side * 6);
+      const box = new THREE.Box3();
+      for (let j = 0; j < side; j++) {
+        const from = ((tj * side + j) * n + ti * side) * 6;
+        index.set(all.subarray(from, from + side * 6), j * side * 6);
+      }
+      for (const i of index) box.expandByPoint(v.fromBufferAttribute(p, i));
+      const g = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'aSlope']) g.setAttribute(k, geo.attributes[k]!);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ORDER.ground;
+      tiles.add(mesh);
+    }
+  }
+  return { whole: geo, map, tiles };
 }
 
 const PATCH = 66;
-function grass(place: Place, count: number): THREE.Mesh {
+/** Tufts grow in squares this big. Only the squares in sight are drawn. */
+const PLOT = 6.6;
+/** The most squares a patch can touch. */
+const PLOTS = (Math.ceil(PATCH / PLOT) + 1) ** 2;
+interface Grass { mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; focus: THREE.Vector2; plots: THREE.Vector4[]; per: { value: number } }
+
+/** Every tuft works out its own place, size and turn from the number of its square and its number in it, so none are stored. */
+function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
   const blades = 7;
   const pos: number[] = [];
   const tip: number[] = [];
@@ -81,66 +118,116 @@ function grass(place: Place, count: number): THREE.Mesh {
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   geo.setAttribute('aTip', new THREE.Float32BufferAttribute(tip, 1));
-  const off = new Float32Array(count * 3);
-  let s = 7;
-  const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < off.length; i++) off[i] = rnd();
-  geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3));
-  geo.instanceCount = count;
+  geo.instanceCount = 0;
+  const focus = new THREE.Vector2();
+  const plots = Array.from({ length: Math.ceil(PLOTS / 2) }, () => new THREE.Vector4());
+  const per = { value: 1 };
 
-  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared, { uHeight: { value: heightTexture(place) }, uFocus: { value: mesh.userData.focus } });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute vec3 aOff; attribute float aTip; uniform vec2 uFocus; varying vec3 vCol; varying vec3 vGlow;
-        ${HEIGHT}\n${MOOR}\n${PAINT}
-        vec3 gBase; float gSlope; vec3 gNormal;`)
-      .replace('#include <beginnormal_vertex>', /* glsl */ `
-        vec2 gp = aOff.xy * ${PATCH.toFixed(1)};
-        gp = mod(gp - uFocus + ${(PATCH / 2).toFixed(1)}, ${PATCH.toFixed(1)}) - ${(PATCH / 2).toFixed(1)} + uFocus;
-        float gh = groundAt(gp);
-        float gdx = groundAt(gp + vec2(0.5, 0.0)) - gh, gdz = groundAt(gp + vec2(0.0, 0.5)) - gh;
-        gSlope = length(vec2(gdx, gdz)) * 2.0;
-        gNormal = normalize(vec3(-gdx, 0.5, -gdz));
-        gBase = vec3(gp.x, gh, gp.y);
-        vec3 objectNormal = gNormal;`)
-      .replace('#include <begin_vertex>', /* glsl */ `
-        float heath = heatherAt(gBase.xz);
-        float lush = fbm(gBase.xz*0.23 + 2.0);
-        float size = (0.62 + aOff.z*0.75) * mix(0.75, 1.25, lush);
-        size *= smoothstep(-0.62, -0.3, gBase.y) * (1.0 - smoothstep(0.62, 0.85, gSlope));
-        if (uWinter > 0.5) size *= 0.25 + 0.95*bareAt(gBase.xz, gSlope) * step(-0.6, gBase.y);
-        vec2 ed = abs(gBase.xz - uFocus) / ${(PATCH / 2).toFixed(1)};
+  // A blade is too thin to need lighting dot by dot, so it is lit at its corners and only filled in after that.
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, lights: true, fog: true,
+    uniforms: {
+      ...THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog]), ...shared,
+      uHeight: { value: heightTexture(place) }, uFocus: { value: focus }, uPlots: { value: plots }, uPer: per, uMoor: map, uCloudy: { value: cloudy },
+    },
+    vertexShader: /* glsl */ `
+      #include <common>
+      uniform vec3 ambientLightColor;
+      struct DirectionalLight { vec3 direction; vec3 color; };
+      uniform DirectionalLight directionalLights[NUM_DIR_LIGHTS];
+      struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; };
+      uniform HemisphereLight hemisphereLights[NUM_HEMI_LIGHTS];
+      #if NUM_POINT_LIGHTS > 0
+        struct PointLight { vec3 position; vec3 color; float distance; float decay; };
+        uniform PointLight pointLights[NUM_POINT_LIGHTS];
+      #endif
+      attribute float aTip; uniform vec2 uFocus; uniform vec4 uPlots[${plots.length}]; uniform int uPer; uniform float uWinter; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vCol;
+      #if NUM_DIR_LIGHT_SHADOWS > 0
+        struct DirectionalLightShadow { float shadowIntensity; float shadowBias; float shadowNormalBias; float shadowRadius; vec2 shadowMapSize; };
+        uniform DirectionalLightShadow directionalLightShadows[NUM_DIR_LIGHT_SHADOWS];
+        uniform sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
+        uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
+      #endif
+      ${NOISE}\n${HEIGHT}\n${LOOKUP}\n${PAINT}
+      vec3 scatter(uvec3 v){
+        v = v*1664525u + 1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v >> 16u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
+        return vec3(v >> 8u) / 16777216.0;
+      }
+      void main(){
+        int plotAt = gl_InstanceID / uPer;
+        vec4 two = uPlots[plotAt / 2];
+        vec2 plot = plotAt % 2 == 0 ? two.xy : two.zw;
+        vec3 luck = scatter(uvec3(ivec3(ivec2(plot) + 512, gl_InstanceID % uPer)));
+        vec2 gp = (plot + luck.xy) * ${PLOT.toFixed(1)};
+        vec3 root = vec3(gp.x, groundAt(gp), gp.y);
+        // Off the edge of the screen? Then stop here.
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0);
+        vec4 at = projectionMatrix * viewMatrix * vec4(root, 1.0);
+        if (at.w < -1.0 || abs(at.x) > at.w + 3.0 || at.y > at.w + 3.0 || at.y < -at.w - 5.0) return;
+
+        vec4 moor = moorAt(gp);
+        float dx = groundAt(gp + vec2(0.5, 0.0)) - root.y, dz = groundAt(gp + vec2(0.0, 0.5)) - root.y;
+        float slope = length(vec2(dx, dz)) * 2.0;
+        float heath = uWinter > 0.5 ? 0.0 : moor.a;
+        float size = (0.62 + luck.z*0.75) * mix(0.75, 1.25, cloudy(gp*0.23 + 2.0));
+        size *= smoothstep(-0.62, -0.3, root.y) * (1.0 - smoothstep(0.62, 0.85, slope));
+        if (uWinter > 0.5) size *= 0.25 + 0.95*moor.a * step(-0.6, root.y);
+        vec2 ed = abs(gp - uFocus) / ${(PATCH / 2).toFixed(1)};
         size *= smoothstep(1.0, 0.86, max(ed.x, ed.y));
-        float ca = cos(aOff.z*40.0), sa = sin(aOff.z*40.0);
+        if (size < 0.02) return;
+
+        float ca = cos(luck.z*40.0), sa = sin(luck.z*40.0);
         vec3 b = position; b.xz = mat2(ca, -sa, sa, ca) * b.xz;
         b.xz *= mix(1.0, 1.7, heath); b.y *= mix(1.0, 0.72, heath);
         b *= size;
-        float gust = sin(gBase.x*0.32 + gBase.z*0.21 + uTime*1.7) * 0.5 + sin(gBase.x*0.9 - uTime*2.6)*0.25;
+        float gust = sin(gp.x*0.32 + gp.y*0.21 + uTime*1.7) * 0.5 + sin(gp.x*0.9 - uTime*2.6)*0.25;
         b.xz += (vec2(0.16, 0.07) * (gust + 0.5) + uGust.xy * uGust.w * (0.3 + 0.12*gust)) * aTip * size;
-        vec2 away = gBase.xz - uPlay.xz; float ad = length(away);
-        float press = smoothstep(1.7, 0.3, ad) * step(abs(gBase.y - uPlay.y), 0.9);
+        vec2 away = gp - uPlay.xz; float ad = length(away);
+        float press = smoothstep(1.7, 0.3, ad) * step(abs(root.y - uPlay.y), 0.9);
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
-        vec3 transformed = gBase + b;
-        vec3 base = moorColor(gBase.xz, gBase.y, gSlope);
-        vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, aOff.z), heath*0.8);
-        if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, aOff.z);
-        vCol = mix(base*0.62, top, aTip);
-        vGlow = min(paint(gBase, gSlope), vec3(1.6)) * (0.4 + 0.45*aTip);`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying vec3 vGlow;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
-  };
-  const mesh: THREE.Mesh = new THREE.Mesh(geo, mat);
-  mesh.userData.focus = new THREE.Vector2();
+
+        vec3 base = moor.rgb;
+        vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, luck.z), heath*0.8);
+        if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
+
+        // It takes the light of the ground it grows from, or it would stand out against it.
+        vec3 up = normalize(vec3(-dx, 0.5, -dz));
+        vec3 n = normalize((viewMatrix * vec4(up, 0.0)).xyz);
+        vec4 mv = viewMatrix * vec4(root + b, 1.0);
+        vec3 light = ambientLightColor + mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.5 * dot(n, hemisphereLights[0].direction) + 0.5);
+        float sun = max(dot(n, directionalLights[0].direction), 0.0);
+        #if NUM_DIR_LIGHT_SHADOWS > 0
+          vec4 sh = directionalShadowMatrix[0] * vec4(root + b + up * directionalLightShadows[0].shadowNormalBias, 1.0);
+          sh.xyz /= sh.w;
+          if (sh.x > 0.0 && sh.x < 1.0 && sh.y > 0.0 && sh.y < 1.0 && sh.z < 1.0) sun *= texture(directionalShadowMap[0], vec3(sh.xy, sh.z + directionalLightShadows[0].shadowBias));
+        #endif
+        light += directionalLights[0].color * sun;
+        #if NUM_POINT_LIGHTS > 0
+          for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+            vec3 to = pointLights[i].position - mv.xyz;
+            float far = length(to), cut = pointLights[i].distance;
+            float fall = 1.0 / max(pow(far, pointLights[i].decay), 0.01);
+            if (cut > 0.0) fall *= pow2(saturate(1.0 - pow4(far / cut)));
+            light += pointLights[i].color * fall * max(dot(n, to / far), 0.0);
+          }
+        #endif
+        vCol = mix(base*0.62, top, aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
+        vCol = mix(vCol, fogColor, smoothstep(fogNear, fogFar, -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vCol;
+      void main(){
+        gl_FragColor = vec4(vCol, 1.0);
+        ${GRADE}
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
-  return mesh;
+  mesh.renderOrder = ORDER.grass;
+  return { mesh, focus, plots, per };
 }
 
 function water(place: Place): THREE.Mesh {
@@ -173,6 +260,7 @@ function water(place: Place): THREE.Mesh {
           float dd = length(p - uPlay.xz);
           c += ${lin(0xffe2a0)} * (smoothstep(0.16, 0.05, abs(dd - 1.55))*0.6 + smoothstep(1.7, 0.4, dd)*0.16);
           gl_FragColor = vec4(c, 1.0);
+          ${GRADE}
           return;
         }
         float r = fbm(p*0.7 + vec2(uTime*0.12, uTime*0.07)) + 0.5*fbm(p*2.1 - vec2(uTime*0.2, 0.0));
@@ -182,6 +270,7 @@ function water(place: Place): THREE.Mesh {
         float d = length(p - uPlay.xz);
         c += uRim * 0.35 * smoothstep(0.09, 0.0, abs(fract(d*0.7 - uTime*1.6) - 0.5) - 0.02) * smoothstep(4.5, 0.6, d) * step(uPlay.y, -0.6);
         gl_FragColor = vec4(c, 0.86);
+        ${GRADE}
       }`,
   });
   const m = new THREE.Mesh(new THREE.CircleGeometry(loch.r + (place.winter ? 0 : 3), 48).rotateX(-Math.PI / 2), mat);
@@ -216,11 +305,12 @@ function sky(): THREE.Mesh {
         float curtain = smoothstep(0.42, 0.7, au) * smoothstep(0.08, 0.25, h) * smoothstep(0.85, 0.3, h);
         c += mix(${lin(0x2fd6a0)}, ${lin(0x8a5cf0)}, smoothstep(0.2, 0.6, h)) * curtain * uNight * 0.55;
         gl_FragColor = vec4(c, 1.0);
+        ${GRADE}
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), mat);
   m.frustumCulled = false;
-  m.renderOrder = -10;
+  m.renderOrder = ORDER.sky;
   return m;
 }
 
@@ -407,17 +497,25 @@ export class World {
   private readonly fill = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   private readonly dome = sky();
   private readonly loch: THREE.Mesh;
-  private grass: THREE.Mesh | null = null;
+  private readonly grass: Grass;
+  private readonly map: MoorMap;
+  private readonly renderer: THREE.WebGLRenderer;
   private readonly fires = [0, 1].map(() => new THREE.PointLight(0xff8a30, 0, 26, 1.6));
   readonly fog = new THREE.Fog(0xffffff, 40, 125);
   readonly dir = new THREE.Vector3();
 
-  constructor(place: Place) {
+  constructor(place: Place, renderer: THREE.WebGLRenderer) {
     this.place = place;
+    this.renderer = renderer;
+    const land = ground(place);
+    this.map = new MoorMap(land.whole, matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+    land.map.value = this.map.target.texture;
+    this.bake();
+    this.grass = grass(place, land.map);
     this.loch = water(place);
     this.snow = place.winter ? snowfall(1500) : null;
     if (this.snow) this.root.add(this.snow);
-    this.root.add(ground(place), this.loch, this.dome, standing(place), croft(place), this.fill, this.sun, this.sun.target, ...this.fires);
+    this.root.add(land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), croft(place), this.fill, this.sun, this.sun.target, ...this.fires);
     this.cairns = cairns(place, this.root);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
@@ -430,16 +528,18 @@ export class World {
   }
 
   setDetail(high: boolean): void {
-    this.sun.shadow.mapSize.setScalar(high ? 2048 : 1024);
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
-    if (this.grass) {
-      this.root.remove(this.grass);
-      this.grass.geometry.dispose();
-      (this.grass.material as THREE.Material).dispose();
+    const across = high ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== across) {
+      this.sun.shadow.mapSize.setScalar(across);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
     }
-    this.grass = grass(this.place, high ? 24000 : 13000);
-    this.root.add(this.grass);
+    this.grass.per.value = high ? 240 : 130;
+  }
+
+  /** Has to be done again if the graphics card forgets everything. */
+  bake(): void {
+    this.map.draw(this.renderer, this.place.winter);
   }
 
   /** `mood` runs 0 (golden hour) to 3 (night), and 4 is the morning after. */
@@ -480,13 +580,36 @@ export class World {
 
   follow(x: number, y: number, z: number, camera: THREE.Vector3): void {
     this.dome.position.copy(camera);
-    if (this.grass) (this.grass.userData.focus as THREE.Vector2).set(x, z - 5);
     // Snap the shadow camera to its own texels, or every edge shimmers as you run.
     const step = 68 / this.sun.shadow.mapSize.x * 4;
     const sx = Math.round(x / step) * step;
     const sz = Math.round((z - 4) / step) * step;
     this.sun.target.position.set(sx, y, sz);
     this.sun.position.copy(this.dir).multiplyScalar(62).add(this.sun.target.position);
+  }
+
+  /** Picks out the squares of grass that `view` can see. */
+  mow(x: number, z: number, view: THREE.Frustum): void {
+    const { mesh, focus, plots, per } = this.grass;
+    const g = terrain(this.place);
+    focus.set(x, z - 5);
+    let n = 0;
+    const [i0, i1] = [Math.floor((focus.x - PATCH / 2) / PLOT), Math.floor((focus.x + PATCH / 2) / PLOT)];
+    const [j0, j1] = [Math.floor((focus.y - PATCH / 2) / PLOT), Math.floor((focus.y + PATCH / 2) / PLOT)];
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const cx = (i + 0.5) * PLOT;
+        const cz = (j + 0.5) * PLOT;
+        // Wide enough to take in the slope across it and the grass on top.
+        ball.center.set(cx, g.height(cx, cz), cz);
+        ball.radius = PLOT * 0.71 * Math.hypot(1, g.gradX(cx, cz), g.gradZ(cx, cz)) + 1.6;
+        if (!view.intersectsSphere(ball)) continue;
+        const v = plots[n >> 1]!;
+        if (n++ % 2) { v.z = i; v.w = j; } else { v.x = i; v.y = j; }
+      }
+    }
+    mesh.geometry.instanceCount = n * per.value;
+    mesh.visible = n > 0;
   }
 
   burn(lit: readonly boolean[], heat: readonly number[], time: number, x: number, z: number): void {
@@ -508,3 +631,4 @@ export class World {
   }
 }
 const tmp = new THREE.Color();
+const ball = new THREE.Sphere();

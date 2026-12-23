@@ -15,6 +15,9 @@ import { hillAt, PLACES, terrain, WORLD_R } from './terrain.ts';
 import type { Hill, Place, PlaceId, Terrain } from './terrain.ts';
 import { stepWeapons } from './weapons.ts';
 
+/** Surely further than `r`? Most things are, and this is far cheaper than finding out how far. */
+export const beyond = (dx: number, dz: number, r: number): boolean => dx * dx + dz * dz > r * r * 1.000001;
+
 export interface Input {
   /** Wanted direction on screen, length 0 to 1. */
   x: number;
@@ -173,6 +176,9 @@ export class Sim {
   private guideAt = 62;
   private said = new Set<string>();
   private cells = new Int32Array(CELLS * CELLS + 1);
+  /** Where each cell's next one goes while sorting, and which cell each one is in. */
+  private readonly at = new Int32Array(CELLS * CELLS + 1);
+  private readonly where = new Int32Array(CROWD_MAX + 80);
   private order = new Int32Array(CROWD_MAX + 80);
 
   constructor(seed: number, run: Partial<RunOptions> = {}) {
@@ -530,15 +536,17 @@ export class Sim {
   }
   /** Counting sort into cells, rebuilt each tick. */
   private index(): void {
-    const { cells, order, enemies } = this;
+    const { cells, order, enemies, at, where } = this;
     cells.fill(0);
-    for (const e of enemies) cells[this.cellOf(e.x, e.z) + 1]!++;
-    for (let i = 1; i < cells.length; i++) cells[i]! += cells[i - 1]!;
-    const at = cells.slice();
     for (let i = 0; i < enemies.length; i++) {
       const c = this.cellOf(enemies[i]!.x, enemies[i]!.z);
-      order[at[c]!++] = i;
+      where[i] = c;
+      cells[c + 1]!++;
     }
+    let sum = 0;
+    for (let i = 1; i < cells.length; i++) cells[i] = sum += cells[i]!;
+    at.set(cells);
+    for (let i = 0; i < enemies.length; i++) order[at[where[i]!]!++] = i;
   }
   /** Every living enemy whose body touches the circle. */
   near(x: number, z: number, r: number, visit: (e: Enemy, d: number) => void): void {
@@ -551,7 +559,10 @@ export class Sim {
       for (let k = this.cells[j * CELLS + i0]!; k < this.cells[j * CELLS + i1 + 1]!; k++) {
         const e = this.enemies[this.order[k]!];
         if (!e || e.hp <= 0) continue;
-        const d = Math.hypot(e.x - x, e.z - z);
+        const dx = e.x - x;
+        const dz = e.z - z;
+        if (beyond(dx, dz, r + e.r)) continue;
+        const d = Math.hypot(dx, dz);
         if (d < r + e.r) visit(e, d);
       }
     }
@@ -560,7 +571,7 @@ export class Sim {
     let best: { x: number; z: number; id: number } | null = null;
     let bd = range;
     for (const e of this.enemies) {
-      if (e.hp <= 0 || e.id === skip) continue;
+      if (e.hp <= 0 || e.id === skip || beyond(e.x - x, e.z - z, bd + e.r)) continue;
       const d = Math.hypot(e.x - x, e.z - z) - e.r;
       if (d < bd) {
         bd = d;
@@ -717,7 +728,7 @@ export class Sim {
     }
     // Stragglers catch a lift round to where the action is.
     for (const e of this.enemies) {
-      if (Math.hypot(e.x - this.x, e.z - this.z) > 47) {
+      if ((e.x - this.x) ** 2 + (e.z - this.z) ** 2 > 47 * 47) {
         const p = this.edge();
         e.x = e.px = p.x;
         e.z = e.pz = p.z;
@@ -729,6 +740,17 @@ export class Sim {
   private stepEnemies(dt: number): void {
     const g = this.ground;
     const high = this.airborne && (this.vy > 0 || this.y - g.height(this.x, this.z) > 0.7);
+    const drag = Math.exp(-6 * dt);
+    let me: Enemy;
+    let sx = 0;
+    let sz = 0;
+    const elbow = (o: Enemy, od: number): void => {
+      if (o === me) return;
+      const push = (me.r + o.r - od) / (od + 0.05);
+      const w = o.r > me.r * 1.5 ? 2 : o.r * 1.5 < me.r ? 0.15 : 1;
+      sx += (me.x - o.x) * push * w;
+      sz += (me.z - o.z) * push * w;
+    };
     for (const e of this.enemies) {
       if (e.kind === 'guide') this.near(e.x, e.z, 7, (o) => { if (o.kind === 'tourist' || o.kind === 'walker') o.hurry = 0.4; });
     }
@@ -822,16 +844,9 @@ export class Sim {
       }
 
       // Elbows.
-      let sx = 0;
-      let sz = 0;
-      this.near(e.x, e.z, e.r * 0.9, (o, od) => {
-        if (o === e) return;
-        const push = (e.r + o.r - od) / (od + 0.05);
-        const w = o.r > e.r * 1.5 ? 2 : o.r * 1.5 < e.r ? 0.15 : 1;
-        sx += (e.x - o.x) * push * w;
-        sz += (e.z - o.z) * push * w;
-      });
-      const drag = Math.exp(-6 * dt);
+      me = e;
+      sx = sz = 0;
+      this.near(e.x, e.z, e.r * 0.9, elbow);
       e.kx *= drag;
       e.kz *= drag;
       const cap = 4.5 / Math.max(4.5, Math.hypot(sx, sz) * 6);
@@ -842,6 +857,7 @@ export class Sim {
         for (const o of this.place.obstacles) {
           const ox = e.x - o.x;
           const oz = e.z - o.z;
+          if (beyond(ox, oz, o.r + e.r)) continue;
           const od = Math.hypot(ox, oz);
           if (od < o.r + e.r && od > 1e-4) {
             e.x = o.x + (ox / od) * (o.r + e.r);
@@ -943,11 +959,18 @@ export class Sim {
   private stepOats(dt: number): void {
     const reach = HAGGIS.pickup * (1 + 0.4 * this.passive('sporran'));
     const bonus = this.passive('sporran') >= 3 ? 1.2 : 1;
+    const drag = Math.exp(-2.6 * dt);
     let n = 0;
     for (const o of this.oatsOut) {
       o.t += dt;
       const dx = this.x - o.x;
       const dz = this.z - o.z;
+      // Most of them are lying still, out of reach.
+      if (!o.pulled && o.t >= 4 && beyond(dx, dz, reach)) {
+        o.vx = o.vz = 0;
+        this.oatsOut[n++] = o;
+        continue;
+      }
       const d = Math.hypot(dx, dz) || 1;
       if (!o.pulled && d < reach && o.t > 0.25) o.pulled = true;
       if (o.pulled) {
@@ -956,7 +979,6 @@ export class Sim {
         o.vz = (dz / d) * s;
       } else if (o.t < 4) {
         // Oats roll downhill, so the glens fill up.
-        const drag = Math.exp(-2.6 * dt);
         o.vx = o.vx * drag - this.ground.gradX(o.x, o.z) * 14 * dt;
         o.vz = o.vz * drag - this.ground.gradZ(o.x, o.z) * 14 * dt;
       } else o.vx = o.vz = 0;

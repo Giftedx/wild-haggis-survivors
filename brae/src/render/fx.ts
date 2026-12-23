@@ -1,6 +1,13 @@
 /** Sparks, dust, embers and everything in flight. */
 import * as THREE from 'three';
 
+/** Sends the graphics card only the first `n`, not the room kept for more. */
+export function send(a: THREE.BufferAttribute, n: number): void {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+}
+
 const MAX = 2400;
 export class Particles {
   readonly points: THREE.Points;
@@ -52,10 +59,11 @@ export class Particles {
     this.i = (i + 1) % MAX;
     this.lo = Math.min(this.lo, i);
     this.hi = Math.max(this.hi, i + 1);
-    this.pos.set([x, y, z], i * 3);
-    this.vel.set([vx, vy, vz, fall], i * 4);
+    const { pos, vel, inf } = this;
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    vel[i * 4] = vx; vel[i * 4 + 1] = vy; vel[i * 4 + 2] = vz; vel[i * 4 + 3] = fall;
     this.c.set(hex).toArray(this.col, i * 3);
-    this.inf.set([this.time.value, life, size], i * 3);
+    inf[i * 3] = this.time.value; inf[i * 3 + 1] = life; inf[i * 3 + 2] = size;
   }
   burst(n: number, x: number, y: number, z: number, speed: number, up: number, fall: number, life: number, size: number, colors: readonly number[]): void {
     for (let i = 0; i < n; i++) {
@@ -84,9 +92,7 @@ export class Swarm {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
   private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
-  private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly cap: number;
   constructor(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow = false) {
@@ -99,13 +105,12 @@ export class Swarm {
   begin(): void { this.n = 0; }
   put(x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy = sx, sz = sx): void {
     if (this.n >= this.cap) return;
-    this.q.setFromEuler(this.e.set(rx, ry, rz));
-    this.m.compose(this.p.set(x, y, z), this.q, this.s.set(sx, sy, sz));
+    this.m.makeRotationFromEuler(this.e.set(rx, ry, rz)).scale(this.s.set(sx, sy, sz)).setPosition(x, y, z);
     this.mesh.setMatrixAt(this.n++, this.m);
   }
   end(): void {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.n) send(this.mesh.instanceMatrix, this.n);
   }
 }

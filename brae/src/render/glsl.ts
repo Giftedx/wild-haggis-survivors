@@ -17,7 +17,7 @@ float vnoise(vec2 p){
 float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.7)*0.29 + vnoise(p*4.31+3.1)*0.16; }
 `;
 
-/** What grows where. Ground and grass share it, so they never disagree. */
+/** What grows where. Only the bake runs this: see bake.ts. */
 export const MOOR = /* glsl */ `
 ${NOISE}
 uniform float uWinter;
@@ -42,7 +42,7 @@ vec3 moorColor(vec2 p, float h, float slope){
 }
 `;
 
-/** Light painted onto the ground: your contour, the lap so far, blasts and fire. */
+/** Light painted onto the ground: your contour, the lap so far, blasts and fire. Each list is packed from the front, so the first gap ends it. */
 export const PAINT = /* glsl */ `
 uniform vec4 uPlay;      // x, y, z, stride
 uniform vec4 uHill;      // x, z, radius, on-hill 0..1
@@ -76,24 +76,24 @@ vec3 paint(vec3 w, float slope){
     c += ${lin(0xffe2a0)} * smoothstep(0.16, 0.05, off) * ahead * near * 0.16;
   }
   for (int i = 0; i < 8; i++) {
-    if (uWaves[i].w <= 0.0) continue;
+    if (uWaves[i].w <= 0.0) break;
     float d = length(w.xz - uWaves[i].xy) - uWaves[i].z;
     c += uWaveCol[i] * uWaves[i].w * (smoothstep(0.55, 0.0, abs(d)) * 1.6 + smoothstep(-5.0, 0.0, d) * step(d, 0.0) * 0.35);
   }
   for (int i = 0; i < 12; i++) {
-    if (uFires[i].w <= 0.0) continue;
+    if (uFires[i].w <= 0.0) break;
     float d = length(w.xz - uFires[i].xy) / uFires[i].z;
     float flick = 0.8 + 0.2*sin(uTime*13.0 + float(i)*2.0 + w.x*2.0);
     c += (${lin(0xff7a1e)} * smoothstep(1.05, 0.55, d) * 1.5 + ${lin(0xff5a10)} * exp(-d*d*0.7) * 0.5) * uFires[i].w * flick;
   }
   for (int i = 0; i < 4; i++) {
-    if (uRings[i].w <= 0.0) continue;
+    if (uRings[i].w <= 0.0) break;
     vec2 q = w.xz - uRings[i].xy;
     float d = length(q) - uRings[i].z + sin(atan(q.y, q.x)*23.0 + uRings[i].z)*0.16;
     c += ${lin(0x7fe4ff)} * uRings[i].w * (smoothstep(0.75, 0.1, abs(d))*2.4 + smoothstep(-3.0, 0.0, d)*step(d, 0.0)*0.5);
   }
   for (int i = 0; i < 12; i++) {
-    if (uMarks[i].w <= 0.0) continue;
+    if (uMarks[i].w <= 0.0) break;
     float d = length(w.xz - uMarks[i].xy) / uMarks[i].w;
     c += ${lin(0x2f8cff)} * (smoothstep(0.12, 0.02, abs(d - 1.0))*2.0 + step(d, uMarks[i].z)*0.6);
   }

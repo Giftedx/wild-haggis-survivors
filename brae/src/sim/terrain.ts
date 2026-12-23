@@ -122,6 +122,8 @@ export function rawHeight(place: Place, x: number, z: number): number {
   for (const hill of place.hills) {
     const dx = x - hill.x;
     const dz = z - hill.z;
+    // Most of the moor is nowhere near most of its hills.
+    if (dx * dx + dz * dz > (hill.r * 1.11) ** 2) continue;
     const d = Math.hypot(dx, dz);
     if (d > hill.r * 1.1) continue;
     const t = d / hillRadius(hill, Math.atan2(dz, dx));
@@ -135,6 +137,7 @@ export function rawHeight(place: Place, x: number, z: number): number {
   if (place.winter) y = Math.max(y, WATER_Y);
   // The rim: bigger hills all round, too steep to be part of the moor.
   const dw = Math.hypot(x, z);
+  if (dw < WORLD_R - 4) return y;
   const ang = Math.atan2(z, x);
   const rim = 24 + 7 * Math.sin(ang * 5 + 1) + 5 * Math.sin(ang * 11);
   y += smooth(WORLD_R - 4, WORLD_R + 44, dw) * rim;

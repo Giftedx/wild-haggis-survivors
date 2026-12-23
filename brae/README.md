@@ -18,8 +18,18 @@ Run these from this folder.
 - `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins`, and `dreich` for a hard day
 - `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
+- `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
 - `npm run build:page` for the whole game as one HTML file in `dist-page/`
+
+## Keeping it quick
+
+- The colour of the ground is worked out once, when a moor is built, and drawn into a big picture (`src/render/bake.ts`). Every frame after that just looks it up.
+- Grass isn't stored anywhere. Each tuft works out its own place from its number, and only the squares of moor in sight are drawn. It is lit at the corners of each blade.
+- Glow and grading are our own short chain of passes (`src/render/post.ts`), not the Three.js composer.
+- Every shader is built behind the title, the boss's too. If one is built during a run, the game stutters. `npm run speed` counts those.
+- On "auto", `src/ui/pace.ts` steps the picture down when frames run long, and remembers where it settled. On a fixed 30 frames a second it leaves the picture alone.
+- Nothing is drawn while a card choice or the pause screen is up.
 
 ## Layout
 
