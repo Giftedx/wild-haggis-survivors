@@ -1484,7 +1484,8 @@ export class Sim implements Runner {
       const d = Math.hypot(dx, dz) || 1;
       if (!o.pulled && d < reach && o.t > 0.25) o.pulled = true;
       if (o.pulled) {
-        const s = 11 + this.topSpeed + o.t * 2;
+        // The longer it has lain, the faster it comes. It stops at his feet, or it would go to and fro past him.
+        const s = Math.min(11 + this.topSpeed + o.t * 2, (d - 0.5) / dt);
         o.vx = (dx / d) * s;
         o.vz = (dz / d) * s;
       } else if (this.wet(o.x, o.z) && this.place.tidal) {
