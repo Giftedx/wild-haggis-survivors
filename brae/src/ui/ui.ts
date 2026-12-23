@@ -86,6 +86,9 @@ const BOSS: Record<BossKind, { name: string; due: string; it: string; won: strin
   cailleach: { name: 'The Cailleach', due: 'Cailleach in', it: 'the Cailleach comes', won: 'You thawed the winter', icon: CRONE_ICON },
 };
 
+/** What a Claude page lends the game, when it is running in one. */
+interface Host { use(name: 'downloads'): Promise<{ save(file: { filename: string; data: Blob }): Promise<unknown> } | null> }
+
 export class Ui {
   readonly root: HTMLElement;
   private readonly hud = el('div', 'hud');
@@ -680,8 +683,21 @@ export class Ui {
     pic.append(card);
     body.prepend(pic);
     const keep = el('button', 'btn plain', this.touch && 'share' in navigator ? 'Send postcard' : 'Save postcard');
-    keep.onclick = () => card.toBlob((b) => {
+    // Inside a Claude page only Claude can save a file, and the button goes if it can't.
+    const host = (window as { claude?: Host }).claude;
+    const saver = host?.use('downloads').catch(() => null);
+    saver?.then((d) => { keep.hidden = !d; });
+    if (saver) keep.textContent = 'Save postcard';
+    keep.onclick = () => card.toBlob(async (b) => {
       if (!b) return;
+      if (saver) {
+        const name = 'wild-haggis.jpg';
+        await (await saver)?.save({ filename: name, data: b }).then(
+          () => { keep.textContent = 'Saved'; },
+          (e: { code?: string }) => { if (e?.code !== 'declined') keep.textContent = 'Couldn’t save'; },
+        );
+        return;
+      }
       const file = new File([b], 'wild-haggis.jpg', { type: 'image/jpeg' });
       if (this.touch && navigator.canShare?.({ files: [file] })) {
         navigator.share({ files: [file] }).catch(() => { /* changed their mind */ });
