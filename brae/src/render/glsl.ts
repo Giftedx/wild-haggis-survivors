@@ -140,8 +140,9 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
       float fade = smoothstep(0.0, 0.14, ang);
       float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
       c += done0 * band * done * fade * near * 1.35;
-      float ahead = 1.0 - done;
-      float ch = fract((ang + off*0.9/max(rho,1.0))*max(3.0, floor(rho*0.62)) - uTime*1.15);
+      // As many arrows as his own ring has room for, so that no arrow is cut in two.
+      float ahead = 1.0 - done, many = max(3.0, length(at.xz - hill.xy)*0.62);
+      float ch = fract((ang + off*0.9/max(rho,1.0))*many - uTime*1.15);
       float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
       c += ahead0 * chev * ahead * near * lap.z * 0.8;
       c += ahead0 * smoothstep(0.16, 0.05, off) * ahead * near * 0.16;

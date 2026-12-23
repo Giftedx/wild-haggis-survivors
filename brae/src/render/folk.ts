@@ -17,6 +17,8 @@ interface Part { geo: THREE.BufferGeometry; color: number; limb?: [number, numbe
 
 /** `sort` leaves out the hats of everybody else. */
 function build(parts: Part[], sort = 0): THREE.BufferGeometry {
+  // Darker towards the feet, as anything is that stands in grass. Not for what rolls, which has no feet.
+  const stands = !parts.some((p) => (p.geo.computeBoundingBox(), p.geo.boundingBox!.min.y < -0.3));
   const out = parts.filter((p) => (p.only ?? sort) === sort).map((p) => {
     // Corners stay shared, so each is worked out once and not once for every face that meets there. In a crowd that is most of the cost.
     const g = p.geo;
@@ -27,8 +29,9 @@ function build(parts: Part[], sort = 0): THREE.BufferGeometry {
     const col = new Float32Array(n * 4);
     const limb = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
+      const k = stands ? 0.6 + 0.4 * Math.min(1, Math.max(0, g.attributes.position!.getY(i) / 1.15)) : 1;
       // Half way between painted and tinted is skin, which comes in every shade.
-      col.set([c.r, c.g, c.b, p.tint ? 1 : p.color === SKIN ? 0.5 : 0], i * 4);
+      col.set([c.r * k, c.g * k, c.b * k, p.tint ? 1 : p.color === SKIN ? 0.5 : 0], i * 4);
       limb.set(p.limb ?? [0, 0, 0, 0], i * 4);
     }
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 4));
@@ -43,6 +46,8 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number): 
 const tube = (a: number, b: number, h: number, x: number, y: number, z: number, n = 8): THREE.BufferGeometry => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
 
 const SKIN = 0xf2b08c;
+/** Two dots. It is all a face needs from here. */
+const eyes = (y: number, z: number, only?: number): Part[] => [-1, 1].map((s) => ({ geo: box(0.055, 0.085, 0.04, s * 0.105, y, z), color: 0x1c1418, only }));
 function legs(color: number, boot: number, w = 0.13): Part[] {
   return [-1, 1].flatMap((s): Part[] => {
     const limb: [number, number, number, number] = [0.62, 0, 0.75, s > 0 ? 0 : Math.PI];
@@ -68,6 +73,7 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
     ...arm(-1, 0xffffff, true), ...arm(1, 0xffffff, true),
     { geo: ball(0.25, 0, 1.56, 0.04), color: SKIN },
     { geo: ball(0.07, 0, 1.54, 0.29, 1, 1, 1, 5), color: 0xe0805f },
+    ...eyes(1.61, 0.265, 0), ...eyes(1.61, 0.265, 1), ...eyes(1.61, 0.265, 3),
     // A bucket hat.
     { geo: tube(0.4, 0.42, 0.05, 0, 1.68, 0.03, 10), color: 0xf6efdc, only: 0 },
     { geo: tube(0.22, 0.27, 0.2, 0, 1.78, 0.03, 10), color: 0xf6efdc, only: 0 },
@@ -97,6 +103,7 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
     ...arm(-1, 0xffffff, true, 0.4),
     { geo: tube(0.1, 0.12, 0.6, 0.42, 1.5, 0.05, 6), color: 0xffffff, tint: true },
     { geo: ball(0.27, 0, 1.7, 0.04), color: SKIN },
+    ...eyes(1.73, 0.3),
     { geo: tube(0.29, 0.29, 0.14, 0, 1.84, 0.02, 10), color: 0xd0263f },
     { geo: box(0.34, 0.04, 0.22, 0, 1.8, 0.3), color: 0xd0263f },
     { geo: tube(0.025, 0.025, 1.6, 0.42, 2.3, 0.05, 5), color: 0x3a3a3a },
@@ -122,6 +129,7 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
     { geo: tube(0.31, 0.44, 0.8, 0, 0.98, 0), color: 0xffffff, tint: true },
     { geo: box(0.62, 0.12, 0.6, 0, 0.82, 0), color: 0x4a2f1f },
     { geo: ball(0.25, 0, 1.58, 0.04), color: SKIN },
+    ...eyes(1.61, 0.28),
     { geo: ball(0.13, -0.09, 1.49, 0.25, 1.2, 0.5, 0.6, 6), color: 0xe08a3c },
     { geo: ball(0.13, 0.09, 1.49, 0.25, 1.2, 0.5, 0.6, 6), color: 0xe08a3c },
     { geo: ball(0.3, 0, 1.7, 0.02, 1, 0.72, 1.15), color: 0xffffff, tint: true },
@@ -164,6 +172,7 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
     ...[-1, 1].map((k): Part => ({ geo: tube(0.022, 0.022, 1.15, 0, 0, 0, 5).rotateX(0.25).translate(k * 0.44, 0.5, 0.22), color: 0xd8dde4, limb: [1.15, 0, 0.6, k > 0 ? Math.PI : 0] })),
     { geo: ball(0.25, 0, 1.57, 0.04), color: 0xf2a08c },
     { geo: ball(0.075, 0, 1.55, 0.3, 1, 1, 1, 5), color: 0xe05a4a },
+    ...eyes(1.62, 0.28),
     // A bobble hat, a hood, a beard and bunnet, or a head torch.
     { geo: ball(0.28, 0, 1.68, 0.0, 1, 0.8, 1), color: 0x2f6f8f, only: 0 },
     { geo: tube(0.29, 0.29, 0.1, 0, 1.65, 0.0, 10), color: 0xf6efdc, only: 0 },
@@ -234,6 +243,7 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
     ...arm(-1, SKIN, false, 0.8), ...arm(1, SKIN, false, 0.8),
     { geo: ball(0.25, 0, 1.54, 0.03), color: SKIN },
     { geo: ball(0.07, 0, 1.52, 0.28, 1, 1, 1, 5), color: 0xe0805f },
+    ...eyes(1.59, 0.27, 0), ...eyes(1.59, 0.27, 2), ...eyes(1.59, 0.27, 3),
     // A rubber ring and a swimming cap.
     { geo: new THREE.TorusGeometry(0.47, 0.15, 7, 14).rotateX(Math.PI / 2).translate(0, 0.86, 0), color: 0xffd23c, only: 0 },
     ...[0, 1, 2].map((k): Part => ({ geo: ball(0.155, Math.cos(k * 2.1) * 0.47, 0.87, Math.sin(k * 2.1) * 0.47, 1, 1.08, 1, 6), color: 0xe23b3b, only: 0 })),
