@@ -68,6 +68,9 @@ async function home(name, options) {
   await page.click('[name=open]');
   await page.click('text=Done');
   check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 6));
+  await page.click('text=Settings');
+  await page.keyboard.press('Escape');
+  check('Escape closes a sheet', await until(() => !document.querySelector('.sheet'), 3000));
   // Give Up a new key and see that the game listens to it and not the old one.
   if (!options.hasTouch) {
     await page.click('text=Settings');
@@ -87,6 +90,17 @@ async function home(name, options) {
   await page.click('.title .btn');
   check('Run starts a run', await until(() => brae.state === 'play' && brae.sim.time > 0.2));
   check('there is no link out during play', (await page.locator('a').count()) === 0);
+  if (!options.hasTouch) {
+    // A card can turn up with a key already down. He should set off again as soon as it is picked.
+    await page.keyboard.down('ArrowRight');
+    await page.evaluate(() => { brae.sim.oats = 999; });
+    check('enough oats brings the cards', await until(() => { if (brae.state !== 'offer') return false; brae.sim.oats = 0; return true; }));
+    await page.waitForTimeout(450);
+    await page.keyboard.press('Digit1');
+    await until(() => brae.state === 'play');
+    check('a key held through the cards still counts', await until(() => brae.sim.vx > 3, 5000));
+    await page.keyboard.up('ArrowRight');
+  }
 
   // Go once round the first hill, steering only with what a player has.
   const steer = options.hasTouch ? await thumb(page) : await keys(page);
@@ -146,7 +160,7 @@ async function home(name, options) {
   await page.waitForTimeout(450);
   check('the result has a way back to the bothy', await bothy());
   await shot('lost');
-  await page.click('text=Again');
+  await page.click('.sheet >> text=Again');
   check('Again starts clean', await until(() => brae.state === 'play' && brae.sim.time > 0.3 && brae.sim.level === 1 && brae.sim.stats.laps === 0));
 
   await page.evaluate(() => { brae.sim.time = 239.9; brae.sim.hp = brae.sim.maxHp = 1e6; });
@@ -259,7 +273,7 @@ async function detours(name, options) {
   await ready();
 
   // A full weapon and the thing that goes with it.
-  await page.evaluate(() => { const s = brae.sim; s.weapons.set('claymore', 5); s.passives.set('shortleg', 1); s.passives.set('kiltpin', 1); s.weapons.set('thistle', 4); s.offer = ['claymore', 'thistle', 'dram']; });
+  await page.evaluate(() => { const s = brae.sim; s.weapons.set('claymore', 5); s.passives.set('shortleg', 1); s.passives.set('kiltpin', 1); s.weapons.set('thistle', 4); s.offer = ['claymore', 'thistle', 'dram']; s.oats = -1e6; });
   check('a great weapon looks like one', await until(() => document.querySelector('.card.great')?.textContent.includes('The Big Birl')));
   await page.waitForTimeout(450);
   await shot('great');
@@ -393,7 +407,7 @@ async function dares(name, options) {
   await b.shot('dare-over');
   b.check('they are told who won', await b.get(() => /You lasted \d+ seconds? longer/.test(document.querySelector('.end').textContent) && document.querySelector('.end').textContent.includes('Dare them back')));
   b.check(`with the same haggis (${first.id})`, await b.page.evaluate((id) => brae.sim.breed.id === id, first.id));
-  await b.page.click('text=Again');
+  await b.page.click('.sheet >> text=Again');
   b.check('and can go again', await b.until(() => brae.state === 'play' && brae.sim.time > 0.6 && brae.view.rival));
   b.finish();
 
@@ -409,7 +423,7 @@ async function dares(name, options) {
   await c.get(() => { brae.sim.hp = brae.sim.maxHp = 1e6; brae.skip(12, 'sunwise'); });
   c.check('nobody runs with you the first time today', await c.get(() => !brae.view.rival));
   await over(c);
-  await c.page.click('text=Again');
+  await c.page.click('.sheet >> text=Again');
   c.check('your own ghost does the second', await c.until(() => brae.state === 'play' && brae.sim.time > 0.6 && brae.view.rival));
   c.finish();
 }

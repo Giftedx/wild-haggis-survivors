@@ -13,12 +13,13 @@ export function stepVisits(sim: Sim, dt: number): void {
   // --- Gran
   sim.pie = Math.max(0, sim.pie - dt);
   const { croft, stones } = sim.place;
-  if (sim.pie <= 0 && Math.hypot(sim.x - croft.x, sim.z - croft.z) < PIE.reach) {
+  // Not if you've no need of it. She'll keep it warm.
+  if (sim.pie <= 0 && sim.hp < sim.maxHp && Math.hypot(sim.x - croft.x, sim.z - croft.z) < PIE.reach) {
     sim.pie = PIE.every;
     sim.stats.pies++;
     sim.heal(sim.maxHp * PIE.heals);
     // She sees them off with the broom while you eat.
-    sim.waves.push({ x: sim.x, z: sim.z, r: 0.6, max: PIE.broom, speed: 22, damage: 20 + sim.level * 3, push: 20, kind: 'broom' });
+    sim.waves.push({ x: sim.x, z: sim.z, r: 0.6, max: PIE.broom, speed: 22, damage: 30 + sim.level * 4.5, push: 20, kind: 'broom' });
     sim.events.push({ t: 'gran', x: croft.x, z: croft.z });
   }
 

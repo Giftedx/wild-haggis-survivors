@@ -1,11 +1,15 @@
 /** The weapons. All of them fire themselves, and the hill gets a say in most of them. */
 import { GREAT } from './data.ts';
+import { bossSpot } from './bosses.ts';
 import { beyond } from './sim.ts';
 import type { Sim } from './sim.ts';
 
 /** Where along a blade it bites. */
 const SHORT = [0.55, 1] as const;
 const LONG = [0.35, 0.68, 1] as const;
+
+/** The first goes straight at them, and the rest open out either side of it. */
+const fan = (i: number, gap: number): number => Math.ceil(i / 2) * (i % 2 ? gap : -gap);
 
 const by = (level: number, ...values: number[]): number => values[Math.min(values.length, level) - 1]!;
 
@@ -35,7 +39,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
     if (target) {
       const n = by(thistle, 1, 2, 2, 4, 5, 6);
       const a = Math.atan2(target.z - sim.z, target.x - sim.x);
-      for (let i = 0; i < n; i++) dart(sim, sim.x, sim.z, a + (i - (n - 1) / 2) * (thistle >= GREAT ? 0.4 : 0.16), thistle, thistle >= 5 ? 1 : 0, -1);
+      for (let i = 0; i < n; i++) dart(sim, sim.x, sim.z, a + (thistle >= GREAT ? fan(i, 0.36) : (i - (n - 1) / 2) * 0.16), thistle, thistle >= 5 ? 1 : 0, -1);
       sim.events.push({ t: 'dart', x: sim.x, z: sim.z, v: n });
     } else sim.wait.thistle = 0.1;
   }
@@ -89,7 +93,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
         sim.near(e.x, e.z, 2.5, () => c++);
         if (c > most) { most = c; best = e; }
       }
-      if (!best && sim.boss && sim.bossGap(sim.x, sim.z) < 13) best = sim.boss;
+      if (!best && sim.boss && sim.bossGap(sim.x, sim.z) < 13) best = bossSpot(sim.boss, sim.x, sim.z);
       if (!best) continue;
       thrown++;
       sim.bottles.push({ x0: sim.x, z0: sim.z, y0: sim.y + 1.2, x1: best.x + sim.rng.range(-0.8, 0.8), z1: best.z + sim.rng.range(-0.8, 0.8), t: 0, time: 0.62 });
@@ -130,10 +134,10 @@ export function stepWeapons(sim: Sim, dt: number): void {
       const a = Math.atan2(target.z - sim.z, target.x - sim.x);
       const n = shinty >= GREAT ? 2 + sim.lit.filter(Boolean).length : shinty >= 5 ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        const b = a + (i - (n - 1) / 2) * 0.7;
+        const b = a + fan(i, 0.5);
         sim.balls.push({
           x: sim.x, y: sim.y + 0.5, z: sim.z, vx: Math.cos(b) * 19, vz: Math.sin(b) * 19, life: 1.1,
-          damage: by(shinty, 15, 15, 16, 24, 26) * sim.might, bounces: by(shinty, 3, 5, 5, 7, 14, 9), last: -1,
+          damage: by(shinty, 15, 15, 16, 24, 26) * sim.might, bounces: by(shinty, 3, 5, 5, 7, 14, 14), last: -1,
         });
       }
       sim.events.push({ t: 'skelp', x: sim.x, z: sim.z });
@@ -277,6 +281,12 @@ function seek(sim: Sim, p: Sim['darts'][number]): void {
     bx = e.x;
     bz = e.z;
   });
+  if (sim.boss && sim.bossGap(p.x, p.z) < Math.min(best, 5.5)) {
+    const at = bossSpot(sim.boss, p.x, p.z);
+    best = 0;
+    bx = at.x;
+    bz = at.z;
+  }
   if (best === Infinity) return;
   const a = Math.atan2(p.vz, p.vx);
   let turn = Math.atan2(bz - p.z, bx - p.x) - a;
@@ -312,7 +322,7 @@ function stepDogs(sim: Sim, dt: number, level: number): void {
       }
       dog.prey = prey?.id ?? -1;
     }
-    const boss = !prey && dog.wait <= 0 && sim.boss && sim.bossGap(sim.x, sim.z) < 12 ? sim.boss : null;
+    const boss = !prey && dog.wait <= 0 && sim.boss && sim.bossGap(sim.x, sim.z) < 12 ? bossSpot(sim.boss, dog.x, dog.z) : null;
     if (prey) { tx = prey.x; tz = prey.z; }
     else if (boss) { tx = boss.x; tz = boss.z; }
     const dx = tx - dog.x;
@@ -336,7 +346,7 @@ function stepDogs(sim: Sim, dt: number, level: number): void {
     const an = Math.hypot(ax, az) || 1;
     if (prey) sim.hit(prey, bite, (ax / an) * 11, (az / an) * 11, 'collie');
     else sim.hitBoss(bite, 'collie');
-    if (level >= 5) sim.waves.push({ x: dog.x, z: dog.z, r: 0.4, max: 3.4, speed: 16, damage: bite * 0.4, push: 11, kind: 'pipes' });
+    if (level >= 5) sim.waves.push({ x: dog.x, z: dog.z, r: 0.4, max: 3.4, speed: 16, damage: bite * 0.8, push: 11, kind: 'pipes' });
     sim.events.push({ t: 'bark', x: dog.x, z: dog.z });
     dog.prey = -1;
     dog.wait = by(level, 0.5, 0.5, 0.45, 0.3, 0.28) * sim.haste;

@@ -124,6 +124,12 @@ export class Ui {
   /** Which side the hill goes on. */
   private hand = 'right';
   private keys: Keys = KEYS;
+  /** Never been out before, so say a bit more. */
+  private fresh = false;
+  /** Playing with a gamepad. */
+  pad = false;
+  /** What Escape does with the sheet that is open. Null if it has to be answered. */
+  back: (() => void) | null = null;
   touch = matchMedia('(pointer: coarse)').matches;
   /** Where the ghost is, if there is one. */
   rival: { x: number; z: number } | null = null;
@@ -140,7 +146,7 @@ export class Ui {
       <div class="boss" data-p="boss" hidden><span data-p="bossname"></span><div><i data-p="bossbar"></i></div></div>
       <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
       <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b data-p="ram"></b></div></div>
-      <div class="say" data-p="say" role="status" aria-live="polite"></div>
+      <div class="say" data-p="say" role="status" aria-live="polite"><span data-p="said"></span></div>
       <div class="arrow" data-p="arrow" hidden></div>
       <div class="note" data-p="note" role="status"></div>
       <div class="stick" data-p="stick" hidden><i></i></div>`;
@@ -157,6 +163,8 @@ export class Ui {
       e.preventDefault();
       this.onLeap();
     });
+    // Voice control, switches and screen readers click without ever pressing.
+    leap.addEventListener('click', (e) => { if (e.detail === 0) this.onLeap(); });
     this.p.leap = leap;
     this.hud.append(leap);
     // The page comes with the title already on it. It goes when the first real sheet opens.
@@ -184,10 +192,12 @@ export class Ui {
     if (prop === 'text') this.p[k]!.textContent = v;
     else if (prop === 'class') this.p[k]!.className = v;
     else if (prop === 'hidden') this.p[k]!.hidden = v === '1';
+    else if (prop === 'data') this.p[k]!.dataset.at = v;
     else this.p[k]!.style.setProperty(prop, v);
   }
 
-  begin(sim: Sim): void {
+  begin(sim: Sim, fresh = false): void {
+    this.fresh = fresh;
     this.speech.hush();
     this.looked = -9;
     this.set('note', 'class', 'note');
@@ -226,13 +236,15 @@ export class Ui {
     const boss = sim.boss?.kind;
     const left = sim.lit.filter((l) => !l).length;
     const { hand } = this;
-    if (e.t === 'tumble') this.tell(`t${Math.min(2, ++this.wrong)}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
+    // Said twice, unless he still hasn't been right round one. Then it's worth saying again.
+    if (e.t === 'tumble') this.tell(`t${++this.wrong < 3 || (sim.stats.laps === 0 && this.wrong % 2 === 0) ? this.wrong : 2}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
     else if (e.t === 'lap' && e.first && left > 0 && !sim.boss) {
       const name = sim.hills[e.hill]!.name;
       this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Every fire makes you hit harder. Five to go.` : `${name} is lit. ${left} to go.`, 3.4, true);
     } else if (e.t === 'warden') this.tell(`w${sim.time | 0}`, this.told.has('warden') ? `They’re after the fire on ${mid(sim.hills[e.hill]!.name)}.` : `Health and Safety! They’re after the fire on ${mid(sim.hills[e.hill]!.name)}. Stop the one in the blue ring.`, this.told.has('warden') ? 3 : 4.8, true), this.told.add('warden');
     else if (e.t === 'doused') this.tell(`d${sim.time | 0}`, `${sim.hills[e.hill]!.name} is out. Once round lights it again.`, 3.4, true);
     else if (e.t === 'saved') this.tell(`s${sim.time | 0}`, 'That’s them told. The fire’s safe.', 2.6, true);
+    else if (e.t === 'oat' && !e.food) { if (this.fresh && sim.level === 1) this.tell('oats', 'Oats! They fill the yellow line up top. Fill it and you get to pick a card.', 4.6); }
     else if (e.t === 'pie') this.tell('pie', 'Gran’s got a pie out. It’s on the map if you’re needing it.', 4);
     else if (e.t === 'gran') this.tell(`g${sim.stats.pies}`, sim.stats.pies === 1 ? '“Get that down ye. I’ll see to this lot.”' : '“Another? Ye’re wasting away.”', 3.2, true);
     else if (e.t === 'piece') this.tell('piece', 'Lucky you had a piece in your pocket.', 3, true);
@@ -278,7 +290,7 @@ export class Ui {
     this.noteLeft = 5.5;
   }
 
-  frame(sim: Sim, dt: number, time: number, boss: { x: number; y: number; hidden: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null, where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+  frame(sim: Sim, dt: number, time: number, mark: { x: number; y: number; hidden: boolean; hill?: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null, where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     this.speech.frame(sim, dt, where);
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
@@ -292,7 +304,9 @@ export class Ui {
     this.set('clock', 'class', sim.time > sim.bossAt - 30 ? 'clock late' : 'clock');
     this.set('clock', 'hidden', sim.boss ? '1' : '');
     this.set('due', 'text', BOSS[sim.next].due);
-    this.set('boss', 'hidden', sim.boss || (sim.chief && !sim.over) ? '' : '1');
+    const fight = sim.boss || (sim.chief && !sim.over);
+    this.set('boss', 'hidden', fight ? '' : '1');
+    this.set('say', 'data', fight ? 'low' : '');
     this.set('bossname', 'text', sim.boss ? BOSS[sim.boss.kind].name : sim.chief ? CHIEFS[sim.chief.kind].name : '');
     if (!sim.boss && sim.chief) {
       this.set('bossbar', 'transform', f(sim.chief.who.hp / sim.chief.max));
@@ -328,14 +342,15 @@ export class Ui {
       this.mapped = time;
       this.map.draw(sim, time, this.rival);
     }
-    this.set('arrow', 'hidden', boss?.hidden && !sim.over ? '' : '1');
-    if (boss?.hidden) {
-      const icon = sim.boss ? BOSS[sim.boss.kind].icon : STAR;
+    this.set('arrow', 'hidden', mark?.hidden && !sim.over ? '' : '1');
+    if (mark?.hidden) {
+      this.set('arrow', 'class', `arrow${mark.hill ? ' hill' : ''}`);
+      const icon = mark.hill ? CAIRN : sim.boss ? BOSS[sim.boss.kind].icon : STAR;
       if (this.was.get('icon') !== icon) { this.was.set('icon', icon); this.p.arrow!.innerHTML = icon; }
-      const a = Math.atan2(-boss.y * innerHeight, boss.x * innerWidth);
+      const a = Math.atan2(-mark.y * innerHeight, mark.x * innerWidth);
       if (time - this.looked > 1 || time < this.looked) {
         this.looked = time;
-        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .leap, .clock, .boss')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .leap, .clock, .boss, .say.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       }
       let k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
       // Come in along the same line till it's clear of everything else.
@@ -360,7 +375,7 @@ export class Ui {
       const n = this.queue.shift();
       if (n) {
         this.sayLeft = n.hold;
-        this.set('say', 'text', n.text);
+        this.set('said', 'text', n.text);
         this.set('say', 'class', 'say on');
       } else this.set('say', 'class', 'say');
     }
@@ -369,8 +384,9 @@ export class Ui {
   /** The first minute teaches by watching what you do, not by stopping you. */
   private coach(sim: Sim, dt: number): void {
     if (sim.over) return;
-    if (sim.time > 0.4) this.tell('move', this.touch ? 'Drag anywhere to run. Make for the light on the hill.' : `Run with ${moveKeys(this.keys)}. Make for the light on the hill.`, 4.5);
+    if (sim.time > 0.4) this.tell('move', `${this.pad ? 'Run with the left stick.' : this.touch ? 'Drag anywhere to run.' : `Run with ${moveKeys(this.keys)}.`} Make for the ${this.fresh ? 'nearest hill' : 'light on the hill'}.`, 4.5);
     if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
+    if (this.fresh && sim.stride > 0.35 && sim.stats.laps === 0) this.tell('bar', 'That’s your stride building. Get it past the mark and they bounce off you.', 4.2);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
     if (sim.place.tidal && sim.time > 14) this.tell('sand', 'Tide’s out for now. It’ll not stay out.', 3.6);
     if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
@@ -379,15 +395,31 @@ export class Ui {
     let close = 0;
     for (const e of sim.enemies) if (Math.abs(e.x - sim.x) < 3 && Math.abs(e.z - sim.z) < 3) close++;
     this.crowded = close >= 6 && sim.stride < 0.8 ? this.crowded + dt : 0;
-    if (this.crowded > 0.5) this.tell('leap', this.touch ? 'Hemmed in? Leap over them.' : `Hemmed in? ${this.keys.leap[1]} leaps over them.`, 3.2, true);
+    if (this.crowded > 0.5) this.tell('leap', this.pad ? 'Hemmed in? A leaps over them.' : this.touch ? 'Hemmed in? Leap over them.' : `Hemmed in? ${this.keys.leap[1]} leaps over them.`, 3.2, true);
   }
 
   // --- sheets --------------------------------------------------------------
   clear(): void {
+    this.back = null;
+    this.hud.inert = false;
     this.root.classList.remove('busy');
     this.layer.replaceChildren();
   }
-  private open(node: HTMLElement, focus?: HTMLElement): void {
+  private open(node: HTMLElement, focus?: HTMLElement, back: (() => void) | null = null): void {
+    this.back = back;
+    // Nothing behind a sheet can be reached with Tab, or read out.
+    this.hud.inert = true;
+    const box = node.querySelector('[role=dialog]');
+    if (box) {
+      box.setAttribute('aria-modal', 'true');
+      const [name, more] = [box.querySelector('h2')!, box.querySelector('header p, .offer > p, .hint')];
+      name.id = 'sheet-name';
+      box.setAttribute('aria-labelledby', name.id);
+      if (more) {
+        more.id = 'sheet-more';
+        box.setAttribute('aria-describedby', more.id);
+      }
+    }
     this.root.classList.add('busy');
     this.layer.replaceChildren(node);
     this.opened = performance.now();
@@ -400,6 +432,15 @@ export class Ui {
   step(by: number): void {
     const all = [...this.layer.querySelectorAll<HTMLElement>('button, input, select, a')];
     if (all.length) all[(all.indexOf(document.activeElement as HTMLElement) + by + all.length) % all.length]!.focus();
+  }
+  /** Left and right on a slider or a list change it. False if that isn't what has the focus. */
+  nudge(by: number): boolean {
+    const on = document.activeElement;
+    if (on instanceof HTMLInputElement && on.type === 'range') by > 0 ? on.stepUp(2) : on.stepDown(2);
+    else if (on instanceof HTMLSelectElement) on.selectedIndex = Math.max(0, Math.min(on.length - 1, on.selectedIndex + by));
+    else return false;
+    on.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
   press(): void {
     if (this.settled) (document.activeElement as HTMLElement | null)?.click();
@@ -452,7 +493,10 @@ export class Ui {
     if (o.onToday) add(row, 'today', 'btn plain', 'Today’s run', o.onToday);
     add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
     add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
-    box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : `${moveKeys(this.keys)} to run. ${this.keys.leap[1]} to leap.`) + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
+    const how = el('p', 'keys');
+    // As plain text: a key can be called < or &.
+    how.textContent = (this.pad ? 'Left stick to run. A to leap.' : this.touch ? 'Drag to run. Tap Leap to jump.' : `${moveKeys(this.keys)} to run, or hold the mouse. ${this.keys.leap[1]} to leap. A gamepad works too.`) + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '');
+    box.append(faces, line, where, row, how);
     t.append(box, bothy('btn plain bothy'));
     // Somebody who played the old one may well have come looking for it.
     const old = o.before ? oldGame('old') : null;
@@ -464,14 +508,13 @@ export class Ui {
     const veil = el('div', 'veil');
     const box = el('div', 'sheet panel list', `<h2>Gran’s list</h2><ul>${DEEDS.map((d) => `<li class="${done.includes(d.id) ? 'done' : ''}"><i>${done.includes(d.id) ? TICK_MARK : ''}</i><p><strong>${d.name}</strong>${d.gives}</p></li>`).join('')}</ul>`);
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Gran’s list');
     const row = el('div', 'row');
     const close = el('button', 'btn', 'Right you are');
     close.onclick = onClose;
     row.append(close);
     box.append(row);
     veil.append(box);
-    this.open(veil, close);
+    this.open(veil, close, onClose);
   }
 
   /** Same for everybody till midnight. */
@@ -484,7 +527,6 @@ export class Ui {
       <p class="twist"><strong>${twist.name}</strong>${twist.line}</p>
       <p class="hint">${best ? `Your best today: ${howItWent(best)}.` : 'You’ve not been out yet today.'}</p>`);
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Today’s run');
     const row = el('div', 'row');
     const go = el('button', 'btn', 'Run');
     go.onclick = o.onRun;
@@ -493,7 +535,7 @@ export class Ui {
     row.append(go, back);
     box.append(row);
     veil.append(box);
-    this.open(veil, go);
+    this.open(veil, go, o.onClose);
   }
 
   /** Somebody has sent you their ghost. Null if the link got broken on the way. */
@@ -501,7 +543,6 @@ export class Ui {
     const veil = el('div', 'veil');
     const box = el('div', 'sheet panel today');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'You’ve been dared');
     const row = el('div', 'row');
     const back = el('button', g ? 'btn plain' : 'btn', g ? 'Not now' : 'Right');
     back.onclick = o.onClose;
@@ -518,14 +559,13 @@ export class Ui {
     row.append(back);
     box.append(row);
     veil.append(box);
-    this.open(veil, row.firstElementChild as HTMLElement);
+    this.open(veil, row.firstElementChild as HTMLElement, o.onClose);
   }
 
   bargain(sim: Sim, onPick: (k: BargainKey) => void): void {
     const veil = el('div', 'veil');
     const box = el('div', 'offer stones', '<h2>The stones have an offer</h2>');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'A bargain with the standing stones');
     const cards = el('div', 'cards');
     for (const k of sim.bargain!) {
       const b = BARGAINS[k];
@@ -542,7 +582,6 @@ export class Ui {
     const veil = el('div', 'veil');
     const box = el('div', 'offer', `<h2>${sim.free ? 'One for nothing. Take your pick.' : `Level ${sim.level}. Take one.`}</h2>`);
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Choose an upgrade');
     const cards = el('div', 'cards');
     for (const k of sim.offer!) {
       const c = face(sim, k);
@@ -556,7 +595,7 @@ export class Ui {
       swap.onclick = () => { if (this.settled) onSwap(); };
       box.append(swap);
     }
-    if (!this.touch) box.append(el('p', '', 'Press 1, 2 or 3, or click.'));
+    if (!this.touch || this.pad) box.append(el('p', '', this.pad ? 'Pick with the stick. A takes it.' : 'Press 1, 2 or 3, or click.'));
     veil.append(box);
     this.open(veil, cards.firstElementChild as HTMLElement);
   }
@@ -573,7 +612,6 @@ export class Ui {
       <label>Picture <select name="detail">${([['auto', 'Automatic'], ['2', 'Best'], ['1', 'Lighter'], ['0', 'Fastest']] as const).map(([v, n]) => `<option value="${v}" ${v === s.detail ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       ${o.paused ? '' : `<label>Open every moor and haggis now <input type="checkbox" name="open" ${s.open ? 'checked' : ''}></label>`}`);
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', o.paused ? 'Paused' : 'Settings');
     const get = (n: string): HTMLInputElement => box.querySelector(`[name=${n}]`)!;
     box.oninput = () => o.onChange({ ...s, sound: +get('sound').value, music: +get('music').value, shake: get('shake').checked, calm: get('calm').checked, gentle: get('gentle').checked, big: get('big').checked, detail: get('detail').value as Settings['detail'], open: o.paused ? s.open : get('open').checked });
     const row = el('div', 'row');
@@ -602,7 +640,7 @@ export class Ui {
     if (out) row.append(out);
     box.append(row);
     veil.append(box);
-    this.open(veil, close);
+    this.open(veil, close, o.onClose);
   }
 
   /** What he is carrying, for a look while paused. */
@@ -619,7 +657,6 @@ export class Ui {
     const veil = el('div', 'veil');
     const box = el('div', 'sheet panel', '<h2>Keys</h2>');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Keys');
     const say = el('p', 'hint');
     say.setAttribute('aria-live', 'polite');
     const all = {} as Record<Job, HTMLButtonElement>;
@@ -664,7 +701,7 @@ export class Ui {
     box.append(say, row);
     veil.append(box);
     show();
-    this.open(veil, close);
+    this.open(veil, close, o.onClose);
   }
 
   end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; card: HTMLCanvasElement | null; onAgain: () => void; onTitle: () => void; onStay: (() => void) | null; dare: Ghost | null; link: string | null }): void {
@@ -692,7 +729,6 @@ export class Ui {
         <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Most in one go</dt><dd>${sim.stats.streak}</dd></div>
       </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Run over');
     const row = el('div', 'row');
     const again = el('button', 'btn', 'Again');
     again.onclick = () => { if (this.settled) o.onAgain(); };
@@ -769,6 +805,19 @@ export class Ui {
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, 'image/jpeg', 0.92);
     pic.append(keep);
+  }
+
+  /** It fell over before it got going. Most likely something odd in what was saved. */
+  stuck(onFresh: () => void): void {
+    const box = el('div', 'sorry', '<div><p>It tripped over its own legs on the way out the door.</p><p>Something saved in this browser may be the trouble. You can play without it, and nothing saved will be touched.</p></div>');
+    const row = el('div', 'row');
+    const go = el('button', 'btn', 'Play without it');
+    go.onclick = onFresh;
+    const retry = el('button', 'btn plain', 'Try again');
+    retry.onclick = () => location.reload();
+    row.append(go, retry, bothy('btn plain'));
+    box.firstElementChild!.append(row);
+    this.layer.replaceChildren(box);
   }
 
   sorry(): void {

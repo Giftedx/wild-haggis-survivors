@@ -54,14 +54,14 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   skier: { hp: 20, speed: 6, damage: 11, radius: 0.65, oats: 3, heft: 0.15, flies: false },
   snowman: { hp: 170, speed: 2.4, damage: 17, radius: 1.15, oats: 6, heft: 0.8, flies: false },
   snowball: { hp: 14, speed: 5, damage: 9, radius: 0.7, oats: 1, heft: 0.1, flies: false },
-  bather: { hp: 11, speed: 3.8, damage: 8, radius: 0.62, oats: 1, heft: 0, flies: false },
+  bather: { hp: 13, speed: 3.9, damage: 9, radius: 0.62, oats: 1, heft: 0, flies: false },
   gull: { hp: 7, speed: 6.6, damage: 7, radius: 0.5, oats: 1, heft: 0, flies: true },
   jet: { hp: 26, speed: 6, damage: 12, radius: 0.85, oats: 3, heft: 0.2, flies: false },
   partan: { hp: 120, speed: 3.1, damage: 18, radius: 1.3, oats: 8, heft: 0.8, flies: false },
 };
 
 export const BUS = {
-  hp: 7500,
+  hp: 9000,
   halfLength: 4.6,
   halfWidth: 1.6,
   damage: 26,
@@ -77,7 +77,7 @@ export const BUS = {
 
 /** The auld woman of winter. Not a villain. She just thinks it should be winter. */
 export const CAILLEACH = {
-  hp: 3600,
+  hp: 3800,
   radius: 1.7,
   damage: 20,
   speed: 4.4,
@@ -99,7 +99,7 @@ export const CAILLEACH = {
 
 /** From Orkney, and as long as the pier. It is no use at all on dry land. */
 export const WORM = {
-  hp: 5200,
+  hp: 7600,
   /** The head, then each of the humps behind it. */
   head: 1.7,
   hump: 1.15,
@@ -240,9 +240,13 @@ export const CARD_KEYS = Object.keys(CARDS) as CardKey[];
 
 /** Oats needed to go from `level` to the next. */
 export function oatsFor(level: number): number {
-  return Math.round(5 + level * 4.2 + level * level * 1.1);
+  // The first card comes soon, so you find out what the oats are for.
+  if (level === 1) return 6;
+  return Math.round(5 + level * 4.2 + level * level * 1.3);
 }
 
+/** They hang back till he has been round his first hill, though not for ever: `t` counts for no more than `calm` in the meantime. */
+export const MERCY = { calm: 24, until: 75, midges: 64 } as const;
 /** Folk arriving per second, `t` seconds in. */
 export function arrivals(t: number): number {
   return 0.8 + t * 0.02 + t * t * 0.00042;
@@ -327,8 +331,8 @@ export const HUNT_TIME = 60;
 export const CHIEF = { at: 150, later: 35, hp: 6, size: 1.75 } as const;
 export type ChiefKind = 'coo' | 'snowman' | 'partan';
 
-/** Staying out after you have won: how long till the next one turns up, and how much worse it all is for each you have beaten. */
-export const LATE = { every: 100, worse: 0.75, tough: 0.8, sting: 0.7 } as const;
+/** Staying out after you have won: how long till the next one turns up, and how much worse it all is for each you have beaten. `worst` and `wrath` are the most a crowd's and a boss's blows can grow. */
+export const LATE = { every: 100, worse: 0.75, tough: 0.8, sting: 0.7, worst: 3, wrath: 2.2 } as const;
 
 /** Bowl over this many in one go and folk will talk. */
 export const STREAK = 12;

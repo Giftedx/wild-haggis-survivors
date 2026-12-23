@@ -15,7 +15,8 @@ The common haggis has short legs on the right and long legs on the left. Run rou
 - **Places to go.** Gran leaves a pie on the step when you need mending. Go once round the standing stones and they offer one bargain a run, for a price.
 - **Today's run.** One haggis, one moor and one odd rule, the same for everybody till midnight where they are. It turns up on the title once something is ticked off Gran's list.
 - **Dare a pal.** Every result has a link in it. Whoever opens it gets the same moor, haggis and luck, with your ghost running beside them. The whole run is in the link itself, so nothing is stored anywhere. A second go at today's run is against your own best.
-- **Comfort.** Gentle going halves the hurt. Reduced flashing is on from the start. There are also larger text, keys you can change, shake and buzz off, and full screen.
+- **Your first go.** Till you have been once round a hill, or for the first 75 seconds, folk turn up slowly and the midges keep away. An arrow points to the nearest hill and a line at a time says what is what.
+- **Comfort.** Works with keys, touch or a gamepad, menus included. Gentle going halves the hurt. Reduced flashing is on from the start. There are also larger text, keys you can change, shake and buzz off, and full screen.
 - **Gran's list.** Twelve things to do. They open the other moors, the other haggis, two weapons, a card swap, a piece in your pocket, a harder day, and things to wear. Progress is kept in the browser under `brae.*`.
 
 ## Commands

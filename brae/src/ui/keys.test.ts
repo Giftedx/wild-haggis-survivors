@@ -18,18 +18,20 @@ describe('choosing keys', () => {
     expect(jobsOf(rebind(KEYS, 'leap', 'ArrowUp', 'ArrowUp')!).ArrowUp).toBe('leap');
   });
   it('keeps the menu keys, and Escape always pauses', () => {
-    for (const c of ['Escape', 'Tab', 'Enter', '']) expect(rebind(KEYS, 'leap', c, c)).toBeNull();
+    for (const c of ['Escape', 'Tab', 'Enter', 'ControlLeft', 'AltRight', 'Digit2', 'F5', '']) expect(rebind(KEYS, 'leap', c, c)).toBeNull();
     expect(jobsOf(rebind(KEYS, 'pause', 'KeyO', 'o')!).Escape).toBe('pause');
   });
   it('shows what is printed on the key, not where it sits', () => {
     expect(rebind(KEYS, 'up', 'KeyW', 'z')!.up[1]).toBe('Z');
     expect(rebind(KEYS, 'leap', 'ShiftLeft', 'Shift')!.leap[1]).toBe('Shift Left');
     expect(moveKeys(KEYS)).toBe('WASD or the arrow keys');
+    expect(moveKeys(rebind(KEYS, 'leap', 'ArrowUp', 'ArrowUp')!)).toBe('WASD');
   });
   it('mends a broken or doubled-up save', () => {
     expect(mend(null)).toEqual(KEYS);
     expect(mend({ up: 'nonsense' })).toEqual(KEYS);
     expect(mend({ up: ['KeyS', 'S'] })).toEqual(KEYS);
+    expect(mend({ leap: ['ControlLeft', 'Control'] })).toEqual(KEYS);
     expect(mend({ up: ['KeyI', 'I'] }).up[0]).toBe('KeyI');
   });
 });

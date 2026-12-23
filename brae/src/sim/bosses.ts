@@ -44,6 +44,16 @@ export function newBoss(sim: Sim, x: number, z: number, kind: BossKind = sim.pla
   };
 }
 
+/** The part of it closest to a point, for anything aiming at it. */
+export function bossSpot(b: Boss, x: number, z: number): { x: number; z: number } {
+  let best: { x: number; z: number } = b;
+  let least = Math.hypot(x - b.x, z - b.z) - WORM.head;
+  if (b.kind === 'worm') for (const h of b.humps) {
+    const d = Math.hypot(x - h.x, z - h.z) - WORM.hump;
+    if (d < least) { least = d; best = h; }
+  }
+  return { x: best.x, z: best.z };
+}
 export function bossGap(b: Boss, x: number, z: number): number {
   if (b.kind === 'cailleach') return Math.hypot(x - b.x, z - b.z) - CAILLEACH.radius;
   if (b.kind === 'worm') {
@@ -185,7 +195,7 @@ function stepBus(sim: Sim, b: Boss, dt: number): void {
   }
   if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) {
     if (!barge(sim, b, b.mode === 'beached') && Math.abs(b.speed) > 5 && sim.grace <= 0 && !(sim.airborne && sim.y > b.y + 2.6)) {
-      sim.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8) * (sim.dreich ? DREICH.sting : 1));
+      sim.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8) * sim.wrath);
       sim.grace = Math.max(sim.grace, 0.9);
     }
     // Solid either way.
@@ -267,7 +277,7 @@ function stepCailleach(sim: Sim, b: Boss, dt: number): void {
   b.z += Math.sin(b.heading) * b.speed * dt;
   b.y = g.height(b.x, b.z);
   if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) {
-    if (!barge(sim, b, b.thaw > 0) && sim.grace <= 0 && b.mode !== 'kneel' && !(sim.airborne && sim.y > b.y + 4)) sim.hurt(C.damage * (sim.dreich ? DREICH.sting : 1));
+    if (!barge(sim, b, b.thaw > 0) && sim.grace <= 0 && b.mode !== 'kneel' && !(sim.airborne && sim.y > b.y + 4)) sim.hurt(C.damage * sim.wrath);
     const gap = C.radius + HAGGIS.radius;
     sim.x = b.x + ((sim.x - b.x) / d) * gap;
     sim.z = b.z + ((sim.z - b.z) / d) * gap;
@@ -292,6 +302,8 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
   const hx = Math.cos(b.heading);
   const hz = Math.sin(b.heading);
   const ashore = (x: number, z: number): boolean => sim.ground.height(x, z) > sim.tide.y + 0.5;
+  // Swimming, it keeps off the sand, so a lap above the water is a lap it can only spit at.
+  const shallow = (x: number, z: number): boolean => sim.ground.height(x, z) > sim.tide.y + (b.mode === 'swim' ? -0.35 : 0.5);
   let want = 0;
   if (b.mode === 'beached') {
     if (!dry && sim.tide.y > 0) { b.mode = 'swim'; b.t = 1.6; }
@@ -329,7 +341,16 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
   // Never up on to the grass.
   const nx = b.x + hx * b.speed * dt;
   const nz = b.z + hz * b.speed * dt;
-  if (!ashore(nx, nz) || sim.ground.height(nx, nz) < sim.ground.height(b.x, b.z)) { b.x = nx; b.z = nz; }
+  if (!shallow(nx, nz) || sim.ground.height(nx, nz) < sim.ground.height(b.x, b.z)) { b.x = nx; b.z = nz; }
+  else {
+    // Along the shore and a little out to sea, rather than stopping dead with its nose on the sand.
+    const gx = sim.ground.gradX(b.x, b.z);
+    const gz = sim.ground.gradZ(b.x, b.z);
+    const n = Math.hypot(gx, gz) || 1;
+    const side = hx * -gz + hz * gx > 0 ? 1 : -1;
+    b.x += ((-gz * side - gx * 0.3) / n) * b.speed * dt;
+    b.z += ((gx * side - gz * 0.3) / n) * b.speed * dt;
+  }
   const out = Math.hypot(b.x, b.z);
   if (out > WORLD_R - 2) { b.x *= (WORLD_R - 2) / out; b.z *= (WORLD_R - 2) / out; }
   b.y = Math.max(sim.ground.height(b.x, b.z), sim.tide.y - 0.4);
@@ -355,7 +376,7 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
   const over = sim.airborne && sim.y > b.y + 1.5;
   if (over) return;
   if (!barge(sim, b, b.mode === 'beached') && sim.grace <= 0 && b.mode !== 'beached') {
-    sim.hurt(W.damage * (b.mode === 'charge' ? 1.3 : 1) * (sim.dreich ? DREICH.sting : 1));
+    sim.hurt(W.damage * (b.mode === 'charge' ? 1.3 : 1) * sim.wrath);
   }
   // Shoved off the nearest bit of it.
   let nearest = { x: b.x, z: b.z, r: W.head as number };
@@ -392,7 +413,7 @@ function attack(sim: Sim, b: Boss, d: number, angry: boolean): void {
 
 function stepFrost(sim: Sim, dt: number): void {
   const C = CAILLEACH;
-  const sting = sim.dreich ? DREICH.sting : 1;
+  const sting = sim.wrath;
   for (const r of sim.rings) {
     r.r += C.ringSpeed * dt;
     const d = Math.hypot(sim.x - r.x, sim.z - r.z);

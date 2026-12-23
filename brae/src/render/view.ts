@@ -815,8 +815,11 @@ export class View {
   /** Where the boss is on screen, for the arrow at the edge. */
   bossOnScreen(sim: Sim): { x: number; y: number; hidden: boolean } | null {
     const who = sim.boss ?? sim.chief?.who;
-    if (!who) return null;
-    const p = tmp.set(who.x, who.y + 2, who.z).project(this.camera);
+    return who ? this.toward(who.x, who.y + 2, who.z) : null;
+  }
+  /** Which way something is from the middle of the picture, and whether you can see it. */
+  toward(x: number, y: number, z: number): { x: number; y: number; hidden: boolean } {
+    const p = tmp.set(x, y, z).project(this.camera);
     const pad = BUS.halfLength * 0.02;
     // Behind the camera everything comes out the wrong way round.
     if (p.z > 1) return { x: -p.x, y: -p.y, hidden: true };

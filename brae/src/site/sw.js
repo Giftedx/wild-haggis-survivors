@@ -27,7 +27,14 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-const saved = async (key) => (await caches.open(CACHE)).match(key);
+// A browser that can't get at its own cache should still be able to play from the network.
+const saved = async (key) => {
+  try {
+    return await (await caches.open(CACHE)).match(key);
+  } catch {
+    return undefined;
+  }
+};
 
 async function page(request) {
   const kept = await saved(HOME);

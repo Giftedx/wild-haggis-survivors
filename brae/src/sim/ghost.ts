@@ -45,7 +45,8 @@ export class Trail {
   private x: number;
   private z: number;
   private readonly from: { seed: number; options: Partial<RunOptions> };
-  private gentle = false;
+  /** Has it been easy going at any point? */
+  gentle = false;
   constructor(sim: Sim, seed: number, options: Partial<RunOptions>) {
     this.from = { seed, options };
     this.x = Math.round(sim.x / UNIT);

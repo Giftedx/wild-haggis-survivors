@@ -22,7 +22,7 @@ export class Pace {
 
   /** `before` is the rung it ended on last time. Give it one better, in case that was a bad day. */
   constructor(usual: number, before: number | null) {
-    this.start = this.rung = Math.min(RUNGS.length - 1, Math.max(usual, (before ?? 0) - 1));
+    this.start = this.rung = Math.min(RUNGS.length - 1, Math.max(usual, (Number.isInteger(before) ? before! : 0) - 1));
   }
 
   settle(): void {

@@ -3,10 +3,10 @@
  * the state back. The browser draws it; the balance script plays it hundreds of
  * times without drawing anything.
  */
-import { bossGap, hitBoss, newBoss, stepBoss, thaw } from './bosses.ts';
+import { bossGap, bossSpot, hitBoss, newBoss, stepBoss, thaw } from './bosses.ts';
 import type { Boss } from './bosses.ts';
 import {
-  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, oatsFor, PASSIVE_MAX, PIE, PIECE, sting, STREAK, TICK, TIDE,
+  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, MERCY, oatsFor, PASSIVE_MAX, PIE, PIECE, sting, STREAK, TICK, TIDE,
   toughness, WARDEN, WEAPON_MAX, WEAPON_SLOTS, WIND,
 } from './data.ts';
 import type { BargainKey, Breed, BreedId, CardKey, ChiefKind, EnemyKind, PassiveKey, TwistKey, WeaponKey } from './data.ts';
@@ -51,6 +51,10 @@ export interface Enemy {
   az: number;
   /** Claymore grace, so one pass of the blade is one hit. */
   cut: number;
+  /** The same for being run into, so a blade in the way never saves them from his heid. */
+  bump: number;
+  /** Which go of his last sent them flying. Each counts once a go. */
+  tag: number;
   hurry: number;
   /** Speed of anything that slides rather than walks. */
   pace: number;
@@ -82,6 +86,10 @@ export interface Wave {
   damage: number;
   push: number;
   kind: 'lap' | 'pipes' | 'thump' | 'broom';
+  /** Has it had its first moment? Whatever is standing right in the middle is caught by that one. */
+  begun?: boolean;
+  /** From a fire he has only just been round. It doesn't reach a boss's heart twice. */
+  stale?: boolean;
 }
 export interface Dart { x: number; y: number; z: number; vx: number; vz: number; life: number; damage: number; splits: number; seen: number; seek: boolean }
 export interface Caber { x: number; y: number; z: number; vx: number; vz: number; life: number; damage: number; half: number; spin: number; seen: Set<number>; busAt: number }
@@ -224,6 +232,7 @@ export class Sim {
   free = false;
   /** Folk bowled over since he got up to speed. */
   roll = 0;
+  private go = 1;
   private rollEnds = 0;
   tide: Tide = { mode: 'out', t: TIDE.first, y: WATER_Y };
   /** Which way it is blowing, and how hard, right now. */
@@ -299,13 +308,21 @@ export class Sim {
     return Math.max(this.ground.height(x, z), this.tide.y - 0.55);
   }
 
+  /** How much harder bosses, nets and hail hit than on an ordinary first day. */
+  get wrath(): number {
+    return (this.dreich ? DREICH.sting : 1) * Math.min(LATE.wrath, 1 + 0.35 * this.beaten);
+  }
+
   /** At this much stride, folk bounce off. */
   get tilting(): boolean {
     return this.stride >= this.breed.ramAt;
   }
 
-  rollCards(): CardKey[] {
+  /** Three to pick from. Ones in `not` only come back if there is nothing else, or if they are great. */
+  rollCards(not: readonly CardKey[] = []): CardKey[] {
+    const spare = not.filter((k) => !this.ripe(k as WeaponKey));
     const open = CARD_KEYS.filter((k) => {
+      if (not.includes(k) && !this.ripe(k as WeaponKey)) return false;
       if (this.locked.includes(k) && this.levelOf(k) === 0) return false;
       if (CARDS[k].weapon) {
         const lv = this.weapons.get(k as WeaponKey) ?? 0;
@@ -323,6 +340,7 @@ export class Sim {
       while (i < open.length - 1 && (roll -= weights[i]!) > 0) i++;
       picks.push(open.splice(i, 1)[0]!);
     }
+    while (picks.length < 3 && spare.length > 0) picks.push(spare.shift()!);
     return picks;
   }
   /** At full strength, with the right thing to go with it. */
@@ -333,7 +351,7 @@ export class Sim {
   swap(): void {
     if (!this.offer || this.swaps <= 0) return;
     this.swaps--;
-    this.offer = this.rollCards();
+    this.offer = this.rollCards(this.offer);
   }
   strike(k: BargainKey): void {
     strike(this, k);
@@ -584,7 +602,7 @@ export class Sim {
         const lungs = 1 + 0.4 * this.passive('lungs');
         this.waves.push({
           x: this.x, z: this.z, r: 0.4, max: 2.8 + fall * 0.55 + this.stride * 1.6, speed: 20,
-          damage: (9 + fall * 4 + this.stride * 16) * lungs * this.might, push: 9, kind: 'thump',
+          damage: (14 + fall * 6 + this.stride * 24) * lungs * this.might, push: 9, kind: 'thump',
         });
         if (this.weapons.get('pipes') === GREAT) pibroch(this);
         this.events.push({ t: 'land', x: this.x, z: this.z, v: fall });
@@ -623,8 +641,8 @@ export class Sim {
     if (da < -Math.PI) da += Math.PI * 2;
     da *= this.breed.side;
     this.lapLast = a;
-    // Dancing on the summit doesn't count.
-    if (Math.hypot(this.x - hill.x, this.z - hill.z) < hill.r * 0.18) return;
+    // Dancing round the summit doesn't count.
+    if (Math.hypot(this.x - hill.x, this.z - hill.z) < hill.r * 0.32) return;
     this.lapAngle += da > 0 ? da : da * 3;
     if (this.lapAngle <= 0) {
       this.lapAngle = 0;
@@ -641,13 +659,14 @@ export class Sim {
     const hill = this.hills[i]!;
     const first = !this.lit[i];
     const cold = this.heat[i] === 0;
+    const stale = this.heat[i]! > 6.5;
     this.stats.laps++;
     this.lit[i] = true;
     this.heat[i] = 12;
     this.stride = Math.min(1, this.stride + 0.35);
     this.waves.push({
       x: hill.x, z: hill.z, r: 1, max: hill.r + 11, speed: 34,
-      damage: (cold ? 40 : 18) * (1 + this.level * 0.07) * this.might, push: 15, kind: 'lap',
+      damage: (cold ? 40 : 18) * (1 + this.level * 0.07) * this.might, push: 15, kind: 'lap', stale,
     });
     this.heal(first ? 22 : cold ? 7 : 2);
     if (first) {
@@ -659,7 +678,7 @@ export class Sim {
     // The fire calls in every oat on the hill.
     for (const o of this.oatsOut) if (Math.hypot(o.x - hill.x, o.z - hill.z) < hill.r + 6) o.pulled = true;
     this.events.push({ t: 'lap', hill: i, first, x: hill.x, z: hill.z });
-    goOut(this);
+    if (!stale) goOut(this);
     this.stats.best = Math.max(this.stats.best, this.lit.filter(Boolean).length);
     if (!this.moorWith && this.lit.every(Boolean)) {
       this.moorWith = true;
@@ -718,7 +737,7 @@ export class Sim {
         best = e;
       }
     }
-    if (this.boss && this.bossGap(x, z) < bd * 0.9) return { x: this.boss.x, z: this.boss.z, id: 0 };
+    if (this.boss && this.bossGap(x, z) < bd * 0.9) return { ...bossSpot(this.boss, x, z), id: 0 };
     return best;
   }
 
@@ -752,12 +771,20 @@ export class Sim {
 
   drop(x: number, z: number, value: number, food = false): void {
     if (!food && this.oatsOut.length > 320) {
-      const o = this.oatsOut[this.rng.int(this.oatsOut.length)]!;
-      if (!o.food) {
-        o.value += value;
+      // Enough lying about. Add it to whichever is closest, so what falls at your feet stays there.
+      let near: Oat | null = null;
+      let least = Infinity;
+      for (const o of this.oatsOut) {
+        const d = (o.x - x) ** 2 + (o.z - z) ** 2;
+        if (!o.food && !o.pulled && d < least) { least = d; near = o; }
+      }
+      if (near) {
+        near.value += value;
         return;
       }
     }
+    // Nobody wants a pie that has been out since Tuesday.
+    if (food && this.oatsOut.reduce((n, o) => n + (o.food ? 1 : 0), 0) >= 24) this.oatsOut.splice(this.oatsOut.findIndex((o) => o.food), 1);
     const a = this.rng.range(0, Math.PI * 2);
     const s = this.rng.range(1, 4);
     this.oatsOut.push({ x, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, value, t: 0, pulled: false, food });
@@ -792,7 +819,7 @@ export class Sim {
       id: this.nextId++, kind, x, y, z, px: x, py: y, pz: z,
       heading: Math.atan2(this.z - z, this.x - x),
       hp: def.hp * toughness(this.time) * (1 + LATE.tough * this.beaten) * (this.dreich ? DREICH.toughness : 1) * (this.twist === 'loaded' ? 1.2 : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
-      phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, hurry: 0, pace: def.speed, big: 1,
+      phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, bump: 0, tag: 0, hurry: 0, pace: def.speed, big: 1,
     };
     this.enemies.push(e);
     return e;
@@ -829,8 +856,11 @@ export class Sim {
     const plain: EnemyKind = winter ? 'walker' : tidal ? 'bather' : 'tourist';
     const flyer: EnemyKind = winter ? 'crow' : tidal ? 'gull' : 'midge';
     // It never lets up if you stay out.
-    this.due += arrivals(this.beaten ? Math.min(t, 420) : Math.min(t, BOSS_AT)) * (boss ? 0.42 : 1) * (this.dreich ? DREICH.arrivals : 1) * (this.hunt > 0 ? 2 : 1) * (this.twist === 'harvest' ? 1.2 : 1) * dt;
+    const lost = this.stats.laps === 0 && t < MERCY.until;
+    this.due += arrivals(this.beaten ? Math.min(t, 420) : Math.min(t, lost ? MERCY.calm : BOSS_AT)) * (boss ? 0.42 : 1) * (this.dreich ? DREICH.arrivals : 1) * (this.hunt > 0 ? 2 : 1) * (this.twist === 'harvest' ? 1.2 : 1) * dt;
     const big = this.twist === 'coos' ? 3 : 1;
+    // More big ones means fewer ordinary folk, not fewer of everything else.
+    const more = (winter ? 0.02 : tidal ? 0.024 : 0.022) * (t > (winter ? 110 : tidal ? 115 : 125) / big ? big - 1 : 0);
     const clouds = this.twist === 'midges';
     while (this.due >= 1) {
       this.due -= 1;
@@ -838,20 +868,20 @@ export class Sim {
       const roll = this.rng.next();
       if (winter) {
         if (t > 110 / big && roll < 0.02 * big) this.spawn('snowman', p.x, p.z);
-        else if (t > 80 && roll < 0.06) this.spawn('hunter', p.x, p.z);
-        else if (t > 50 && roll < 0.14) this.spawn('skier', p.x, p.z);
-        else if (t > (clouds ? 12 : 30) && roll < (clouds ? 0.3 : 0.2)) this.flock('crow', 4, p, 1.5);
+        else if (t > 80 && roll < 0.06 + more) this.spawn('hunter', p.x, p.z);
+        else if (t > 50 && roll < 0.14 + more) this.spawn('skier', p.x, p.z);
+        else if (t > (clouds ? 12 : 30) && roll < (clouds ? 0.3 : 0.2) + more) this.flock('crow', 4, p, 1.5);
         else this.spawn(plain, p.x, p.z);
       } else if (tidal) {
         const wet = this.tide.mode === 'in' || this.tide.mode === 'coming';
         if (t > 115 / big && roll < 0.024 * big) this.spawn('partan', p.x, p.z);
-        else if (t > 80 && roll < 0.065) this.spawn('hunter', p.x, p.z);
-        else if (t > 32 && roll < (wet ? 0.24 : 0.1)) this.spawn('jet', p.x, p.z);
-        else if (t > (clouds ? 12 : 34) && roll < (clouds ? 0.36 : 0.28)) this.flock('gull', 4, p, 1.5);
+        else if (t > 80 && roll < 0.065 + more) this.spawn('hunter', p.x, p.z);
+        else if (t > 32 && roll < (wet ? 0.24 : 0.1) + more) this.spawn('jet', p.x, p.z);
+        else if (t > (clouds ? 12 : 34) && roll < (clouds ? 0.36 : 0.28) + more) this.flock('gull', 4, p, 1.5);
         else this.spawn(plain, p.x, p.z);
       } else if (t > 125 / big && roll < 0.022 * big) this.spawn('coo', p.x, p.z);
-      else if (t > 80 && roll < 0.075) this.spawn('hunter', p.x, p.z);
-      else if (t > (clouds ? 12 : 38) && roll < (clouds ? 0.3 : 0.16)) this.flock('midge', 5, p, 1.5);
+      else if (t > 80 && roll < 0.075 + more) this.spawn('hunter', p.x, p.z);
+      else if (t > (clouds ? 12 : 38) && roll < (clouds ? 0.3 : 0.16) + more) this.flock('midge', 5, p, 1.5);
       else this.spawn(plain, p.x, p.z);
     }
     if (t > this.guideAt && !boss) {
@@ -864,7 +894,7 @@ export class Sim {
       this.wardenAt += WARDEN.every;
       this.sendWarden(plain);
     }
-    if (this.once(winter ? 'crows' : tidal ? 'gulls' : 'midges', 40)) {
+    if (this.once(winter ? 'crows' : tidal ? 'gulls' : 'midges', lost ? MERCY.midges : 40)) {
       for (let i = 0; i < (flyer === 'midge' ? 26 : 20); i++) {
         const p = this.edge(this.rng.range(-0.5, 0.5));
         this.spawn(flyer, p.x, p.z);
@@ -885,12 +915,12 @@ export class Sim {
         if (e) e.t = i * 0.3;
       }
     }
-    if (t >= (this.dawn ? this.dawn + CHIEF.later : CHIEF.at) && !this.said.has('chief') && !boss) {
+    if (t >= (this.dawn ? this.dawn + CHIEF.later : CHIEF.at) && !this.said.has('chief') && !boss && !this.chief) {
       this.said.add('chief');
       const p = this.edge();
       const kind: ChiefKind = winter ? 'snowman' : tidal ? 'partan' : 'coo';
       // There has to be room for this one.
-      if (this.enemies.length >= CROWD_MAX) this.enemies.pop();
+      this.shift();
       const who = this.spawn(kind, p.x, p.z);
       if (who) {
         who.big = CHIEF.size;
@@ -917,6 +947,13 @@ export class Sim {
     }
   }
 
+  /** Make room for one more, if there isn't any. Never by losing somebody who matters. */
+  private shift(): void {
+    if (this.enemies.length < CROWD_MAX) return;
+    let i = this.enemies.length - 1;
+    while (i >= 0 && (this.enemies[i] === this.warden?.who || this.enemies[i] === this.chief?.who)) i--;
+    if (i >= 0) this.enemies.splice(i, 1);
+  }
   /** Somebody in a hi-vis has seen your fires. */
   private sendWarden(plain: EnemyKind): void {
     // One he isn't already standing beside, or there is nothing to run for.
@@ -932,6 +969,7 @@ export class Sim {
       z = h.z + Math.sin(a) * WARDEN.from;
       if (Math.hypot(x, z) < WORLD_R - 3 && !this.ground.inWater(x, z)) break;
     }
+    this.shift();
     const who = this.spawn('guide', x, z);
     if (!who) return;
     this.warden = { who, hill, t: WARDEN.douse };
@@ -996,6 +1034,7 @@ export class Sim {
     else if ((this.rollEnds -= dt) <= 0 && this.roll > 0) {
       if (this.roll >= STREAK) this.events.push({ t: 'streak', n: this.roll });
       this.roll = 0;
+      this.go++;
     }
     const drag = Math.exp(-6 * dt);
     let me: Enemy;
@@ -1017,6 +1056,7 @@ export class Sim {
       e.px = e.x; e.py = e.y; e.pz = e.z;
       e.flash = Math.max(0, e.flash - dt);
       e.cut = Math.max(0, e.cut - dt);
+      e.bump = Math.max(0, e.bump - dt);
       e.hurry = Math.max(0, e.hurry - dt);
       e.t -= dt;
       const dx = this.x - e.x;
@@ -1147,18 +1187,21 @@ export class Sim {
       // Bump.
       if (d < e.r + HAGGIS.radius && !this.over && !((e.kind === 'crow' || e.kind === 'gull') && e.mode !== 'charge')) {
         if (this.tumble > 0) {
-          if (e.cut <= 0) {
-            e.cut = 0.4;
+          if (e.bump <= 0) {
+            e.bump = 0.4;
             const pow = HAGGIS.tumbleDamage * this.breed.tumble * (this.passive('boots') >= 3 ? 2 : 1) * (1 + this.level * 0.05) * this.might;
             this.hit(e, pow, (-dx / d) * 13, (-dz / d) * 13, 'tumble');
           }
         } else if (high && !def.flies) {
           // Sailed right over.
         } else if (this.tilting && !this.airborne) {
-          if (e.cut <= 0) {
-            e.cut = 0.35;
+          if (e.bump <= 0) {
+            e.bump = 0.35;
             this.stats.rams++;
-            this.stats.streak = Math.max(this.stats.streak, ++this.roll);
+            if (e.tag !== this.go) {
+              e.tag = this.go;
+              this.stats.streak = Math.max(this.stats.streak, ++this.roll);
+            }
             const sp = Math.hypot(this.vx, this.vz) || 1;
             this.hit(
               e, HAGGIS.ramDamage * (1 + this.level * 0.06) * this.might,
@@ -1168,7 +1211,7 @@ export class Sim {
             this.events.push({ t: 'ram', x: e.x, z: e.z, v: 1 });
           }
         } else if (this.grace <= 0) {
-          this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * sting(this.time) * (1 + LATE.sting * this.beaten) * (this.dreich ? DREICH.sting : 1));
+          this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * Math.min(LATE.worst, sting(this.time) * (1 + LATE.sting * this.beaten)) * (this.dreich ? DREICH.sting : 1));
           e.kx -= (dx / d) * 8;
           e.kz -= (dz / d) * 8;
         }
@@ -1188,12 +1231,12 @@ export class Sim {
   // --- loose things ------------------------------------------------------
   private stepWaves(dt: number): void {
     for (const w of this.waves) {
-      const from = w.r;
+      const from = w.begun ? w.r : -Infinity;
+      w.begun = true;
       w.r += w.speed * dt;
       const name = { lap: 'cairn', pipes: 'pipes', thump: 'leap', broom: 'gran' }[w.kind];
       const visit = (e: Enemy, d: number): void => {
-        if (e.hp <= 0 || d - e.r > w.r || d < from - e.r - 0.6 || e.cut < 0) return;
-        if (d - e.r <= from && from > 1.01) return;
+        if (e.hp <= 0 || d - e.r > w.r || d - e.r <= from) return;
         const k = d || 1;
         this.hit(e, w.damage, ((e.x - w.x) / k) * w.push, ((e.z - w.z) / k) * w.push, name);
       };
@@ -1201,8 +1244,8 @@ export class Sim {
       else this.near(w.x, w.z, w.r, visit);
       if (this.boss) {
         const gap = this.bossGap(w.x, w.z);
-        if ((gap > from && gap <= w.r) || (gap <= 0.4 && from < 1.01)) {
-          if (w.kind === 'lap') thaw(this);
+        if (gap > from && gap <= w.r) {
+          if (w.kind === 'lap' && !w.stale) thaw(this);
           this.hitBoss(w.damage, name);
         }
       }
@@ -1217,7 +1260,7 @@ export class Sim {
       n.y += (this.floor(n.x, n.z) + 1 - n.y) * Math.min(1, 6 * dt);
       if (Math.hypot(n.x - this.x, n.z - this.z) < HAGGIS.radius + 0.35 && Math.abs(n.y - this.y) < 2) {
         n.life = 0;
-        if (this.tumble <= 0) this.hurt(ENEMIES.hunter.damage);
+        if (this.tumble <= 0) this.hurt(ENEMIES.hunter.damage * this.wrath);
       }
     }
     this.nets = this.nets.filter((n) => n.life > 0);

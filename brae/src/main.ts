@@ -26,9 +26,12 @@ const ui = new Ui(document.querySelector<HTMLElement>('#ui')!);
 
 const TEST = /^#test\b/.test(location.hash);
 
+/** Set when something saved stopped the game starting, and the player chose to go on without it. Nothing is read or written till the tab is shut. */
+const fresh = ((): boolean => { try { return sessionStorage.getItem('brae.fresh') === '1'; } catch { return false; } })();
 /** Storage can be off limits inside a frame. The game never depends on it. */
 const store = {
   get<T>(k: string, or: T): T {
+    if (fresh) return or;
     try {
       const v = localStorage.getItem(`brae.${k}`);
       return v ? (JSON.parse(v) as T) : or;
@@ -37,10 +40,22 @@ const store = {
     }
   },
   set(k: string, v: unknown): void {
+    if (fresh) return;
     try {
       localStorage.setItem(`brae.${k}`, JSON.stringify(v));
     } catch { /* carry on without it */ }
   },
+};
+
+/** Whatever was saved, by whichever version, only believe the parts that make sense. */
+const tidy = (or: Settings, got: unknown): Settings => {
+  const s = { ...or, ...(got && typeof got === 'object' ? (got as Partial<Settings>) : {}) };
+  const level = (v: unknown, usual: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : usual);
+  return { ...s, sound: level(s.sound, or.sound), music: level(s.music, or.music), detail: ['auto', '0', '1', '2'].includes(s.detail) ? s.detail : 'auto', keys: mend(s.keys) };
+};
+const readDeeds = (): DeedId[] => {
+  const got: unknown = store.get('deeds', []);
+  return Array.isArray(got) ? DEEDS.map((d) => d.id).filter((id) => got.includes(id)) : [];
 };
 
 /** The same blows, felt through a phone or a gamepad. */
@@ -53,12 +68,11 @@ async function start(): Promise<void> {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let settings: Settings = { sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false, ...store.get<Partial<Settings>>('settings', {}) };
-  settings.keys = mend(settings.keys);
+  let settings = tidy({ sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false }, store.get('settings', {}));
   /** Has the old game been played in this browser? */
   const before = ['whs_meta_save', 'whs_save'].some((k) => { try { return localStorage.getItem(k) !== null; } catch { return false; } });
   let state: 'title' | 'play' | 'offer' | 'paused' | 'over' = 'title';
-  let done = store.get<DeedId[]>('deeds', []).filter((id) => DEEDS.some((d) => d.id === id));
+  let done = readDeeds();
   let earned: Deed[] = [];
   /** Set while playing today's run. */
   let today: Daily | null = null;
@@ -95,6 +109,7 @@ async function start(): Promise<void> {
   let sim = new Sim(5, choice);
   /** Fastest wins are kept for each moor, fair weather and dreich. */
   const bestKey = (): string => `best${choice.place === 'brae' ? '' : `.${choice.place}`}${choice.dreich ? '.dreich' : ''}`;
+  const quickest = (): number => Number(store.get(bestKey(), 0)) || 0;
   let owed = 0;
   let last = performance.now();
   let hold = 0;
@@ -135,7 +150,7 @@ async function start(): Promise<void> {
 
   const bestToday = (day: string): Today | null => {
     const t = store.get<Today | null>('today', null);
-    return t?.day === day ? t : null;
+    return t?.day === day && Number.isFinite(t.time) && Number.isFinite(t.best) ? t : null;
   };
   const openToday = (): void => {
     const d = daily(dayOf(new Date()));
@@ -164,7 +179,7 @@ async function start(): Promise<void> {
     view.setRun(sim, have());
     if (going) void view.warmBoss();
     ui.title({
-      best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: () => run(),
+      best: quickest(), done, have: have(), before, choice, onRun: () => run(),
       onToday: done.length || settings.open ? openToday : null,
       onSettings: () => open(false),
       onList: () => ui.list(done, () => title('list')),
@@ -181,7 +196,8 @@ async function start(): Promise<void> {
   const tally = (): void => {
     for (const d of DEEDS) {
       if (done.includes(d.id) || d.done(sim) < 1) continue;
-      done = [...done, d.id];
+      // Another tab may have ticked something off since this one last looked.
+      done = [...new Set([...readDeeds(), ...done, d.id])];
       earned.push(d);
       store.set('deeds', done);
       ui.deed(d);
@@ -206,9 +222,9 @@ async function start(): Promise<void> {
     card = null;
     view.setRun(sim, have());
     void view.warmBoss();
-    controls.clear();
+    controls.rest();
     controls.live = true;
-    ui.begin(sim);
+    ui.begin(sim, !done.length);
     const them = dare ?? mine;
     if (them) ui.ghost(them, !dare, false);
     state = 'play';
@@ -228,15 +244,16 @@ async function start(): Promise<void> {
     });
   };
   const pause = (): void => {
-    if (state !== 'play') return;
+    // Once it's over, let it finish. Stopping here would lose the result.
+    if (state !== 'play' || sim.over) return;
     state = 'paused';
-    controls.clear();
+    controls.rest();
     open(true);
   };
   const resume = (): void => {
     sound.start();
     ui.clear();
-    controls.clear();
+    controls.rest();
     controls.live = true;
     state = 'play';
   };
@@ -255,8 +272,8 @@ async function start(): Promise<void> {
       }
       day = { d: today, best: better ? now : was, better };
     }
-    const best = today || dare ? 0 : store.get(bestKey(), 0);
-    const fastest = !today && !dare && sim.over === 'won' && sim.beaten === 1 && !settings.gentle && (!best || sim.time < best);
+    const best = today || dare ? 0 : quickest();
+    const fastest = !today && !dare && sim.over === 'won' && sim.beaten === 1 && !trail!.gentle && (!best || sim.time < best);
     if (fastest) store.set(bestKey(), sim.time);
     // Only a first day can be sent. After that everybody's moor is different. And a link needs a page to go to.
     const first = sim.beaten === (sim.over === 'won' ? 1 : 0);
@@ -276,12 +293,26 @@ async function start(): Promise<void> {
   ui.onPause = pause;
   ui.onLeap = () => controls.leap();
   controls.onTouch = () => { if (!ui.touch) ui.setTouch(true); };
+  controls.onHands = () => { ui.pad = controls.hands === 'pad'; };
   controls.onPad = (b) => {
     if (b === 'start') state === 'paused' ? resume() : pause();
-    else if (state !== 'play') b === 'a' ? ui.press() : ui.step(b === 'left' ? -1 : 1);
+    else if (state === 'play') return;
+    else if (b === 'a') ui.press();
+    else if (b === 'b') ui.back?.();
+    else {
+      const by = b === 'left' || b === 'up' ? -1 : 1;
+      if (b === 'up' || b === 'down' || !ui.nudge(by)) ui.step(by);
+    }
   };
+  // It has run out of puff, or somebody has pulled the lead out.
+  addEventListener('gamepaddisconnected', pause);
+  addEventListener('storage', (e) => {
+    if (e.key === 'brae.deeds') done = [...new Set([...readDeeds(), ...done])];
+    if (e.key === 'brae.settings') { settings = tidy(settings, store.get('settings', {})); apply(); }
+  });
   addEventListener('keydown', (e) => {
-    if (controls.jobs[e.code] === 'pause') state === 'paused' ? resume() : pause();
+    if (e.code === 'Escape' && ui.back) ui.back();
+    else if (controls.jobs[e.code] === 'pause') state === 'paused' ? resume() : pause();
     else if (state === 'offer') {
       if (/^(Digit|Numpad)[123]$/.test(e.code)) ui.pickNumber(Number(e.code.slice(-1)) - 1);
       else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') ui.step(1);
@@ -322,6 +353,12 @@ async function start(): Promise<void> {
     sim.events.length = 0;
   };
 
+  /** The way to the nearest hill, till he has been round one. Only for somebody who has never done it. */
+  const signpost = (): { x: number; y: number; hidden: boolean; hill: true } | null => {
+    if (done.length || sim.stats.laps || sim.hill >= 0 || state === 'title') return null;
+    const near = [...sim.hills].sort((a, b) => Math.hypot(a.x - sim.x, a.z - sim.z) - Math.hypot(b.x - sim.x, b.z - sim.z))[0]!;
+    return { ...view.toward(near.x, sim.ground.height(near.x, near.z) + 2, near.z), hill: true };
+  };
   const look = (x: number, y: number, z: number): { x: number; y: number } | null => view.where(x, y, z);
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
@@ -360,13 +397,13 @@ async function start(): Promise<void> {
       if (state === 'play' && sim.offer) {
         state = 'offer';
         controls.live = false;
-        controls.clear();
+        controls.rest();
         const show = (): void => ui.offer(sim, (k) => { sim.choose(k); drain(); if (sim.offer) { state = 'play'; } else resume(); }, () => { sim.swap(); show(); });
         show();
       } else if (state === 'play' && sim.bargain) {
         state = 'offer';
         controls.live = false;
-        controls.clear();
+        controls.rest();
         ui.bargain(sim, (k) => { sim.strike(k); drain(); if (sim.offer) { state = 'play'; } else resume(); });
       }
       if (state === 'play' && sim.over) {
@@ -383,7 +420,7 @@ async function start(): Promise<void> {
     }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, `${/^[AEIOU]/.test(sim.breed.name) ? 'An' : 'A'} ${sim.breed.name} saw off ${sim.stats.kills} folk and was home by ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`);
-    if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim), state === 'play' ? controls.thumb : null, look);
+    if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim) ?? signpost(), state === 'play' ? controls.thumb : null, look);
     sound.tick({ stride: sim.stride, crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
   };
@@ -427,11 +464,20 @@ async function start(): Promise<void> {
   }
 }
 
+const go = (): void => {
+  start().catch((e: unknown) => {
+    console.error(e);
+    ui.stuck(() => {
+      try { sessionStorage.setItem('brae.fresh', '1'); } catch { /* then there was nothing saved either */ }
+      location.reload();
+    });
+  });
+};
 const elsewhere = oldRun(location.search);
 if (elsewhere) location.replace(elsewhere);
 // Let the name on the page show before the heavy lifting starts.
-else if (document.hidden) void start();
-else requestAnimationFrame(() => setTimeout(() => void start()));
+else if (document.hidden) go();
+else requestAnimationFrame(() => setTimeout(go));
 // Keeps a copy for playing with no signal, and takes over from the one the old game left behind.
 if (LIVE && import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' }).catch(() => { /* plays fine without */ }); });

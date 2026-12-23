@@ -8,8 +8,11 @@ export const KEYS: Keys = { up: ['KeyW', 'W'], left: ['KeyA', 'A'], down: ['KeyS
 const SPARE: Record<string, Job> = {
   ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right', ShiftLeft: 'leap', ShiftRight: 'leap', Escape: 'pause',
 };
-/** These have to go on working the menus. */
-const KEEP = new Set(['Escape', 'Tab', 'Enter', 'NumpadEnter', 'MetaLeft', 'MetaRight', 'ContextMenu']);
+/** These have to go on working the menus, or the browser: Control and W together would shut the game. */
+const KEEP = new Set([
+  'Escape', 'Tab', 'Enter', 'NumpadEnter', 'MetaLeft', 'MetaRight', 'ContextMenu', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight',
+  ...[1, 2, 3].flatMap((n) => [`Digit${n}`, `Numpad${n}`]), ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`),
+]);
 
 export const jobsOf = (keys: Keys): Record<string, Job> => ({
   ...SPARE,
@@ -30,13 +33,15 @@ export function mend(saved: unknown): Keys {
   const out = { ...KEYS };
   for (const j of Object.keys(JOBS) as Job[]) {
     const v = got[j];
-    if (Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'string') out[j] = [v[0], v[1]];
+    if (Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'string' && !KEEP.has(v[0])) out[j] = [v[0], v[1]];
   }
   return new Set(Object.values(out).map(([c]) => c)).size === Object.keys(JOBS).length ? out : KEYS;
 }
 
-/** How to say it: "WASD or the arrow keys". */
+/** How to say it: "WASD or the arrow keys". Only if the arrows haven't been given something else to do. */
 export const moveKeys = (k: Keys): string => {
   const four = [k.up, k.left, k.down, k.right].map(([, l]) => l);
-  return `${four.join(four.every((l) => l.length === 1) ? '' : ', ')} or the arrow keys`;
+  const jobs = jobsOf(k);
+  const arrows = (['up', 'left', 'down', 'right'] as const).every((j) => jobs[`Arrow${j[0]!.toUpperCase()}${j.slice(1)}`] === j);
+  return `${four.join(four.every((l) => l.length === 1) ? '' : ', ')}${arrows ? ' or the arrow keys' : ''}`;
 };

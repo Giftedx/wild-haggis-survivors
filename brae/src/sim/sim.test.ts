@@ -528,12 +528,100 @@ describe('great weapons', () => {
   }, 30000);
 });
 
+describe('each card for a weapon', () => {
+  const weapons = CARD_KEYS.filter((k) => CARDS[k].weapon) as WeaponKey[];
+  it('is worth taking against one big thing on its own', () => {
+    // The bus on its own, never running out of puff, parked across from him.
+    const dealt = (k: WeaponKey, level: number): number => {
+      let sum = 0;
+      for (const seed of [1, 2, 3, 4]) {
+        const sim = new Sim(seed);
+        sim.time = BOSS_AT;
+        sim.weapons.clear();
+        sim.step(still());
+        sim.weapons.set(k, level);
+        sim.chief = null;
+        for (let i = 0; i < 60 * 14; i++) {
+          sim.enemies.length = 0;
+          sim.hp = sim.maxHp = 1e6;
+          sim.offer = null;
+          sim.oats = 0;
+          const b = sim.boss!;
+          b.hp = 1e5;
+          b.x = b.px = sim.x + 5;
+          b.z = b.pz = sim.z;
+          b.heading = Math.PI / 2;
+          sim.step(still());
+          sim.events.length = 0;
+        }
+        sum += sim.stats.damage[k] ?? 0;
+      }
+      return sum;
+    };
+    for (const k of weapons) for (let l = 2; l <= GREAT; l++) expect(dealt(k, l), `${k} ${l}`).toBeGreaterThanOrEqual(dealt(k, l - 1) * 0.97);
+  }, 60000);
+});
+
+describe('one of his shouts', () => {
+  it('reaches everybody once, near or far', () => {
+    for (const away of [0, 0.5, 1, 1.4, 2.5, 5]) {
+      const sim = new Sim(4);
+      sim.enemies.length = 0;
+      sim.weapons.clear();
+      const e = sim.spawn('coo', sim.x + 30, sim.z)!;
+      e.hp = 1e6;
+      sim.waves.push({ x: e.x - away, z: e.z, r: 0.8, max: 9, speed: 19, damage: 10, push: 0, kind: 'pipes' });
+      for (let i = 0; i < 40; i++) sim.step(still());
+      expect(sim.stats.damage.pipes, `${away} m away`).toBe(10);
+    }
+  });
+});
+
+describe('a crowded moor', () => {
+  it('keeps what falls beside you beside you', () => {
+    const sim = new Sim(3);
+    sim.oatsOut.length = 0;
+    for (let i = 0; i < 400; i++) sim.drop(i < 320 ? -40 + (i % 60) : sim.x + 4, i < 320 ? -50 : sim.z, 1);
+    expect(sim.oatsOut.reduce((n, o) => n + o.value, 0)).toBe(400);
+    sim.drop(sim.oatsOut[0]!.x, sim.oatsOut[0]!.z, 9);
+    expect(sim.oatsOut[0]!.value).toBeGreaterThanOrEqual(10);
+  });
+  it('goes easy on you till your first lap', () => {
+    const met = (laps: number): number => {
+      const sim = new Sim(8);
+      sim.stats.laps = laps;
+      let n = 0;
+      for (let i = 0; i < 60 * 60; i++) {
+        sim.hp = sim.maxHp;
+        sim.offer = null;
+        sim.oats = 0;
+        n = Math.max(n, sim.enemies.length + sim.stats.kills);
+        sim.step(still());
+        sim.events.length = 0;
+      }
+      return n;
+    };
+    expect(met(0)).toBeLessThan(met(1) * 0.8);
+  });
+});
+
 describe('swapping the cards', () => {
+  it('never swaps away a great weapon', () => {
+    const sim = new Sim(5, { swaps: 1 });
+    sim.weapons.set('claymore', WEAPON_MAX);
+    sim.passives.set(CARDS.claymore.great!.with as 'kiltpin', 1);
+    sim.offer = ['claymore', 'dram', 'boots'];
+    sim.swap();
+    expect(sim.offer).toHaveLength(3);
+    expect(sim.offer).toContain('claymore');
+    expect(sim.offer).not.toContain('dram');
+  });
   it('gives new ones as often as you are allowed', () => {
     const sim = new Sim(5, { swaps: 1 });
     sim.offer = ['dram'];
     sim.swap();
     expect(sim.offer).toHaveLength(3);
+    expect(sim.offer).not.toContain('dram');
     const had = sim.offer;
     sim.swap();
     expect(sim.offer).toBe(had);
@@ -612,6 +700,9 @@ describe('places to visit', () => {
 describe('today’s run', () => {
   it('is the same for everybody all day, and different tomorrow', () => {
     expect(daily('2026-12-23')).toEqual(daily('2026-12-23'));
+    const year = Array.from({ length: 366 }, (_, i) => daily(dayOf(new Date(2026, 11, 1 + i))));
+    year.forEach((d, i) => { if (i > 0) expect(`${d.breed} ${d.place}`).not.toBe(`${year[i - 1]!.breed} ${year[i - 1]!.place}`); });
+    year.forEach((d, i) => { if (i > 0) expect(d.twist).not.toBe(year[i - 1]!.twist); });
     const month = Array.from({ length: 60 }, (_, i) => daily(dayOf(new Date(2026, 11, 1 + i))));
     expect(new Set(month.map((d) => d.seed)).size).toBe(60);
     expect(new Set(month.map((d) => d.twist)).size).toBe(TWIST_KEYS.length);
@@ -658,7 +749,7 @@ describe('a whole run', () => {
     }
   });
   it('rewards going the right way round over everything else', () => {
-    const mean = (bot: BotKind): number => [1, 2, 3].reduce((a, s) => a + finish(s, bot, 180).time, 0) / 3;
+    const mean = (bot: BotKind): number => [1, 2, 3].reduce((a, s) => a + finish(s, bot, 240).time, 0) / 3;
     const still = mean('still');
     const flat = mean('flat');
     const sunwise = mean('sunwise');
