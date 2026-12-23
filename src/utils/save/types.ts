@@ -415,6 +415,8 @@ export interface RunSummary {
   coinGoldSpent?: number;
   bestCombo?: number;
   victory?: boolean;
+  /** The player won, kept going past the bell, and the run has now ended. */
+  pastBell?: boolean;
   /**
    * Optional end-of-run gold multiplier, applied inside `computeGoldReward`.
    * Used by curse-of-the-moor picks. Defaults to 1.0 (no change).

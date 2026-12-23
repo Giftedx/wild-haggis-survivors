@@ -56,6 +56,24 @@ function buildMocks(overrides: {
 }
 
 describe('RunHistoryRecorder', () => {
+  it('counts a daily run that went on past the bell as one attempt', () => {
+    const dailyChallenge = {
+      dateKey: currentDailyDateKey(), bestTimeSec: 900, bestEnemiesKilled: 1000, attempts: 1, completedVictory: true,
+    };
+    const { hooks, saveManager } = buildMocks({ isDaily: true, dailyChallenge });
+    Object.assign(saveManager, { getRunHistory: () => [{ isVictory: true, runSeed: 42 }] });
+    new RunHistoryRecorder(hooks).record(
+      { timeSurvivedSec: 1000, enemiesKilled: 1200, bossGold: 0, victory: false, pastBell: true },
+      { goldEarned: 5 } as never,
+    );
+    expect(saveManager.recordRunToHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ isVictory: true, timeSurvivedSec: 1000 }), true,
+    );
+    expect(saveManager.update.mock.results[0]!.value).toEqual({
+      dailyChallenge: { ...dailyChallenge, bestTimeSec: 1000, bestEnemiesKilled: 1200 },
+    });
+  });
+
   describe('buildContext', () => {
     it('includes level, boss kills, variant, weapon keys, runSeed, healing flag, biomesVisited, and evolvedWeaponCount', () => {
       const { hooks } = buildMocks();

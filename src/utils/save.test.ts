@@ -2771,3 +2771,29 @@ describe('damaged run history', () => {
     expect(save.runHistory[0].routes).toEqual([good]);
   });
 });
+
+describe('a run that goes on past the bell', () => {
+  const ctx = { level: 20, bossKills: 7, variantKey: 'classic', weaponKeys: [], runSeed: 777 };
+  const atBell = { timeSurvivedSec: 900, enemiesKilled: 1000, bossGold: 100, victory: true };
+  const atDeath = { timeSurvivedSec: 1000, enemiesKilled: 1200, bossGold: 100, victory: false, pastBell: true };
+
+  it('is one run, and pays only for what came after the bell', () => {
+    const won = applyRunSummary(migrateSave({}), atBell, ctx).save;
+    const { save, goldEarned } = applyRunSummary(won, atDeath, { ...ctx, level: 23 });
+    expect(goldEarned).toBe(computeGoldReward(atDeath));
+    expect(save.gold).toBe(goldEarned);
+    expect(save.totalGoldEarned).toBe(goldEarned);
+    expect(save.totalKills).toBe(1200);
+    expect(save.totalRuns).toBe(1);
+    expect(save.victories).toBe(1);
+    expect(save.runHistory).toHaveLength(1);
+    expect(save.runHistory[0]).toMatchObject({ isVictory: true, timeSurvivedSec: 1000, level: 23, goldEarned });
+  });
+
+  it('does not touch the row of another run', () => {
+    const won = applyRunSummary(migrateSave({}), atBell, { ...ctx, runSeed: 5 }).save;
+    const { save } = applyRunSummary(won, atDeath, ctx);
+    expect(save.runHistory).toHaveLength(2);
+    expect(save.totalRuns).toBe(2);
+  });
+});

@@ -597,6 +597,7 @@ export function normalizeRunSummary(summary: RunSummary): Required<RunSummary> {
     coinGoldSpent: coerceInteger(summary.coinGoldSpent, 0),
     bestCombo: coerceInteger(summary.bestCombo, 0),
     victory: Boolean(summary.victory),
+    pastBell: summary.pastBell ?? false,
     goldMult: coerceFinitePositive(summary.goldMult, 1),
   };
 }

@@ -854,11 +854,12 @@ export class SaveManager {
     this.update((cur) => ({ ...cur, activeRun: null }));
   }
 
-  recordRunToHistory(entry: RunHistoryEntry): void {
+  /** `replaceLast` updates the newest row, for a run that went on past the bell. */
+  recordRunToHistory(entry: RunHistoryEntry, replaceLast = false): void {
     const coerced = coerceRunHistoryEntry(entry);
     if (!coerced) return;
     this.update((cur) => {
-      const history = [...cur.runHistory, coerced];
+      const history = [...(replaceLast ? cur.runHistory.slice(0, -1) : cur.runHistory), coerced];
       if (history.length > MAX_RUN_HISTORY) history.splice(0, history.length - MAX_RUN_HISTORY);
       return { ...cur, runHistory: history };
     });

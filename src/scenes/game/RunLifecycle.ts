@@ -513,7 +513,10 @@ export class RunLifecycle {
       }
 
       const previousBests = this.hooks.getSaveManager().getPersonalBests();
-      const summary = this.hooks.buildRunSummary(false);
+      const summary: RunSummary = {
+        ...this.hooks.buildRunSummary(false),
+        ...(this.postBell ? { pastBell: true } : {}),
+      };
       const context = this.hooks.buildRunHistoryContext();
       // C1 M2 Task 11 — persist buffered Almanac kills before run write.
       flushBeastieKills();

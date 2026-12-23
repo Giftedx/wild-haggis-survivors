@@ -73,6 +73,7 @@ export {
   appendRunHistory,
   applyRunSummary,
   consumeLastDeath,
+  isBellRow,
   recordIronmoorBest,
   recordLastDeath,
   recordPostBellBest,
