@@ -1034,7 +1034,7 @@ const VARIANT_BY_KEY: Record<VariantKey, VariantDef> = VARIANTS.reduce((acc, var
 }, {} as Record<VariantKey, VariantDef>);
 
 export function isVariantKey(value: unknown): value is VariantKey {
-  return typeof value === 'string' && value in VARIANT_BY_KEY;
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(VARIANT_BY_KEY, value);
 }
 
 export function coerceVariantKeys(values: unknown): VariantKey[] {
