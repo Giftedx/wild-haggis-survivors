@@ -1,0 +1,112 @@
+/**
+ * Stand-in players for the balance script. None of them is clever: each one is a
+ * habit a real player might have, so the gaps between them show what the rules reward.
+ */
+import { CARDS } from './data.ts';
+import type { CardKey } from './data.ts';
+import type { Input, Sim } from './sim.ts';
+import { HILLS, WORLD_R } from './terrain.ts';
+
+export type BotKind = 'still' | 'flat' | 'sunwise' | 'widdershins';
+export const BOTS: readonly BotKind[] = ['still', 'flat', 'widdershins', 'sunwise'];
+
+/** Direction away from the crowd, and how pressing it is. */
+function fear(sim: Sim, range: number): { x: number; z: number; n: number } {
+  let x = 0;
+  let z = 0;
+  let n = 0;
+  for (const e of sim.enemies) {
+    const dx = sim.x - e.x;
+    const dz = sim.z - e.z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (d > range) continue;
+    const w = (e.r + 0.4) * ((range - d) / range) ** 2;
+    x += (dx / d) * w;
+    z += (dz / d) * w;
+    n += w;
+  }
+  const b = sim.bus;
+  if (b && (b.mode === 'charge' || b.mode === 'aim')) {
+    // Step out of the coach's lane.
+    const hx = Math.cos(b.heading);
+    const hz = Math.sin(b.heading);
+    const side = (sim.x - b.x) * -hz + (sim.z - b.z) * hx;
+    if (Math.abs(side) < 4 && (sim.x - b.x) * hx + (sim.z - b.z) * hz > 0) {
+      const s = side > 0 ? 1 : -1;
+      x += -hz * s * 3;
+      z += hx * s * 3;
+      n += 3;
+    }
+  }
+  return { x, z, n };
+}
+
+export function think(sim: Sim, kind: BotKind): Input {
+  if (kind === 'still') return { x: 0, z: 0, leap: false };
+  const f = fear(sim, 6.5);
+  const crowded = f.n > 1.1 && sim.stride < 0.86;
+  let x = 0;
+  let z = 0;
+
+  if (kind === 'flat') {
+    // Classic survivors play: circle in the open and stay off the slopes.
+    const cx = sim.x - 8;
+    const cz = sim.z - 22;
+    const d = Math.hypot(cx, cz) || 1;
+    x = -cz / d + (cx / d) * (d < 9 ? 0.6 : -0.6);
+    z = cx / d + (cz / d) * (d < 9 ? 0.6 : -0.6);
+  } else {
+    // Head for the nearest hill worth going round, then go round it.
+    let best = 0;
+    let score = Infinity;
+    HILLS.forEach((h, i) => {
+      const d = Math.hypot(h.x - sim.x, h.z - sim.z) - h.r;
+      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 ? 60 : 0);
+      if (s < score) { score = s; best = i; }
+    });
+    const h = HILLS[best]!;
+    const dx = sim.x - h.x;
+    const dz = sim.z - h.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const lane = h.r * 0.62;
+    const way = kind === 'sunwise' ? 1 : -1;
+    if (d > h.r) { x = -dx / d; z = -dz / d; }
+    else {
+      const pull = Math.max(-1, Math.min(1, (lane - d) * 0.35));
+      x = (-dz / d) * way + (dx / d) * pull;
+      z = (dx / d) * way + (dz / d) * pull;
+    }
+  }
+  x += f.x * 1.1;
+  z += f.z * 1.1;
+  const out = Math.hypot(sim.x, sim.z);
+  if (out > WORLD_R - 12) { x -= sim.x / 20; z -= sim.z / 20; }
+  const n = Math.hypot(x, z) || 1;
+  return { x: x / n, z: z / n, leap: crowded };
+}
+
+/** Bots take a weapon they have, then a new one, then whatever is left. */
+export function pick(sim: Sim): CardKey {
+  const offer = sim.offer!;
+  const rank = (k: CardKey): number =>
+    k === 'oatcakes' && sim.hp < sim.maxHp * 0.45 ? 5 : CARDS[k].weapon ? (sim.levelOf(k) > 0 ? 3 : sim.weapons.size < 3 ? 4 : 2) : k === 'dram' || k === 'shortleg' ? 2.5 : 1;
+  return [...offer].sort((a, b) => rank(b) - rank(a))[0]!;
+}
+
+export function playRun(sim: Sim, kind: BotKind, limit = 420): void {
+  while (!sim.over && sim.time < limit) {
+    if (sim.offer) sim.choose(pick(sim));
+    sim.step(think(sim, kind));
+    sim.events.length = 0;
+  }
+}
+
+/** Laps of one hill for ever, for the title screen. */
+export function circle(sim: Sim, hill: number): Input {
+  const h = HILLS[hill]!;
+  const dx = sim.x - h.x;
+  const dz = sim.z - h.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const pull = Math.max(-1, Math.min(1, (h.r * 0.68 - d) * 0.35));
+  return { x: -dz / d + (dx / d) * pull, z: dx / d + (dz / d) * pull, leap: false };
+}

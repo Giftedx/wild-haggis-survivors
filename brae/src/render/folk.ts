@@ -1,0 +1,222 @@
+/** The crowd. Each kind is one small model drawn hundreds of times, walking by shader. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ENEMY_KINDS } from '../sim/data.ts';
+import type { EnemyKind } from '../sim/data.ts';
+import { shared } from './glsl.ts';
+
+/** Part of a model. `limb` = [pivot height, pivot depth, swing, phase]. `tint` parts take the instance's coat colour. */
+interface Part { geo: THREE.BufferGeometry; color: number; limb?: [number, number, number, number]; tint?: boolean }
+
+function build(parts: Part[]): THREE.BufferGeometry {
+  const out = parts.map((p) => {
+    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+    g.deleteAttribute('uv');
+    const n = g.attributes.position!.count;
+    const c = new THREE.Color(p.color);
+    const col = new Float32Array(n * 4);
+    const limb = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      col.set([c.r, c.g, c.b, p.tint ? 1 : 0], i * 4);
+      limb.set(p.limb ?? [0, 0, 0, 0], i * 4);
+    }
+    g.setAttribute('aCol', new THREE.BufferAttribute(col, 4));
+    g.setAttribute('aLimb', new THREE.BufferAttribute(limb, 4));
+    return g;
+  });
+  return mergeGeometries(out)!;
+}
+const ball = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, d = 8): THREE.BufferGeometry =>
+  new THREE.SphereGeometry(r, d, Math.max(5, d - 2)).scale(sx, sy, sz).translate(x, y, z);
+const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+const tube = (a: number, b: number, h: number, x: number, y: number, z: number, n = 8): THREE.BufferGeometry => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, z);
+
+const SKIN = 0xf2b08c;
+function legs(color: number, boot: number, w = 0.13): Part[] {
+  return [-1, 1].flatMap((s): Part[] => {
+    const limb: [number, number, number, number] = [0.62, 0, 0.75, s > 0 ? 0 : Math.PI];
+    return [
+      { geo: tube(w, w * 0.9, 0.5, s * 0.17, 0.36, 0, 6), color, limb },
+      { geo: box(0.2, 0.14, 0.34, s * 0.17, 0.07, 0.06), color: boot, limb },
+    ];
+  });
+}
+function arm(side: number, color: number, tint: boolean, swing = 0.6): Part[] {
+  const limb: [number, number, number, number] = [1.15, 0, swing, side > 0 ? Math.PI : 0];
+  return [
+    { geo: tube(0.1, 0.12, 0.52, side * 0.42, 0.92, 0.03, 6), color, limb, tint },
+    { geo: ball(0.1, side * 0.42, 0.63, 0.06, 1, 1, 1, 6), color: SKIN, limb },
+  ];
+}
+
+const MODELS: Record<EnemyKind, () => THREE.BufferGeometry> = {
+  tourist: () => build([
+    ...legs(0xe6c9a8, 0xf4f4f0),
+    { geo: tube(0.27, 0.42, 0.74, 0, 0.95, 0), color: 0xffffff, tint: true },
+    { geo: ball(0.26, 0, 1.32, -0.03, 1.1, 0.75, 1), color: 0xffffff, tint: true },
+    ...arm(-1, 0xffffff, true), ...arm(1, 0xffffff, true),
+    { geo: ball(0.25, 0, 1.56, 0.04), color: SKIN },
+    { geo: ball(0.07, 0, 1.54, 0.29, 1, 1, 1, 5), color: 0xe0805f },
+    { geo: tube(0.4, 0.42, 0.05, 0, 1.68, 0.03, 10), color: 0xf6efdc },
+    { geo: tube(0.22, 0.27, 0.2, 0, 1.78, 0.03, 10), color: 0xf6efdc },
+    { geo: box(0.34, 0.22, 0.14, 0, 1.06, 0.42), color: 0x23262e },
+    { geo: tube(0.09, 0.1, 0.14, 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, 1.06, 0.53), color: 0x86c6e8 },
+    { geo: box(0.44, 0.52, 0.24, 0, 1.05, -0.38), color: 0x2f5f8f },
+  ]),
+  guide: () => build([
+    ...legs(0x32405c, 0x5a3a26, 0.15),
+    { geo: tube(0.3, 0.46, 0.86, 0, 1.0, 0), color: 0xffffff, tint: true },
+    ...arm(-1, 0xffffff, true, 0.4),
+    { geo: tube(0.1, 0.12, 0.6, 0.42, 1.5, 0.05, 6), color: 0xffffff, tint: true },
+    { geo: ball(0.27, 0, 1.7, 0.04), color: SKIN },
+    { geo: tube(0.29, 0.29, 0.14, 0, 1.84, 0.02, 10), color: 0xd0263f },
+    { geo: box(0.34, 0.04, 0.22, 0, 1.8, 0.3), color: 0xd0263f },
+    { geo: tube(0.025, 0.025, 1.6, 0.42, 2.3, 0.05, 5), color: 0x3a3a3a },
+    { geo: new THREE.ConeGeometry(0.98, 0.5, 8).translate(0.42, 3.05, 0.05), color: 0xffd23c },
+    { geo: new THREE.ConeGeometry(0.62, 0.34, 8).translate(0.42, 3.2, 0.05), color: 0xffffff },
+    { geo: box(0.4, 0.5, 0.05, 0, 1.12, 0.44), color: 0xffffff },
+  ]),
+  midge: () => build([0, 1, 2, 3, 4].flatMap((i): Part[] => {
+    const a = i * 2.51;
+    const d = i === 0 ? 0 : 0.42;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const y = 0.9 + (i % 3) * 0.3;
+    const limb: [number, number, number, number] = [y - 0.5, z, 0.5, i * 1.3];
+    return [
+      { geo: ball(0.15, x, y, z, 0.85, 0.85, 1.7, 6), color: 0x35202e, limb },
+      { geo: box(0.5, 0.012, 0.13, x, y + 0.12, z - 0.02), color: 0xffffff, limb, tint: true },
+      { geo: ball(0.09, x, y + 0.02, z + 0.24, 1, 1, 1, 5), color: 0xff4a3a, limb },
+    ];
+  })),
+  hunter: () => build([
+    ...legs(0xb05a34, 0x3c2a1e, 0.15),
+    { geo: tube(0.31, 0.44, 0.8, 0, 0.98, 0), color: 0xffffff, tint: true },
+    { geo: box(0.62, 0.12, 0.6, 0, 0.82, 0), color: 0x4a2f1f },
+    { geo: ball(0.25, 0, 1.58, 0.04), color: SKIN },
+    { geo: ball(0.13, -0.09, 1.49, 0.25, 1.2, 0.5, 0.6, 6), color: 0xe08a3c },
+    { geo: ball(0.13, 0.09, 1.49, 0.25, 1.2, 0.5, 0.6, 6), color: 0xe08a3c },
+    { geo: ball(0.3, 0, 1.7, 0.02, 1, 0.72, 1.15), color: 0xffffff, tint: true },
+    { geo: box(0.3, 0.04, 0.3, 0, 1.68, 0.36), color: 0x6b5436 },
+    { geo: tube(0.07, 0.07, 1.0, 0, 0, 0, 7).rotateX(Math.PI / 2).translate(0.2, 1.12, 0.55), color: 0x5b3b26 },
+    { geo: tube(0.22, 0.09, 0.32, 0, 0, 0, 9).rotateX(Math.PI / 2).translate(0.2, 1.12, 1.15), color: 0xc9a24a },
+    { geo: tube(0.1, 0.11, 0.5, 0, 0, 0, 6).rotateX(1.2).translate(0.38, 1.05, 0.25), color: 0xffffff, tint: true },
+    { geo: tube(0.1, 0.11, 0.5, 0, 0, 0, 6).rotateX(1.2).translate(-0.12, 1.05, 0.35), color: 0xffffff, tint: true },
+  ]),
+  coo: () => {
+    const p: Part[] = [];
+    for (const [x, z, ph] of [[-0.42, 0.75, 0], [0.42, 0.75, Math.PI], [-0.42, -0.75, Math.PI], [0.42, -0.75, 0]] as const) {
+      const limb: [number, number, number, number] = [0.85, z, 0.5, ph];
+      p.push({ geo: tube(0.2, 0.16, 0.8, x, 0.42, z, 7), color: 0xffffff, tint: true, limb });
+      p.push({ geo: tube(0.17, 0.19, 0.14, x, 0.07, z, 7), color: 0x3a2a24, limb });
+    }
+    p.push({ geo: ball(0.85, 0, 1.3, 0, 0.92, 0.82, 1.42, 12), color: 0xffffff, tint: true });
+    // Shag: rows of hanging wedges down each flank.
+    for (let i = 0; i < 9; i++) {
+      for (const s of [-1, 1]) {
+        const z = -1.0 + i * 0.25;
+        p.push({ geo: new THREE.ConeGeometry(0.2, 0.85, 4).rotateX(Math.PI).translate(s * (0.72 - Math.abs(z) * 0.12), 0.92 + (i % 2) * 0.12, z), color: i % 2 ? 0xe4c9a8 : 0xffffff, tint: true });
+      }
+    }
+    p.push({ geo: ball(0.46, 0, 1.5, 1.35, 0.95, 1, 1.05, 10), color: 0xffffff, tint: true });
+    p.push({ geo: ball(0.27, 0, 1.28, 1.76, 1.15, 0.8, 0.8, 8), color: 0xf0b8a4 });
+    for (let i = -2; i <= 2; i++) p.push({ geo: new THREE.ConeGeometry(0.13, 0.62, 4).rotateX(Math.PI + 0.25).translate(i * 0.15, 1.55, 1.72), color: 0xfff0d8, tint: true });
+    for (const s of [-1, 1]) {
+      p.push({ geo: tube(0.09, 0.12, 0.72, 0, 0, 0, 7).rotateZ(Math.PI / 2 + s * 0.12).translate(s * 0.75, 1.82, 1.3), color: 0xe9dcc0 });
+      p.push({ geo: new THREE.ConeGeometry(0.09, 0.6, 7).rotateZ(-s * 0.45).translate(s * 1.2, 2.08, 1.3), color: 0xf7efdc });
+    }
+    p.push({ geo: tube(0.05, 0.05, 0.9, 0, 1.2, -1.28, 5), color: 0xffffff, tint: true, limb: [1.6, -1.2, 0.3, 0] });
+    return build(p);
+  },
+};
+
+const COATS: Record<EnemyKind, number[]> = {
+  tourist: [0xe23b3b, 0x2f8fd8, 0xf08a24, 0xd84a94, 0x35a87c, 0xe23b3b],
+  guide: [0xffc62e],
+  midge: [0x9c93b4],
+  hunter: [0x8c7a48, 0x6f7f4c, 0x94683c],
+  coo: [0xc8662a, 0xb85a22, 0xd98a44, 0x4a3530],
+};
+
+const CAP = 360;
+export class Folk {
+  readonly root = new THREE.Group();
+  private readonly mesh = {} as Record<EnemyKind, THREE.InstancedMesh>;
+  private readonly fx = {} as Record<EnemyKind, THREE.InstancedBufferAttribute>;
+  private readonly tint = {} as Record<EnemyKind, THREE.InstancedBufferAttribute>;
+  private readonly n = {} as Record<EnemyKind, number>;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly p = new THREE.Vector3();
+  private readonly s = new THREE.Vector3();
+  private readonly coats = {} as Record<EnemyKind, THREE.Color[]>;
+
+  constructor() {
+    const mat = new THREE.MeshLambertMaterial();
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uRim = shared.uRim;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 aCol; attribute vec4 aLimb; attribute vec2 iFx; attribute vec3 iTint; varying vec3 vC; varying float vF;`)
+        .replace('#include <beginnormal_vertex>', /* glsl */ `
+          float sw = sin(iFx.x + aLimb.w) * aLimb.z; float cs = cos(sw), sn = sin(sw);
+          mat2 R = mat2(cs, sn, -sn, cs);
+          vec3 objectNormal = normal; objectNormal.yz = R * objectNormal.yz;`)
+        .replace('#include <begin_vertex>', /* glsl */ `
+          vec3 transformed = position; transformed.yz = R * (transformed.yz - aLimb.xy) + aLimb.xy;
+          vC = aCol.rgb * mix(vec3(1.0), iTint, aCol.a); vF = iFx.y;`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vF; uniform vec3 uRim;')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb = vC;')
+        .replace('#include <emissivemap_fragment>', /* glsl */ `
+          float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.0), 2.5);
+          totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*1.1;`);
+    };
+    for (const k of ENEMY_KINDS) {
+      const geo = MODELS[k]();
+      const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      geo.setAttribute('iFx', fx);
+      geo.setAttribute('iTint', tint);
+      const mesh = new THREE.InstancedMesh(geo, mat, CAP);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = k !== 'midge';
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      this.mesh[k] = mesh;
+      this.fx[k] = fx;
+      this.tint[k] = tint;
+      this.coats[k] = COATS[k].map((c) => new THREE.Color(c));
+      this.root.add(mesh);
+    }
+  }
+  begin(): void {
+    for (const k of ENEMY_KINDS) this.n[k] = 0;
+  }
+  /** `spin` tips the model over, for folk who have been sent flying. */
+  put(kind: EnemyKind, id: number, x: number, y: number, z: number, heading: number, phase: number, flash: number, scale: number, spin = 0, squash = 0): void {
+    const i = this.n[kind];
+    if (i >= CAP) return;
+    this.n[kind] = i + 1;
+    this.e.set(spin, Math.PI / 2 - heading, 0);
+    this.q.setFromEuler(this.e);
+    this.p.set(x, y, z);
+    this.s.set(scale * (1 + squash * 0.3), scale * (1 - squash * 0.3), scale * (1 + squash * 0.3));
+    this.m.compose(this.p, this.q, this.s);
+    this.mesh[kind].setMatrixAt(i, this.m);
+    this.fx[kind].setXY(i, phase, flash);
+    const c = this.coats[kind][id % this.coats[kind].length]!;
+    this.tint[kind].setXYZ(i, c.r, c.g, c.b);
+  }
+  end(): void {
+    for (const k of ENEMY_KINDS) {
+      const m = this.mesh[k];
+      m.count = this.n[k];
+      m.visible = m.count > 0;
+      m.instanceMatrix.needsUpdate = true;
+      this.fx[k].needsUpdate = true;
+      this.tint[k].needsUpdate = true;
+    }
+  }
+}

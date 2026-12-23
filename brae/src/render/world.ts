@@ -1,0 +1,428 @@
+/** The moor itself: ground, grass, water, sky, and the things that stand on it. */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CROFT, GRID_HALF, HILLS, LOCH, moor, OBSTACLES, WATER_Y } from '../sim/terrain.ts';
+import { HEIGHT, heightTexture, lin, MOOR, NOISE, PAINT, shared } from './glsl.ts';
+
+export function paintedGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const c = new THREE.Color(hex);
+  const n = g.attributes.position!.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+function ground(): THREE.Mesh {
+  const g = moor();
+  const n = 300;
+  const geo = new THREE.PlaneGeometry(GRID_HALF * 2 - 2, GRID_HALF * 2 - 2, n, n).rotateX(-Math.PI / 2);
+  const p = geo.attributes.position!;
+  const nor = geo.attributes.normal!;
+  const slope = new Float32Array(p.count);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    p.setY(i, g.height(x, z));
+    const gx = g.gradX(x, z);
+    const gz = g.gradZ(x, z);
+    v.set(-gx, 1, -gz).normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+    slope[i] = Math.hypot(gx, gz);
+  }
+  geo.setAttribute('aSlope', new THREE.BufferAttribute(slope, 1));
+  const mat = new THREE.MeshLambertMaterial();
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aSlope; varying vec3 vW; varying float vSlope;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vSlope = aSlope;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist;\n${MOOR}\n${PAINT}`)
+      .replace('#include <color_fragment>', /* glsl */ `
+        diffuseColor.rgb = moorColor(vW.xz, vW.y, vSlope);
+        // Contour lines, as on the map.
+        float hl = vW.y, fw = max(fwidth(hl), 1e-4);
+        float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
+        float bold = 1.0 - smoothstep(0.8, 2.2, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
+        float show = smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += paint(vW, vSlope);')
+      .replace('#include <fog_fragment>', /* glsl */ `
+        float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, fbm(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*0.3);
+        #include <fog_fragment>`);
+  };
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+const PATCH = 66;
+function grass(count: number): THREE.Mesh {
+  const blades = 7;
+  const pos: number[] = [];
+  const tip: number[] = [];
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + (i % 2) * 0.5;
+    const lean = 0.12 + (i % 3) * 0.09;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const bx = c * 0.08;
+    const bz = s * 0.08;
+    const w = 0.055;
+    const h = 0.42 + ((i * 37) % 10) * 0.028;
+    pos.push(bx - s * w, 0, bz + c * w, bx + s * w, 0, bz - c * w, bx + c * lean, h, bz + s * lean);
+    tip.push(0, 0, 1);
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  geo.setAttribute('aTip', new THREE.Float32BufferAttribute(tip, 1));
+  const off = new Float32Array(count * 3);
+  let s = 7;
+  const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < off.length; i++) off[i] = rnd();
+  geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3));
+  geo.instanceCount = count;
+
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, shared, { uHeight: { value: heightTexture() }, uFocus: { value: mesh.userData.focus } });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 aOff; attribute float aTip; uniform vec2 uFocus; varying vec3 vCol; varying vec3 vGlow;
+        ${HEIGHT}\n${MOOR}\n${PAINT}
+        vec3 gBase; float gSlope; vec3 gNormal;`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        vec2 gp = aOff.xy * ${PATCH.toFixed(1)};
+        gp = mod(gp - uFocus + ${(PATCH / 2).toFixed(1)}, ${PATCH.toFixed(1)}) - ${(PATCH / 2).toFixed(1)} + uFocus;
+        float gh = groundAt(gp);
+        float gdx = groundAt(gp + vec2(0.5, 0.0)) - gh, gdz = groundAt(gp + vec2(0.0, 0.5)) - gh;
+        gSlope = length(vec2(gdx, gdz)) * 2.0;
+        gNormal = normalize(vec3(-gdx, 0.5, -gdz));
+        gBase = vec3(gp.x, gh, gp.y);
+        vec3 objectNormal = gNormal;`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float heath = heatherAt(gBase.xz);
+        float lush = fbm(gBase.xz*0.23 + 2.0);
+        float size = (0.62 + aOff.z*0.75) * mix(0.75, 1.25, lush);
+        size *= smoothstep(-0.62, -0.3, gBase.y) * (1.0 - smoothstep(0.62, 0.85, gSlope));
+        vec2 ed = abs(gBase.xz - uFocus) / ${(PATCH / 2).toFixed(1)};
+        size *= smoothstep(1.0, 0.86, max(ed.x, ed.y));
+        float ca = cos(aOff.z*40.0), sa = sin(aOff.z*40.0);
+        vec3 b = position; b.xz = mat2(ca, -sa, sa, ca) * b.xz;
+        b.xz *= mix(1.0, 1.7, heath); b.y *= mix(1.0, 0.72, heath);
+        b *= size;
+        float gust = sin(gBase.x*0.32 + gBase.z*0.21 + uTime*1.7) * 0.5 + sin(gBase.x*0.9 - uTime*2.6)*0.25;
+        b.xz += vec2(0.16, 0.07) * (gust + 0.5) * aTip * size;
+        vec2 away = gBase.xz - uPlay.xz; float ad = length(away);
+        float press = smoothstep(1.7, 0.3, ad) * step(abs(gBase.y - uPlay.y), 0.9);
+        b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
+        vec3 transformed = gBase + b;
+        vec3 base = moorColor(gBase.xz, gBase.y, gSlope);
+        vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, aOff.z), heath*0.8);
+        vCol = mix(base*0.62, top, aTip);
+        vGlow = min(paint(gBase, gSlope), vec3(1.6)) * (0.4 + 0.45*aTip);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCol; varying vec3 vGlow;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
+  };
+  const mesh: THREE.Mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.focus = new THREE.Vector2();
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function water(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { ...shared, uSky: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() } },
+    transparent: true,
+    vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix*vec4(position,1.0)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vW; uniform float uTime; uniform vec3 uSky; uniform vec3 uFogC; uniform vec3 uRim; uniform vec4 uPlay;
+      ${NOISE}
+      void main(){
+        vec2 p = vW.xz;
+        float r = fbm(p*0.7 + vec2(uTime*0.12, uTime*0.07)) + 0.5*fbm(p*2.1 - vec2(uTime*0.2, 0.0));
+        float bands = smoothstep(0.62, 0.95, vnoise(p*vec2(1.1, 3.4) + vec2(uTime*0.5, r*3.0))) * smoothstep(0.35, 0.8, r);
+        vec3 c = mix(${lin(0x16303f)}, uSky, 0.35 + 0.35*r);
+        c += uRim * bands * 0.42;
+        float d = length(p - uPlay.xz);
+        c += uRim * 0.35 * smoothstep(0.09, 0.0, abs(fract(d*0.7 - uTime*1.6) - 0.5) - 0.02) * smoothstep(4.5, 0.6, d) * step(uPlay.y, -0.6);
+        gl_FragColor = vec4(c, 0.86);
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(LOCH.r + 3, 40).rotateX(-Math.PI / 2), mat);
+  m.position.set(LOCH.x, WATER_Y, LOCH.z);
+  return m;
+}
+
+function sky(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() },
+      uSunC: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: shared.uTime,
+    },
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.0); gl_Position = p.xyww; }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vD; uniform vec3 uTop, uLow, uSun, uSunC; uniform float uNight, uTime;
+      ${NOISE}
+      void main(){
+        vec3 d = normalize(vD); float h = max(d.y, 0.0);
+        vec3 c = mix(uLow, uTop, pow(smoothstep(0.0, 0.62, h), 0.7));
+        float s = max(dot(d, normalize(uSun)), 0.0);
+        c += uSunC * (pow(s, 6.0)*0.35 + pow(s, 60.0)*0.6 + smoothstep(0.9988, 0.9993, s)*3.0);
+        vec2 q = d.xz/(h + 0.12);
+        float cl = fbm(q*vec2(0.7, 1.6) + uTime*0.008);
+        c = mix(c, uLow*1.25 + uSunC*0.18, smoothstep(0.5, 0.8, cl)*0.55*smoothstep(0.02, 0.2, h));
+        float st = step(0.9965, hash21(floor(q*70.0))) * smoothstep(0.1, 0.5, h);
+        c += st * uNight * 0.9;
+        float au = fbm(vec2(q.x*0.9 + sin(q.y*0.6 + uTime*0.06), uTime*0.05));
+        float curtain = smoothstep(0.42, 0.7, au) * smoothstep(0.08, 0.25, h) * smoothstep(0.85, 0.3, h);
+        c += mix(${lin(0x2fd6a0)}, ${lin(0x8a5cf0)}, smoothstep(0.2, 0.6, h)) * curtain * uNight * 0.55;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), mat);
+  m.frustumCulled = false;
+  m.renderOrder = -10;
+  return m;
+}
+
+function wobbleRock(r: number, seed: number, sy = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(r, 1);
+  const p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.16 * Math.sin(x * 5 / r + seed) * Math.cos(z * 4 / r + seed * 2) + 0.1 * Math.sin(y * 6 / r + seed);
+    p.setXYZ(i, x * k, y * k * sy, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function standing(): THREE.Mesh {
+  const g = moor();
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [i, o] of OBSTACLES.entries()) {
+    const y = g.height(o.x, o.z);
+    if (o.kind === 'stone') {
+      const h = 3 + (i % 3) * 0.7;
+      const s = wobbleRock(0.85, i, 1).scale(0.95, h / 1.5, 0.55).rotateY(i * 1.7).rotateZ(((i % 3) - 1) * 0.07);
+      parts.push(paintedGeometry(s.translate(o.x, y + h * 0.42, o.z), i % 2 ? 0x8c8a86 : 0x7c7d80));
+    } else if (o.kind === 'pine') {
+      const h = 6.5 + ((i * 7) % 5) * 0.7;
+      const lean = ((i * 13) % 7) / 7 - 0.4;
+      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0).rotateZ(lean * 0.12).translate(o.x, y - 0.2, o.z), 0x8a4f35));
+      for (let k = 0; k < 5; k++) {
+        const a = k * 2.4 + i;
+        const rr = 1.5 - k * 0.16;
+        parts.push(
+          paintedGeometry(
+            wobbleRock(rr, i + k, 0.42).translate(o.x + Math.cos(a) * 0.9 - lean * h * 0.1, y + h * (0.62 + k * 0.1), o.z + Math.sin(a) * 0.9),
+            k % 2 ? 0x2f4a33 : 0x3b5a38,
+          ),
+        );
+      }
+    }
+  }
+  let s = 99;
+  const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 170; i++) {
+    const a = rnd() * 6.283;
+    const d = Math.sqrt(rnd()) * 96;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const y = g.height(x, z);
+    if (y < -1.1) continue;
+    const r = 0.18 + rnd() ** 3 * 0.75;
+    parts.push(paintedGeometry(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), rnd() < 0.5 ? 0x8a857c : 0x6f6c69));
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  m.castShadow = m.receiveShadow = true;
+  return m;
+}
+
+function croft(): THREE.Group {
+  const g = new THREE.Group();
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number): THREE.BufferGeometry =>
+    paintedGeometry(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+  const roof = new THREE.CylinderGeometry(0.01, 2.75, 2.1, 4, 1).rotateY(Math.PI / 4).scale(1.75, 1, 1.02).translate(0, 3.3, 0);
+  const parts = [
+    box(6.2, 2.5, 3.6, 0, 1.1, 0, 0xe9e2d2),
+    paintedGeometry(roof, 0x7c6a45),
+    box(0.7, 1.7, 0.7, -2.6, 4, 0, 0xcfc6b4),
+    box(0.7, 1.4, 0.7, 2.6, 3.9, 0, 0xcfc6b4),
+    box(0.95, 1.8, 0.12, 0, 0.85, 1.83, 0xb3224a),
+    box(0.3, 0.3, 3, 4.4, 0.4, 0.6, 0x6a4a30),
+  ];
+  for (let i = 0; i < 14; i++) parts.push(paintedGeometry(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), 0x86827a));
+  const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc36b).multiplyScalar(2.2) });
+  for (const x of [-1.9, 1.9]) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.8), lit);
+    w.position.set(x, 1.35, 1.82);
+    g.add(w);
+  }
+  const lamp = new THREE.PointLight(0xffa850, 30, 14, 1.8);
+  lamp.position.set(0, 2, 4);
+  g.add(lamp);
+  g.position.set(CROFT.x, moor().height(CROFT.x, CROFT.z), CROFT.z);
+  g.rotation.y = CROFT.angle;
+  return g;
+}
+
+export interface Cairn { flame: THREE.Mesh; beam: THREE.Mesh; top: THREE.Vector3 }
+function cairns(root: THREE.Group): Cairn[] {
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: shared.uTime },
+    vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = uv.y; vec4 m = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m; }',
+    fragmentShader: 'varying float vH; varying vec3 vN; varying vec3 vV; uniform float uTime; void main(){ float e = pow(abs(dot(normalize(vN), normalize(vV))), 3.0); float a = pow(1.0 - vH, 2.0) * (0.8 + 0.2*sin(uTime*2.0 - vH*9.0)); gl_FragColor = vec4(vec3(1.0, 0.66, 0.28)*a*e*0.55, 1.0); }',
+  });
+  return HILLS.map((h, i) => {
+    const y = moor().height(h.x, h.z);
+    const parts: THREE.BufferGeometry[] = [];
+    let at = 0;
+    for (let k = 0; k < 6; k++) {
+      const r = 1.05 - k * 0.15;
+      const n = k < 4 ? 5 - k : 1;
+      for (let j = 0; j < n; j++) {
+        const a = (j / n) * 6.283 + k;
+        const d = n > 1 ? r * 0.62 : 0;
+        parts.push(paintedGeometry(wobbleRock(r * 0.62, i * 9 + k * 3 + j, 0.62).translate(Math.cos(a) * d, at + 0.2, Math.sin(a) * d), (j + k) % 2 ? 0xa09a8e : 0x827d76));
+      }
+      at += 0.44 - k * 0.02;
+    }
+    const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    m.position.set(h.x, y, h.z);
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.5, 1.7, 7, 4).translate(0, 0.8, 0),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a30).multiplyScalar(2.4), transparent: true, opacity: 0.9 }),
+    );
+    flame.position.set(h.x, y + at, h.z);
+    flame.visible = false;
+    root.add(flame);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 26, 24, 1, true).translate(0, 13, 0), beamMat);
+    beam.position.set(h.x, y + at - 0.3, h.z);
+    root.add(beam);
+    return { flame, beam, top: new THREE.Vector3(h.x, y + at + 0.6, h.z) };
+  });
+}
+
+interface Mood { sun: number; power: number; dir: [number, number, number]; high: number; low: number; fill: number; fog: number; top: number; rim: number; mist: number; night: number }
+const MOODS: readonly Mood[] = [
+  { sun: 0xffc27a, power: 4.1, dir: [-0.8, 0.62, 0.42], high: 0xa9b8e0, low: 0x6a5a3a, fill: 1.55, fog: 0xe7b58c, top: 0x6f93c4, rim: 0xffd39a, mist: 0xf0c6a4, night: 0 },
+  { sun: 0xff8f52, power: 3.9, dir: [-0.88, 0.4, 0.3], high: 0x9a8fd0, low: 0x7a5660, fill: 2.0, fog: 0xd08a80, top: 0x4d5a9c, rim: 0xffb070, mist: 0xdf9d96, night: 0.05 },
+  { sun: 0xe8748a, power: 2.6, dir: [-0.8, 0.36, 0.1], high: 0x7f86d8, low: 0x5a4c6c, fill: 2.2, fog: 0x7d5f8f, top: 0x2b3170, rim: 0xff9db0, mist: 0x9a78a6, night: 0.45 },
+  { sun: 0xaac4ff, power: 2.5, dir: [0.45, 0.8, -0.35], high: 0x6f8be0, low: 0x33405c, fill: 1.8, fog: 0x34456f, top: 0x0f1a42, rim: 0xb9d2ff, mist: 0x5d78a8, night: 1 },
+  { sun: 0xffd9a0, power: 4.4, dir: [0.85, 0.5, 0.3], high: 0xbcd0f2, low: 0x7a6a50, fill: 1.8, fog: 0xf4cfae, top: 0x7fb0dc, rim: 0xffe6b8, mist: 0xffdcc0, night: 0 },
+];
+
+export class World {
+  readonly root = new THREE.Group();
+  readonly cairns: Cairn[];
+  readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  private readonly fill = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+  private readonly dome = sky();
+  private readonly loch = water();
+  private grass: THREE.Mesh | null = null;
+  private readonly fires = [0, 1].map(() => new THREE.PointLight(0xff8a30, 0, 26, 1.6));
+  readonly fog = new THREE.Fog(0xffffff, 40, 125);
+  readonly dir = new THREE.Vector3();
+
+  constructor() {
+    this.root.add(ground(), this.loch, this.dome, standing(), croft(), this.fill, this.sun, this.sun.target, ...this.fires);
+    this.cairns = cairns(this.root);
+    this.sun.castShadow = true;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.05;
+    const c = this.sun.shadow.camera;
+    c.left = c.bottom = -34;
+    c.right = c.top = 34;
+    c.near = 1;
+    c.far = 130;
+  }
+
+  setDetail(high: boolean): void {
+    this.sun.shadow.mapSize.setScalar(high ? 2048 : 1024);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    if (this.grass) {
+      this.root.remove(this.grass);
+      this.grass.geometry.dispose();
+      (this.grass.material as THREE.Material).dispose();
+    }
+    this.grass = grass(high ? 24000 : 13000);
+    this.root.add(this.grass);
+  }
+
+  /** `mood` runs 0 (golden hour) to 3 (night), and 4 is the morning after. */
+  setMood(mood: number): void {
+    const i = Math.min(MOODS.length - 2, Math.floor(mood));
+    const a = MOODS[i]!;
+    const b = MOODS[i + 1]!;
+    const f = mood - i;
+    const mix = (t: THREE.Color, k: 'sun' | 'high' | 'low' | 'fog' | 'top' | 'rim' | 'mist'): THREE.Color => t.set(a[k]).lerp(tmp.set(b[k]), f);
+    mix(this.sun.color, 'sun');
+    this.sun.intensity = a.power + (b.power - a.power) * f;
+    this.dir.set(a.dir[0] + (b.dir[0] - a.dir[0]) * f, a.dir[1] + (b.dir[1] - a.dir[1]) * f, a.dir[2] + (b.dir[2] - a.dir[2]) * f).normalize();
+    mix(this.fill.color, 'high');
+    mix(this.fill.groundColor, 'low');
+    this.fill.intensity = a.fill + (b.fill - a.fill) * f;
+    mix(this.fog.color, 'fog');
+    mix(shared.uRim.value, 'rim');
+    mix(shared.uMist.value, 'mist');
+    const u = (this.dome.material as THREE.ShaderMaterial).uniforms;
+    mix(u.uTop!.value as THREE.Color, 'top');
+    (u.uLow!.value as THREE.Color).copy(this.fog.color);
+    (u.uSunC!.value as THREE.Color).copy(this.sun.color);
+    (u.uSun!.value as THREE.Vector3).copy(this.dir).setY(this.dir.y * 0.45);
+    u.uNight!.value = a.night + (b.night - a.night) * f;
+    const w = (this.loch.material as THREE.ShaderMaterial).uniforms;
+    (w.uSky!.value as THREE.Color).copy(u.uTop!.value as THREE.Color).lerp(this.fog.color, 0.5);
+  }
+
+  follow(x: number, y: number, z: number, camera: THREE.Vector3): void {
+    this.dome.position.copy(camera);
+    if (this.grass) (this.grass.userData.focus as THREE.Vector2).set(x, z - 5);
+    // Snap the shadow camera to its own texels, or every edge shimmers as you run.
+    const step = 68 / this.sun.shadow.mapSize.x * 4;
+    const sx = Math.round(x / step) * step;
+    const sz = Math.round((z - 4) / step) * step;
+    this.sun.target.position.set(sx, y, sz);
+    this.sun.position.copy(this.dir).multiplyScalar(62).add(this.sun.target.position);
+  }
+
+  burn(lit: readonly boolean[], heat: readonly number[], time: number, x: number, z: number): void {
+    const hot: { d: number; i: number }[] = [];
+    this.cairns.forEach((c, i) => {
+      const k = lit[i] ? 0.55 + Math.min(1, heat[i]! / 6) * 0.9 : 0;
+      c.flame.visible = k > 0;
+      c.beam.visible = !lit[i];
+      c.flame.scale.set(k * (0.9 + 0.15 * Math.sin(time * 17 + i)), k * (1 + 0.2 * Math.sin(time * 11 + i * 2)), k);
+      c.flame.rotation.y = time * 3;
+      if (lit[i]) hot.push({ d: Math.hypot(c.top.x - x, c.top.z - z), i });
+    });
+    hot.sort((a, b) => a.d - b.d);
+    this.fires.forEach((l, n) => {
+      const h = hot[n];
+      l.intensity = h ? 52 * (0.55 + Math.min(1, heat[h.i]! / 6)) * (0.9 + 0.1 * Math.sin(time * 19)) : 0;
+      if (h) l.position.copy(this.cairns[h.i]!.top).y += 1.2;
+    });
+  }
+}
+const tmp = new THREE.Color();
