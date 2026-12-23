@@ -94,6 +94,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .offer > p { margin-top: 16px; font-size: 15px; text-shadow: 0 1px 4px rgba(20, 8, 20, .8); }
 
 .btn { min-height: 52px; padding: 10px 30px; border-radius: 10px; font: 400 22px/1.1 var(--display); background: var(--cover); color: #fff; box-shadow: 0 4px 0 var(--cover-dark); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; pointer-events: auto; }
 .btn:hover { background: #d81a5c; }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--cover-dark); }
 .btn.plain { background: transparent; color: inherit; box-shadow: inset 0 0 0 2px currentColor; font-size: 18px; }
@@ -106,6 +107,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .title .keys { margin-top: 18px; font-size: 16px; text-shadow: 0 1px 6px rgba(30, 10, 30, .9); }
 .title .btn { font-size: 26px; padding: 12px 44px; }
 .title .btn.plain { font-size: 18px; padding: 10px 22px; }
+.title .bothy { position: absolute; top: calc(18px + var(--t)); right: calc(18px + var(--r)); background: rgba(36, 22, 44, .62); }
+.title .bothy:hover { background: rgba(36, 22, 44, .82); }
 
 /* Choosing a haggis and a moor. */
 .faces { display: flex; gap: 10px; }
@@ -224,5 +227,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .end .btn { min-height: 44px; font-size: 19px; }
   .panel { padding: 16px 24px 18px; }
   .panel h2 { margin-bottom: 8px; font-size: 26px; }
+  .panel:not(.list) { width: min(690px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
+  .panel:not(.list) > :is(h2, .row) { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

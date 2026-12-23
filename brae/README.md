@@ -26,6 +26,7 @@ Run these from this folder.
 - `src/render/` draws it with Three.js. It reads the rules' state and never changes it. All models and textures are made in code.
 - `src/audio/` makes the tunes and every sound with Web Audio.
 - `src/ui/` is the HUD, the menus and the controls.
+- `src/ui/hub.ts` works out where "Back to the bothy" goes. The link is on the title, pause and result screens.
 - `src/main.ts` ties them together at a fixed 60 steps a second.
 
 The root CI does not cover this folder yet.

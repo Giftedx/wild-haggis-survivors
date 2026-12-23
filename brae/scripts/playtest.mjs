@@ -36,6 +36,13 @@ async function play(name, options) {
 
   // Nobody is looking unless pictures were asked for.
   if (!dir) await page.evaluate(() => brae.view.renderer.setPixelRatio(0.25));
+  // On show, inside the screen, and going to the right place.
+  const bothy = () => get(() => [...document.querySelectorAll('a')].some((a) => {
+    const r = a.getBoundingClientRect();
+    return a.textContent === 'Back to the bothy' && a.href === 'https://ha.ggis.xyz/' && !a.target && r.width > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  }));
+  check('the title has a way back to the bothy', await bothy());
+  await shot('title');
   await page.click('text=Settings');
   await page.click('[name=open]');
   await page.click('text=Done');
@@ -46,6 +53,7 @@ async function play(name, options) {
   check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 4));
   await page.click('.title .btn');
   check('Run starts a run', await until(() => brae.state === 'play' && brae.sim.time > 0.2));
+  check('there is no link out during play', (await page.locator('a').count()) === 0);
 
   // Go once round the first hill, steering only with what a player has.
   const steer = options.hasTouch ? await thumb(page) : await keys(page);
@@ -84,6 +92,7 @@ async function play(name, options) {
   const at = await get(() => brae.sim.time);
   await page.waitForTimeout(400);
   check('and it stays stopped', at === (await get(() => brae.sim.time)));
+  check('the pause screen has a way back to the bothy', await bothy());
   await shot('paused');
   await page.click('text=Carry on');
 
@@ -102,6 +111,7 @@ async function play(name, options) {
   await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
   check('losing shows the end', await until(() => brae.state === 'over'));
   await page.waitForTimeout(450);
+  check('the result has a way back to the bothy', await bothy());
   await shot('lost');
   await page.click('text=Again');
   check('Again starts clean', await until(() => brae.state === 'play' && brae.sim.time > 0.3 && brae.sim.level === 1 && brae.sim.stats.laps === 0));
@@ -160,6 +170,10 @@ async function play(name, options) {
   await page.waitForTimeout(450);
   await shot('cailleach-won');
   check('the whole result fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  await page.route('https://ha.ggis.xyz/', (r) => r.fulfill({ contentType: 'text/html', body: 'the bothy' }));
+  await page.click('text=Back to the bothy');
+  await page.waitForURL('https://ha.ggis.xyz/', { timeout: 10000 }).catch(() => {});
+  check('and it goes there in the same tab', page.url() === 'https://ha.ggis.xyz/' && page.context().pages().length === 1);
   check('no errors', errors.length === 0);
   for (const e of errors) console.log(e);
 }

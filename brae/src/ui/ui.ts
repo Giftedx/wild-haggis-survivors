@@ -6,6 +6,7 @@ import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { PlaceId } from '../sim/terrain.ts';
 import { CAIRN, CRONE_ICON, ICONS, LOCK, portrait, TICK_MARK } from './icons.ts';
+import { hubUrl } from './hub.ts';
 import { MiniMap } from './map.ts';
 
 /** What the next run will be. */
@@ -17,6 +18,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''):
   if (cls) e.className = cls;
   if (html) e.innerHTML = html;
   return e;
+};
+const bothy = (cls: string): HTMLAnchorElement => {
+  const a = el('a', cls, 'Back to the bothy');
+  a.href = hubUrl(location.hostname, location.pathname);
+  return a;
 };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const BUS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v12h-2a2.5 2.5 0 0 1-5 0H9.5a2.5 2.5 0 0 1-5 0H3zm2 2v4h4V7zm5.5 0v4h4V7zM16 7v4h3V7z"/></svg>'.replace(/\.500/g, '.5');
@@ -266,7 +272,7 @@ export class Ui {
     return performance.now() - this.opened > 380;
   }
   step(by: number): void {
-    const all = [...this.layer.querySelectorAll<HTMLElement>('button, input, select')];
+    const all = [...this.layer.querySelectorAll<HTMLElement>('button, input, select, a')];
     if (all.length) all[(all.indexOf(document.activeElement as HTMLElement) + by + all.length) % all.length]!.focus();
   }
   press(): void {
@@ -320,7 +326,7 @@ export class Ui {
     add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
     add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
     box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : 'WASD or arrows to run. Space to leap.') + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
-    t.append(box);
+    t.append(box, bothy('btn plain bothy'));
     this.open(t, all.find(([k]) => k === focus)?.[1]);
   }
 
@@ -377,7 +383,7 @@ export class Ui {
     if (o.paused) {
       const quit = el('button', 'btn plain', 'End run');
       quit.onclick = o.onQuit;
-      row.append(quit);
+      row.append(quit, bothy('btn plain'));
     }
     box.append(row);
     veil.append(box);
@@ -410,7 +416,7 @@ export class Ui {
     again.onclick = () => { if (this.settled) o.onAgain(); };
     const home = el('button', 'btn plain', 'Title');
     home.onclick = () => { if (this.settled) o.onTitle(); };
-    row.append(again, home);
+    row.append(again, home, bothy('btn plain'));
     box.querySelector('.body')!.append(row);
     veil.append(box);
     this.open(veil, again);
