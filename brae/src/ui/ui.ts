@@ -10,7 +10,8 @@ import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { BossKind, PlaceId } from '../sim/terrain.ts';
 import { BARGAIN_ICONS, CAIRN, CRONE_ICON, ICONS, LOCK, PIECE_ICON, portrait, TICK_MARK, WORM_ICON } from './icons.ts';
 import { hubUrl, oldUrl } from './hub.ts';
-import { JOBS, KEYS, moveKeys, rebind } from './keys.ts';
+import { JOBS, KEYS, moveKeys, pairOf, rebind } from './keys.ts';
+import type { Thumb } from './input.ts';
 import type { Job, Keys } from './keys.ts';
 import { MiniMap } from './map.ts';
 import { Speech } from './speech.ts';
@@ -146,10 +147,11 @@ export class Ui {
       <div class="boss" data-p="boss" hidden><span data-p="bossname"></span><div><i data-p="bossbar"></i></div></div>
       <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
       <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b data-p="ram"></b></div></div>
+      <div class="stride pal" data-p="palstride" hidden><p data-p="palstridet"></p><div class="track"><i data-p="palstrideb"></i><b data-p="palram"></b></div></div>
       <div class="say" data-p="say" role="status" aria-live="polite"><span data-p="said"></span></div>
       <div class="arrow" data-p="arrow" hidden></div>
       <div class="note" data-p="note" role="status"></div>
-      <div class="stick" data-p="stick" hidden><i></i></div>`;
+      <div class="stick" data-p="stick" hidden><i></i></div><div class="stick" data-p="palstick" hidden><i></i></div>`;
     for (const e of this.hud.querySelectorAll<HTMLElement>('[data-p]')) this.p[e.dataset.p!] = e;
     this.map.canvas.className = 'map';
     this.map.canvas.setAttribute('aria-label', 'Map of the moor');
@@ -176,7 +178,7 @@ export class Ui {
   }
   setTouch(on: boolean): void {
     this.touch = on;
-    this.p.leap!.hidden = !on;
+    this.set('leap', 'hidden', on && !this.root.classList.contains('pair') ? '' : '1');
     this.root.classList.toggle('touch', on);
   }
 
@@ -203,6 +205,9 @@ export class Ui {
     this.set('note', 'class', 'note');
     this.noteLeft = 0;
     this.hand = sim.breed.side > 0 ? 'right' : 'left';
+    this.root.classList.toggle('pair', sim.pal !== null);
+    this.set('palstride', 'hidden', sim.pal ? '' : '1');
+    this.set('leap', 'hidden', sim.pal || !this.touch ? '1' : '');
     this.told.clear();
     this.mapped = -1;
     this.queue = [];
@@ -236,8 +241,13 @@ export class Ui {
     const boss = sim.boss?.kind;
     const left = sim.lit.filter((l) => !l).length;
     const { hand } = this;
+    if (e.t === 'tumble' && sim.pal) {
+      const { breed } = sim.closer(e.x, e.z);
+      const n = `t${breed.id}`;
+      this.tell(this.told.has(n) ? `${n}2` : n, `${breed.name}! Wrong way round. Keep the hill on your ${breed.side > 0 ? 'right' : 'left'}.`, 3.5, true);
+    } else if (e.t === 'meet') this.tell(e.whole ? 'meet' : 'pass', e.whole ? 'That’s the whole hill between you! Half the time.' : 'You’ve passed. Keep going till you meet again.', 3.4, true);
     // Said twice, unless he still hasn't been right round one. Then it's worth saying again.
-    if (e.t === 'tumble') this.tell(`t${++this.wrong < 3 || (sim.stats.laps === 0 && this.wrong % 2 === 0) ? this.wrong : 2}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
+    else if (e.t === 'tumble') this.tell(`t${++this.wrong < 3 || (sim.stats.laps === 0 && this.wrong % 2 === 0) ? this.wrong : 2}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
     else if (e.t === 'lap' && e.first && left > 0 && !sim.boss) {
       const name = sim.hills[e.hill]!.name;
       this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Every fire makes you hit harder. Five to go.` : `${name} is lit. ${left} to go.`, 3.4, true);
@@ -290,7 +300,7 @@ export class Ui {
     this.noteLeft = 5.5;
   }
 
-  frame(sim: Sim, dt: number, time: number, mark: { x: number; y: number; hidden: boolean; hill?: boolean } | null, thumb: { x: number; y: number; dx: number; dy: number } | null, where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
+  frame(sim: Sim, dt: number, time: number, mark: { x: number; y: number; hidden: boolean; hill?: boolean } | null, thumbs: readonly (Thumb | null)[], where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
     this.speech.frame(sim, dt, where);
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
@@ -299,7 +309,7 @@ export class Ui {
     this.set('hpt', 'text', `${Math.ceil(sim.hp)} health`);
     this.set('lvl', 'text', `Level ${sim.level}`);
     const low = sim.hp / sim.maxHp;
-    this.set('edge', 'opacity', (Math.max(0, 0.34 - low) * (1.5 + 0.5 * Math.sin(time * 5)) + (sim.grace > HAGGIS.hurtGrace - 0.2 && sim.tumble <= 0 ? 0.3 : 0)).toFixed(2));
+    this.set('edge', 'opacity', (Math.max(0, 0.34 - low) * (1.5 + 0.5 * Math.sin(time * 5)) + ([sim, sim.pal].some((r) => r && r.grace > HAGGIS.hurtGrace - 0.2 && r.tumble <= 0) ? 0.3 : 0)).toFixed(2));
     this.set('time', 'text', clock(Math.max(0, sim.bossAt - sim.time)));
     this.set('clock', 'class', sim.time > sim.bossAt - 30 ? 'clock late' : 'clock');
     this.set('clock', 'hidden', sim.boss ? '1' : '');
@@ -329,12 +339,16 @@ export class Ui {
     }
     sim.lit.forEach((on, i) => this.p.cairns!.children[i]!.classList.toggle('lit', on));
 
-    const bad = sim.wobble > 0.12 || sim.tumble > 0;
-    const full = sim.tilting;
-    this.set('stride', 'class', `stride${bad ? ' bad' : full ? ' full' : ''}`);
-    this.set('ram', 'left', `${sim.breed.ramAt * 100}%`);
-    this.set('strideb', 'transform', f(bad ? Math.max(sim.wobble, sim.tumble > 0 ? 1 : 0) : sim.stride));
-    this.set('stridet', 'text', sim.tumble > 0 ? 'Tumbling' : bad ? 'Wrong way' : full ? 'Full tilt' : sim.fit > 0.5 ? 'Good footing' : 'Stride');
+    const legs = (pal: '' | 'pal', usual: string): void => {
+      const bad = sim.wobble > 0.12 || sim.tumble > 0;
+      const full = sim.tilting;
+      this.set(`${pal}stride`, 'class', `stride${pal && ' pal'}${bad ? ' bad' : full ? ' full' : ''}`);
+      this.set(`${pal}ram`, 'left', `${sim.breed.ramAt * 100}%`);
+      this.set(`${pal}strideb`, 'transform', f(bad ? Math.max(sim.wobble, sim.tumble > 0 ? 1 : 0) : sim.stride));
+      this.set(`${pal}stridet`, 'text', sim.tumble > 0 ? 'Tumbling' : bad ? 'Wrong way' : full ? 'Full tilt' : sim.fit > 0.5 ? 'Good footing' : usual);
+    };
+    legs('', sim.pal ? sim.breed.name : 'Stride');
+    if (sim.pal) sim.asPal(() => legs('pal', sim.breed.name));
     this.set('leap', '--wait', (sim.leapWait / HAGGIS.leapCooldown).toFixed(2));
 
     // The map is small and he crosses it slowly, so a few times a second is plenty.
@@ -363,12 +377,14 @@ export class Ui {
       this.set('arrow', 'top', `${(innerHeight / 2 + Math.sin(a) * k).toFixed(0)}px`);
       this.set('arrow', '--a', `${a.toFixed(2)}rad`);
     }
-    this.set('stick', 'hidden', thumb ? '' : '1');
-    if (thumb) {
-      this.set('stick', 'left', `${thumb.x.toFixed(0)}px`);
-      this.set('stick', 'top', `${thumb.y.toFixed(0)}px`);
-      (this.p.stick!.firstElementChild as HTMLElement).style.transform = `translate(${thumb.dx.toFixed(0)}px, ${thumb.dy.toFixed(0)}px)`;
-    }
+    (['stick', 'palstick'] as const).forEach((k, i) => {
+      const thumb = thumbs[i];
+      this.set(k, 'hidden', thumb ? '' : '1');
+      if (!thumb) return;
+      this.set(k, 'left', `${thumb.x.toFixed(0)}px`);
+      this.set(k, 'top', `${thumb.y.toFixed(0)}px`);
+      (this.p[k]!.firstElementChild as HTMLElement).style.transform = `translate(${thumb.dx.toFixed(0)}px, ${thumb.dy.toFixed(0)}px)`;
+    });
     this.coach(sim, dt);
     this.sayLeft -= dt;
     if (this.sayLeft <= 0) {
@@ -384,10 +400,14 @@ export class Ui {
   /** The first minute teaches by watching what you do, not by stopping you. */
   private coach(sim: Sim, dt: number): void {
     if (sim.over) return;
-    if (sim.time > 0.4) this.tell('move', `${this.pad ? 'Run with the left stick.' : this.touch ? 'Drag anywhere to run.' : `Run with ${moveKeys(this.keys)}.`} Make for the ${this.fresh ? 'nearest hill' : 'light on the hill'}.`, 4.5);
-    if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
+    if (sim.pal) {
+      if (sim.time > 0.4) this.tell('two', 'Your short legs are on opposite sides, so you go round opposite ways.', 4.6);
+      if (sim.stats.laps === 0) this.tell('two2', 'Set off round the same hill together. When you meet, that’s once round.', 5);
+      if (Math.min(sim.hp / sim.maxHp, 1) < 0.35) this.tell('share', 'It’s the one lot of health between you. Mind each other.', 3.6);
+    } else if (sim.time > 0.4) this.tell('move', `${this.pad ? 'Run with the left stick.' : this.touch ? 'Drag anywhere to run.' : `Run with ${moveKeys(this.keys)}.`} Make for the ${this.fresh ? 'nearest hill' : 'light on the hill'}.`, 4.5);
+    if (sim.hill >= 0 && sim.stats.laps === 0 && !sim.pal) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
     if (this.fresh && sim.stride > 0.35 && sim.stats.laps === 0) this.tell('bar', 'That’s your stride building. Get it past the mark and they bounce off you.', 4.2);
-    if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
+    if (sim.lapAngle > 2.6 && sim.stats.laps === 0 && !sim.pal) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
     if (sim.place.tidal && sim.time > 14) this.tell('sand', 'Tide’s out for now. It’ll not stay out.', 3.6);
     if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
     const { stones } = sim.place;
@@ -395,7 +415,7 @@ export class Ui {
     let close = 0;
     for (const e of sim.enemies) if (Math.abs(e.x - sim.x) < 3 && Math.abs(e.z - sim.z) < 3) close++;
     this.crowded = close >= 6 && sim.stride < 0.8 ? this.crowded + dt : 0;
-    if (this.crowded > 0.5) this.tell('leap', this.pad ? 'Hemmed in? A leaps over them.' : this.touch ? 'Hemmed in? Leap over them.' : `Hemmed in? ${this.keys.leap[1]} leaps over them.`, 3.2, true);
+    if (this.crowded > 0.5 && !sim.pal) this.tell('leap', this.pad ? 'Hemmed in? A leaps over them.' : this.touch ? 'Hemmed in? Leap over them.' : `Hemmed in? ${this.keys.leap[1]} leaps over them.`, 3.2, true);
   }
 
   // --- sheets --------------------------------------------------------------
@@ -450,7 +470,7 @@ export class Ui {
   }
 
   /** The title is where you pick your haggis and your moor. `focus` keeps the keyboard where it was. */
-  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; before: boolean; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void; onToday: (() => void) | null }, focus = 'run'): void {
+  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; before: boolean; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void; onPair: () => void; onToday: (() => void) | null }, focus = 'run'): void {
     this.hud.hidden = true;
     const { choice, have } = o;
     const breed = BREEDS[choice.breed];
@@ -491,6 +511,7 @@ export class Ui {
     const row = el('div', 'row');
     add(row, 'run', 'btn', 'Run', o.onRun);
     if (o.onToday) add(row, 'today', 'btn plain', 'Today’s run', o.onToday);
+    add(row, 'pair', 'btn plain', 'Two of you', o.onPair);
     add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
     add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
     const how = el('p', 'keys');
@@ -515,6 +536,32 @@ export class Ui {
     box.append(row);
     veil.append(box);
     this.open(veil, close, onClose);
+  }
+
+  /** Who is who, and which keys are whose, before two of them set off. */
+  pair(keys: Keys, o: { have: Parameters<typeof portrait>[1]; choice: Choice; onRun: () => void; onClose: () => void }): void {
+    const veil = el('div', 'veil');
+    const one = BREEDS[o.choice.breed];
+    const two = BREEDS[one.side > 0 ? 'widdershins' : 'classic'];
+    const say = pairOf(keys);
+    const box = el('div', 'sheet panel today two', `<h2>Two of you</h2><p class="hint">Your short legs are on opposite sides, so one of you runs round the hill one way and one the other. Meet round the back and the cairn lights in half the time.</p>`);
+    box.setAttribute('role', 'dialog');
+    [one, two].forEach((b, i) => {
+      const p = el('div', `who ${i ? 'blue' : 'gold'}`, `${portrait(b.id, o.have)}<p><strong>${b.name}</strong>Hill on your ${b.side > 0 ? 'right' : 'left'}<small></small></p>`);
+      // As plain text: a key can be called < or &.
+      p.querySelector('small')!.textContent = this.touch ? `Drag on the ${i ? 'right' : 'left'} half to run, tap it to leap` : i ? say.palsSay : say.mineSay;
+      box.append(p);
+    });
+    box.append(el('p', 'hint', `${this.touch ? 'Lay it flat between you, sideways on. ' : 'A gamepad goes to the second of you, or bring one each. '}One lot of health and one set of cards, and more folk come to look.`));
+    const row = el('div', 'row');
+    const go = el('button', 'btn', 'Run');
+    go.onclick = o.onRun;
+    const back = el('button', 'btn plain', 'Not now');
+    back.onclick = o.onClose;
+    row.append(go, back);
+    box.append(row);
+    veil.append(box);
+    this.open(veil, go, o.onClose);
   }
 
   /** Same for everybody till midnight. */
@@ -714,7 +761,8 @@ export class Ui {
     const next = DEEDS.filter((d) => !o.done.includes(d.id)).map((d) => ({ d, k: d.done(sim) })).sort((a, b) => b.k - a.k)[0];
     const tip = won
       ? sim.stats.best < six ? `Next time, light all six cairns before ${BOSS[boss].it}.` : 'All six cairns as well. That’s the lot.'
-      : sim.stats.laps === 0 ? `Get up on a hill early, and go round with it on your ${this.hand}.`
+      : sim.pal && sim.stats.meets < 3 ? 'Set off round the same hill together, one each way. Every time you meet, that’s once round.'
+        : sim.stats.laps === 0 ? `Get up on a hill early, and go round with it on your ${this.hand}.`
         : !sim.boss ? 'Keep going round. At full tilt they bounce off you.'
           : boss === 'worm' ? 'When the worm comes, go once round a hill. It’s helpless on dry sand.' : boss === 'bus' ? 'Stand on a steep slope when the bus lines up. It gets stuck.' : 'Let her come to a lit cairn, then finish a lap of that hill.';
     const [most, much] = Object.entries(sim.stats.damage).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
@@ -726,7 +774,7 @@ export class Ui {
       <div class="body"><div class="gots${o.earned.length > 2 ? ' many' : ''}">${o.earned.map((d) => `<p class="got">${TICK_MARK}<span><strong>${d.name}</strong>${d.gives}</span></p>`).join('')}</div><dl>
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
-        <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Most in one go</dt><dd>${sim.stats.streak}</dd></div>
+        <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>${sim.pal ? 'Met round the back' : 'Most in one go'}</dt><dd>${sim.pal ? sim.stats.meets : sim.stats.streak}</dd></div>
       </dl><p class="did">${did}</p>${o.dare ? `<p class="tip">${duel(sim, o.dare)}</p>` : ''}${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     const row = el('div', 'row');

@@ -198,20 +198,23 @@ export class MiniMap {
       g.fill();
       g.restore();
     }
-    g.save();
-    g.translate(at(sim.x), at(sim.z));
-    g.rotate(sim.heading);
-    g.fillStyle = '#1f4fa8';
-    g.strokeStyle = '#fff8e6';
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(15, 0);
-    g.lineTo(-10, -10);
-    g.lineTo(-5, 0);
-    g.lineTo(-10, 10);
-    g.closePath();
-    g.stroke();
-    g.fill();
-    g.restore();
+    for (const [who, blue] of [[sim.pal, '#0f8fc4'], [sim, '#1f4fa8']] as const) {
+      if (!who) continue;
+      g.save();
+      g.translate(at(who.x), at(who.z));
+      g.rotate(who.heading);
+      g.fillStyle = sim.pal && who === sim ? '#d98200' : blue;
+      g.strokeStyle = '#fff8e6';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(15, 0);
+      g.lineTo(-10, -10);
+      g.lineTo(-5, 0);
+      g.lineTo(-10, 10);
+      g.closePath();
+      g.stroke();
+      g.fill();
+      g.restore();
+    }
   }
 }

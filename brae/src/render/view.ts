@@ -23,6 +23,8 @@ import { Wraith } from './wraith.ts';
 import type { Rival } from './wraith.ts';
 
 export type Detail = 0 | 1 | 2;
+/** One haggis on screen: his body, the sweep of his sword, and how brightly his way round is lit. */
+interface Shown { model: HaggisModel; arc: THREE.Mesh; onHill: number; lastHill: number }
 interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number; size: number }
 
 const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0, broom: 0xffd98a } as const;
@@ -47,7 +49,8 @@ export class View {
   private readonly worlds = new Map<PlaceId, World>();
   private ground: Terrain;
   private readonly folk = new Folk();
-  private readonly haggis = new HaggisModel();
+  /** Him, and his pal once he has had one. */
+  private readonly herd: Shown[] = [];
   private readonly coach = new CoachModel();
   private readonly crone = new CroneModel();
   private readonly worm = new WormModel();
@@ -64,7 +67,6 @@ export class View {
   /** What the camera can see this frame. */
   private readonly sight = new THREE.Frustum();
   private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail' | 'pie' | 'ripple', Swarm>;
-  private readonly arc: THREE.Mesh;
   private readonly focus = new THREE.Vector3();
   private flung: Flung[] = [];
   private shake = 0;
@@ -73,8 +75,6 @@ export class View {
   private wreck = 0;
   private zoom = 1;
   private hint = 1;
-  private onHill = 0;
-  private lastHill = 0;
   /** How brightly the standing stones are calling. */
   private stones = 0;
   private fresh = true;
@@ -145,11 +145,24 @@ export class View {
           paintedGeometry(new THREE.CylinderGeometry(0.8, 0.8, 0.05, 16), 0xf4f0e4),
         ])!, painted, 1, true,
       ),
-      blade: new Swarm(sword, lam({ vertexColors: true, emissive: 0x445066 }), 3, true),
+      blade: new Swarm(sword, lam({ vertexColors: true, emissive: 0x445066 }), 6, true),
     };
     // On top of the water, not under it.
     this.swarms.ripple.mesh.renderOrder = 5;
-    this.arc = new THREE.Mesh(
+    this.scene.add(
+      this.world.root, this.folk.root, this.coach.root, this.crone.root, this.worm.root, this.wraith.root, this.glow.points, this.dust.points,
+      ...Object.values(this.swarms).map((s) => s.mesh),
+    );
+    this.join();
+    this.post = new Post(this.renderer);
+    this.setDetail(2);
+  }
+
+  /** Another haggis on the moor. */
+  private join(): void {
+    const model = new HaggisModel(this.herd.length ? 0x58c8ff : 0xffc440);
+    if (this.detail < 1) model.setDetail(false);
+    const arc = new THREE.Mesh(
       new THREE.RingGeometry(0.35, 1, 40, 1, 0, Math.PI * 0.6).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -158,12 +171,8 @@ export class View {
         fragmentShader: 'varying vec3 vP; uniform float uA; void main(){ float a = atan(-vP.z, vP.x)/1.885; float r = length(vP.xz); gl_FragColor = vec4(vec3(0.75,0.88,1.0)*pow(max(0.0,1.0-a),2.0)*smoothstep(0.35,0.95,r)*uA, 1.0); }',
       }),
     );
-    this.scene.add(
-      this.world.root, this.folk.root, this.haggis.root, this.coach.root, this.crone.root, this.worm.root, this.wraith.root, this.glow.points, this.dust.points, this.arc,
-      ...Object.values(this.swarms).map((s) => s.mesh),
-    );
-    this.post = new Post(this.renderer);
-    this.setDetail(2);
+    this.scene.add(model.root, arc);
+    this.herd.push({ model, arc, onHill: 0, lastHill: 0 });
   }
 
   /** Builds every shader `d` will use before any is needed, letting the browser do it in the background if it can. */
@@ -205,7 +214,7 @@ export class View {
 
   /** `scale` draws fewer pixels than that detail usually would. `capped` stops it filling a huge screen dot for dot. */
   setDetail(d: Detail, scale = 1, capped = true): void {
-    if (d >= 1 !== this.detail >= 1) this.haggis.setDetail(d >= 1);
+    if (d >= 1 !== this.detail >= 1) for (const o of this.herd) o.model.setDetail(d >= 1);
     this.detail = d;
     // The quickest picture goes straight to the screen. Whoever needs that needs the memory too.
     if (d === 0) this.post.free();
@@ -234,8 +243,15 @@ export class View {
     const { place } = sim;
     shared.uWinter.value = place.winter ? 1 : 0;
     shared.uTidal.value = place.tidal ? 1 : 0;
-    shared.uSide.value = sim.breed.side;
-    this.haggis.dress(sim.breed.id, sim.breed.side, finery);
+    shared.uSide.value.set(sim.breed.side, -sim.breed.side);
+    if (sim.pal && this.herd.length < 2) this.join();
+    shared.uPair.value = sim.pal ? 1 : 0;
+    this.herd.forEach((o, i) => {
+      const breed = i ? sim.pal?.breed : sim.breed;
+      o.model.root.visible = breed !== undefined;
+      o.arc.visible = false;
+      if (breed) o.model.dress(breed.id, breed.side, finery);
+    });
     if (this.world.place !== place) {
       let w = this.worlds.get(place.id);
       if (!w) {
@@ -267,7 +283,9 @@ export class View {
     const { glow, dust } = this;
     const g = this.ground;
     const snow = sim.place.winter;
-    const wet = sim.wet(sim.x, sim.z) && !snow;
+    // Whichever of them it happened to.
+    const he = 'x' in e ? sim.closer(e.x, e.z) : sim;
+    const wet = sim.wet(he.x, he.z) && !snow;
     const dirt = snow ? [0xf4f8fc, 0xd4e0ee] : wet ? [0xeaf6f8, 0xb8dce4] : [0xb59a6a, 0x8c7448];
     /** The ground, or the water over it. */
     const top = (x: number, z: number): number => Math.max(g.height(x, z), sim.tide.y);
@@ -305,28 +323,33 @@ export class View {
       }
       case 'hurt':
         this.kick(Math.min(0.7, e.amount * 0.03));
-        glow.burst(8, sim.x, sim.y + 1, sim.z, 5, 4, 10, 0.4, 0.5, [0xff5040, 0xffa080]);
+        glow.burst(8, he.x, he.y + 1, he.z, 5, 4, 10, 0.4, 0.5, [0xff5040, 0xffa080]);
         break;
       case 'tumble':
-        dust.burst(16, e.x, sim.y + 0.4, e.z, 5, 3, 6, 0.8, 1.4, dirt);
+        dust.burst(16, e.x, he.y + 0.4, e.z, 5, 3, 6, 0.8, 1.4, dirt);
         this.kick(0.3);
         break;
       case 'leap':
-        dust.burst(8, e.x, sim.y + 0.2, e.z, 3, 1.2, 1, 0.5, 1.1, dirt);
+        dust.burst(8, e.x, he.y + 0.2, e.z, 3, 1.2, 1, 0.5, 1.1, dirt);
         break;
       case 'land':
-        dust.burst(14 + e.v * 3, e.x, sim.y + 0.2, e.z, 6 + e.v, 1.6, 2, 0.6, 1.3, dirt);
+        dust.burst(14 + e.v * 3, e.x, he.y + 0.2, e.z, 6 + e.v, 1.6, 2, 0.6, 1.3, dirt);
         this.kick(0.12 + e.v * 0.05);
         break;
       case 'ram':
-        glow.burst(9, e.x, sim.y + 0.9, e.z, 8, 6, 16, 0.4, 0.6, [0xffc040, 0xffffff]);
+        glow.burst(9, e.x, he.y + 0.9, e.z, 8, 6, 16, 0.4, 0.6, [0xffc040, 0xffffff]);
         this.kick(e.v > 1 ? 0.4 : 0.1);
         break;
       case 'smash':
         glow.burst(26, e.x, top(e.x, e.z) + 0.4, e.z, 7, 6, 14, 0.6, 0.8, [0xff8020, 0xffd060, 0x6ab0ff]);
         break;
       case 'level':
-        glow.burst(36, sim.x, sim.y + 0.6, sim.z, 5, 11, 12, 1, 0.8, [0xffe080, 0xfff6d0]);
+        for (const o of sim.pal ? [sim, sim.pal] : [sim]) glow.burst(36, o.x, o.y + 0.6, o.z, 5, 11, 12, 1, 0.8, [0xffe080, 0xfff6d0]);
+        break;
+      case 'meet':
+        // Gold from one side and blue from the other.
+        glow.burst(e.whole ? 70 : 16, e.x, top(e.x, e.z) + 1.2, e.z, 9, 12, 13, 1.1, 0.8, [0xffc040, 0x58c8ff, 0xffffff]);
+        if (e.whole) this.kick(0.3);
         break;
       case 'allcairns':
         glow.burst(160, sim.x, sim.y + 1, sim.z, 14, 16, 12, 1.8, 1, [0xffd060, 0x60e0c0, 0xffffff]);
@@ -430,21 +453,20 @@ export class View {
     const want = scene === 'title' ? (sim.place.winter ? 0.12 : sim.place.tidal ? 0.3 : 0.62) : sim.over === 'won' ? 4 : Math.min(3, ((sim.time - sim.dawn) / (sim.bossAt - sim.dawn)) * 2.55 + (sim.boss ? 0.45 : 0));
     this.mood = this.fresh || scene === 'title' ? want : this.mood + Math.sign(want - this.mood) * Math.min(Math.abs(want - this.mood), dt * 0.4);
     this.world.setMood(this.mood);
-    this.aim(sim, x, y, z, dt, scene);
+    this.aim(sim, alpha, x, y, z, dt, scene);
     this.camera.updateMatrixWorld();
     this.sight.setFromProjectionMatrix(sees.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
-    this.haggis.near(scene === 'title' || sim.over !== '');
-    this.haggis.update({
-      x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t, hot: sim.tilting,
-      stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
-      hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? (this.calm ? 0.45 : 0.35 + 0.35 * Math.sin(t * BLINK)) : 0, dead: sim.over === 'dead',
-    });
+    const each = (what: (o: Shown, i: 0 | 1) => void): void => {
+      what(this.herd[0]!, 0);
+      if (sim.pal) sim.asPal(() => what(this.herd[1]!, 1));
+    };
+    each((o) => this.show(o, sim, alpha, dt, scene));
     const them = this.rival;
     this.wraith.update(them && { ...them, y: Math.max(g.height(them.x, them.z), sim.tide.y - 0.55) }, { x, z }, dt);
-    this.trail(sim, x, y, z, dt);
+    each(() => this.trail(sim, lerp(sim.px, sim.x, alpha), lerp(sim.py, sim.y, alpha), lerp(sim.pz, sim.z, alpha), dt));
     this.drawFolk(sim, alpha, dt);
-    this.drawKit(sim, x, y, z, alpha, t, dt);
+    this.drawKit(sim, alpha, t, dt, each);
     if (sim.over === 'won') this.wreck += dt;
     const b = sim.boss;
     const bus = b?.kind === 'bus' ? b : null;
@@ -474,14 +496,16 @@ export class View {
     this.world.live(t, sim.pie <= 0, sim.tide.y);
     const { lum } = this.world.croft;
     if (Math.random() < dt * 9 && this.seen(lum.x, lum.y, lum.z, 6)) this.dust.add(lum.x, lum.y, lum.z, 0.5 + Math.random() * 0.5, 1.7, -0.3, -0.35, 3.2, 1.0, 0xd8d2cc);
-    shared.uPlay.value.set(x, y, z, sim.stride);
-    if (sim.hill >= 0) this.lastHill = sim.hill;
-    const h = sim.hills[this.lastHill]!;
-    this.onHill += ((sim.hill >= 0 && !sim.over ? 1 : 0) - this.onHill) * Math.min(1, dt * 5);
-    shared.uHill.value.set(h.x, h.z, h.r, this.onHill);
     const needHint = scene === 'title' ? 0.4 : sim.stats.laps < 2 ? 1 : 0.35;
     this.hint += (needHint - this.hint) * Math.min(1, dt * 2);
-    shared.uLap.value.set(sim.lapStart, sim.lapAngle, this.hint, sim.fit);
+    each((o, i) => {
+      shared.uPlay.value[i]!.set(lerp(sim.px, sim.x, alpha), lerp(sim.py, sim.y, alpha), lerp(sim.pz, sim.z, alpha), sim.stride);
+      if (sim.hill >= 0) o.lastHill = sim.hill;
+      const h = sim.hills[o.lastHill]!;
+      o.onHill += ((sim.hill >= 0 && !sim.over ? 1 : 0) - o.onHill) * Math.min(1, dt * 5);
+      shared.uHill.value[i]!.set(h.x, h.z, h.r, o.onHill);
+      shared.uLap.value[i]!.set(sim.lapStart, sim.lapAngle, this.hint, sim.fit);
+    });
     for (let i = 0; i < 8; i++) {
       const w = sim.waves[sim.waves.length - 1 - i];
       const v = shared.uWaves.value[i]!;
@@ -507,7 +531,7 @@ export class View {
     for (const r of sim.rings) {
       // One that hasn't set off yet must not hide the ones behind it in the list.
       if (r.r <= 0 || ring > 3) continue;
-      shared.uRings.value[ring++]!.set(r.x, r.z, r.r + (CAILLEACH.ringSpeed * alpha) / 60, Math.min(1, (r.max - r.r) / 4) * (r.hit ? 0.5 : 1));
+      shared.uRings.value[ring++]!.set(r.x, r.z, r.r + (CAILLEACH.ringSpeed * alpha) / 60, Math.min(1, (r.max - r.r) / 4) * (r.hit === (sim.pal ? 3 : 1) ? 0.5 : 1));
     }
     for (let i = 0; i < 12; i++) {
       const m = sim.marks[i];
@@ -551,6 +575,18 @@ export class View {
     if (this.detail >= 1) this.post.render(this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
   }
+  /** Whoever's turn it is to be him. */
+  private show(o: Shown, sim: Sim, alpha: number, dt: number, scene: 'title' | 'play'): void {
+    const g = this.ground;
+    const x = lerp(sim.px, sim.x, alpha);
+    const z = lerp(sim.pz, sim.z, alpha);
+    o.model.near(scene === 'title' || sim.over !== '');
+    o.model.update({
+      x, y: lerp(sim.py, sim.y, alpha), z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: this.time, hot: sim.tilting,
+      stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
+      hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? (this.calm ? 0.45 : 0.35 + 0.35 * Math.sin(this.time * BLINK)) : 0, dead: sim.over === 'dead',
+    });
+  }
   /** Is any of a thing this big in the picture? Leave room for its shadow. */
   private seen(x: number, y: number, z: number, r: number): boolean {
     ball.center.set(x, y, z);
@@ -558,7 +594,7 @@ export class View {
     return this.sight.intersectsSphere(ball);
   }
 
-  private aim(sim: Sim, x: number, y: number, z: number, dt: number, scene: 'title' | 'play'): void {
+  private aim(sim: Sim, alpha: number, x: number, y: number, z: number, dt: number, scene: 'title' | 'play'): void {
     const k = this.fresh ? 1 : Math.min(1, dt * 4.5);
     const cam = this.camera;
     this.shake = Math.max(0, this.shake - dt * 2.4);
@@ -583,6 +619,20 @@ export class View {
     let fx = x + sim.vx * lead;
     let fz = z + sim.vz * lead - 1.2;
     let far = this.zoom * (1 + sim.stride * 0.05);
+    const { pal } = sim;
+    if (pal) {
+      // Half way between them, and far enough back for both.
+      const qx = lerp(pal.px, pal.x, alpha);
+      const qz = lerp(pal.pz, pal.z, alpha);
+      const [ox, oz] = [Math.abs(qx - x), Math.abs(qz - z)];
+      x = (x + qx) / 2;
+      z = (z + qz) / 2;
+      y = (y + lerp(pal.py, pal.y, alpha)) / 2;
+      fx = x + (sim.vx + pal.vx) * lead * 0.4;
+      // The picture shows twice as much moor beyond them as it does this side of them.
+      fz = z + (sim.vz + pal.vz) * lead * 0.4 - 1.2 + oz * 0.16;
+      far = Math.max(1.12, (ox / 2 + 4.5) / (9 * this.camera.aspect), (oz * 0.34 + 5.5) / 10.5);
+    }
     if (b && !sim.over) {
       const d = Math.hypot(b.x - x, b.z - z);
       if (d < 40) { fx += (b.x - x) * 0.16; fz += (b.z - z) * 0.16; far *= 1.14; }
@@ -726,7 +776,7 @@ export class View {
     f.end();
   }
 
-  private drawKit(sim: Sim, x: number, y: number, z: number, a: number, t: number, dt: number): void {
+  private drawKit(sim: Sim, a: number, t: number, dt: number, each: (what: (o: Shown) => void) => void): void {
     const s = this.swarms;
     const g = this.ground;
     const ahead = a / 60;
@@ -778,8 +828,10 @@ export class View {
       }
     }
     const clay = sim.weapons.get('claymore') ?? 0;
-    this.arc.visible = clay > 0;
-    if (clay) {
+    each(({ arc }) => {
+      arc.visible = clay > 0;
+      if (!clay) return;
+      const [x, y, z] = [lerp(sim.px, sim.x, a), lerp(sim.py, sim.y, a), lerp(sim.pz, sim.z, a)];
       const { blades, reach } = claymoreShape(clay, sim.stride);
       const step = (2.9 + sim.stride * 4.6) * ahead;
       for (let i = 0; i < blades; i++) {
@@ -787,11 +839,11 @@ export class View {
         const k = reach / 2.2;
         s.blade.put(x + Math.cos(b) * reach * 0.12, y + 0.95, z + Math.sin(b) * reach * 0.12, 0, -b, 0, k, 1.4, 1.3);
       }
-      this.arc.position.set(x, y + 0.92, z);
-      this.arc.rotation.y = -(sim.blade + step);
-      this.arc.scale.setScalar(reach);
-      ((this.arc.material as THREE.ShaderMaterial).uniforms.uA!).value = 0.3 + sim.stride * 0.5;
-    }
+      arc.position.set(x, y + 0.92, z);
+      arc.rotation.y = -(sim.blade + step);
+      arc.scale.setScalar(reach);
+      ((arc.material as THREE.ShaderMaterial).uniforms.uA!).value = 0.3 + sim.stride * 0.5;
+    });
     for (const k of Object.values(s)) k.end();
   }
 

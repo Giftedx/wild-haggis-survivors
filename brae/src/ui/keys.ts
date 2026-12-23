@@ -19,6 +19,21 @@ export const jobsOf = (keys: Keys): Record<string, Job> => ({
   ...Object.fromEntries((Object.keys(JOBS) as Job[]).map((j) => [keys[j][0], j])),
 });
 
+/** Two at the one keyboard: his keys are his, and his pal has the arrows, or WASD if the arrows are taken. */
+export function pairOf(keys: Keys): { mine: Record<string, Job>; pals: Record<string, Job>; mineSay: string; palsSay: string } {
+  const mine: Record<string, Job> = Object.fromEntries((Object.keys(JOBS) as Job[]).map((j) => [keys[j][0], j]));
+  const arrows = { move: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }, leap: ['Enter', 'ShiftRight'], say: 'the arrow keys to run, Enter to leap' };
+  const letters = { move: { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' }, leap: ['ShiftLeft', 'KeyQ'], say: 'WASD to run, left Shift to leap' };
+  const free = (s: typeof arrows | typeof letters): boolean => Object.keys(s.move).every((k) => !mine[k]);
+  const set = free(arrows) || !free(letters) ? arrows : letters;
+  const pals: Record<string, Job> = { ...(set.move as Record<string, Job>), ...Object.fromEntries(set.leap.map((k) => [k, 'leap' as const])) };
+  for (const k of Object.keys(mine)) delete pals[k];
+  if (set === arrows) mine.ShiftLeft ??= 'leap';
+  mine.Escape = 'pause';
+  const four = [keys.up, keys.left, keys.down, keys.right].map(([, l]) => l);
+  return { mine, pals, mineSay: `${four.join(four.every((l) => l.length === 1) ? '' : ', ')} to run, ${keys.leap[1]} to leap`, palsSay: set.say };
+}
+
 /** Gives a job a new key. If another job had it, the two swap. Null if the key can't be used. */
 export function rebind(keys: Keys, job: Job, code: string, key: string): Keys | null {
   if (!code || KEEP.has(code)) return null;

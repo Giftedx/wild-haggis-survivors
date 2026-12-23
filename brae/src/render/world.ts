@@ -1,9 +1,10 @@
 /** The moor itself: ground, grass, water, sky, and the things that stand on it. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GRID_HALF, terrain, WATER_Y } from '../sim/terrain.ts';
+import { GRID_HALF, terrain, WATER_Y, WORLD_R } from '../sim/terrain.ts';
 import type { Place } from '../sim/terrain.ts';
 import { cloudy, LOOKUP, MoorMap } from './bake.ts';
+import { burns, gates, plan, verge } from './tracks.ts';
 import { HEIGHT, heightTexture, lin, NOISE, PAINT, shared } from './glsl.ts';
 
 export function paintedGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
@@ -176,12 +177,15 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         if (at.w < -1.0 || abs(at.x) > at.w + 3.0 || at.y > at.w + 3.0 || at.y < -at.w - 5.0) return;
 
         vec4 moor = moorAt(gp);
+        float grows = smoothstep(0.04, 0.22, moor.a);
+        moor.a = max(0.0, moor.a - 0.25) / 0.75;
         float dx = groundAt(gp + vec2(0.5, 0.0)) - root.y, dz = groundAt(gp + vec2(0.0, 0.5)) - root.y;
         float slope = length(vec2(dx, dz)) * 2.0;
         float heath = uWinter > 0.5 ? 0.0 : moor.a;
         float size = (0.62 + luck.z*0.75) * mix(0.75, 1.25, cloudy(gp*0.23 + 2.0));
         size *= (uTidal > 0.5 ? smoothstep(0.8, 1.35, root.y) * 1.12 : smoothstep(-0.62, -0.3, root.y)) * (1.0 - smoothstep(0.62, 0.85, slope));
         if (uWinter > 0.5) size *= 0.25 + 0.95*moor.a * step(-0.6, root.y);
+        size *= grows;
         vec2 ed = abs(gp - uFocus) / ${(PATCH / 2).toFixed(1)};
         size *= smoothstep(1.0, 0.86, max(ed.x, ed.y));
         if (size < 0.02) return;
@@ -192,14 +196,21 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         b *= size;
         float gust = sin(gp.x*0.32 + gp.y*0.21 + uTime*1.7) * 0.5 + sin(gp.x*0.9 - uTime*2.6)*0.25;
         b.xz += (vec2(0.16, 0.07) * (gust + 0.5) + uGust.xy * uGust.w * (0.3 + 0.12*gust)) * aTip * size;
-        vec2 away = gp - uPlay.xz; float ad = length(away);
-        float press = smoothstep(1.7, 0.3, ad) * step(abs(root.y - uPlay.y), 0.9);
+        vec2 away = gp - uPlay[0].xz; float ad = length(away), by = uPlay[0].y;
+        if (uPair > 0.0) { vec2 a2 = gp - uPlay[1].xz; float d2 = length(a2); if (d2 < ad) { away = a2; ad = d2; by = uPlay[1].y; } }
+        float press = smoothstep(1.7, 0.3, ad) * step(abs(root.y - by), 0.9);
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
 
         vec3 base = moor.rgb;
         vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, luck.z), heath*0.8);
         if (uTidal > 0.5) top = mix(base*1.4 + ${lin(0x2c3010)}, ${lin(0xd8cf94)}, luck.z*luck.z*0.7);
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
+        else {
+          // Bog cotton where it lies wet, and wee yellow and white flowers everywhere else.
+          float bog = smoothstep(0.35, 0.0, root.y) * smoothstep(0.5, 0.62, cloudy(gp*0.11 + 5.0)) * (1.0 - uTidal);
+          float bloom = fract(luck.x*91.7 + luck.y*57.3);
+          if (heath < 0.3 && bloom < 0.03 + bog*0.14) { top = mix(bloom < 0.02 ? ${lin(0xffd23a)} : ${lin(0xf4eef0)}, ${lin(0xfffdf4)}, bog); b.y *= 1.12 + bog*0.35; b.xz *= 1.0 - bog*0.35; }
+        }
 
         // It takes the light of the ground it grows from, or it would stand out against it.
         vec3 up = normalize(vec3(-dx, 0.5, -dz));
@@ -267,7 +278,8 @@ function water(place: Place): THREE.Mesh {
           c += ${lin(0xdff4ff)} * (smoothstep(0.05, 0.0, crack(p*0.23 + n))*0.55 + smoothstep(0.035, 0.0, crack(p*0.8 + 5.0))*0.16);
           c += uRim * smoothstep(0.66, 0.9, vnoise(p*vec2(0.6, 2.2)))*0.18;
           c = mix(c, ${lin(0xe6edf4)}, smoothstep(0.52, 0.72, fbm(p*0.2 + 9.0))*0.6);
-          float dd = length(p - uPlay.xz);
+          float dd = length(p - uPlay[0].xz);
+          if (uPair > 0.0) dd = min(dd, length(p - uPlay[1].xz));
           c += ${lin(0xffe2a0)} * (smoothstep(0.16, 0.05, abs(dd - 1.55))*0.6 + smoothstep(1.7, 0.4, dd)*0.16);
           gl_FragColor = vec4(c, 1.0);
           ${GRADE}
@@ -295,8 +307,9 @@ function water(place: Place): THREE.Mesh {
         float foam = smoothstep(0.17, 0.03, reach) * smoothstep(0.32, 0.56, lace + 0.12);
         float come = fract(deep*1.5 + uTime*0.16 + a*0.35);
         foam += smoothstep(0.86, 0.97, come) * smoothstep(1.0, 0.985, come) * smoothstep(0.75, 0.1, deep) * smoothstep(3.2, 1.2, out1) * smoothstep(0.42, 0.62, lace) * 0.7;
-        float d = length(p - uPlay.xz);
-        float wade = step(uPlay.y, vW.y - 0.08);
+        float d = length(p - uPlay[0].xz);
+        float wade = step(uPlay[0].y, vW.y - 0.08);
+        if (uPair > 0.0 && length(p - uPlay[1].xz) < d) { d = length(p - uPlay[1].xz); wade = step(uPlay[1].y, vW.y - 0.08); }
         foam += wade * smoothstep(4.2, 0.7, d) * smoothstep(0.1, 0.0, abs(fract(d*0.75 - uTime*1.5) - 0.5) - 0.03) * 0.7;
         c = mix(c, (uSky*0.35 + uSunny*0.35 + 0.32) * vec3(0.98, 1.0, 0.98), clamp(foam, 0.0, 0.9));
         float alpha = clamp(mix(0.4, 0.93, smoothstep(0.0, 0.95, deep)) + foam*0.6, 0.0, 1.0);
@@ -404,8 +417,37 @@ function standing(place: Place): THREE.Mesh {
       }
     }
   }
+  const post = (x: number, z: number, h: number, c: number, top: number): void => {
+    const y = g.height(x, z);
+    parts.push(paintedGeometry(new THREE.CylinderGeometry(0.07, 0.08, h, 5).translate(x, y + h / 2, z), c), paintedGeometry(new THREE.CylinderGeometry(0.085, 0.085, h * 0.24, 5).translate(x, y + h * 0.8, z), top));
+  };
+  const clear = (x: number, z: number, r: number): boolean => Math.hypot(x, z) < WORLD_R - 3 && !place.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r);
+  // Snow poles up here, so the plough can find the road. Down there, a diamond for every passing place.
+  verge(place, snow ? 9 : 23, snow ? 0.7 : 1).forEach((v, i) => {
+    if (!clear(v.x, v.z, 1)) return;
+    if (snow) return post(v.x, v.z, 2.3, 0xd23a34, 0xf6f4ee);
+    post(v.x, v.z, 2, 0xe8e4da, 0x2b2028);
+    parts.push(paintedGeometry(new THREE.BoxGeometry(0.78, 0.78, 0.07).rotateZ(Math.PI / 4).rotateY(i % 2 ? 0.25 : -0.25).translate(v.x, g.height(v.x, v.z) + 2.25, v.z), 0xf8f6f0));
+  });
   let s = 99;
   const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
+  // Whin and bracken in clumps on the low ground, or juniper with snow on it. Soft enough to run through.
+  for (let i = 0; i < (tidal ? 26 : 46); i++) {
+    const a = rnd() * 6.283;
+    const d = 14 + Math.sqrt(rnd()) * 68;
+    const [cx, cz] = [Math.cos(a) * d, Math.sin(a) * d];
+    const many = 3 + Math.floor(rnd() * 4);
+    const whin = rnd() < 0.55;
+    if (g.height(cx, cz) > 1.6 && Math.hypot(g.gradX(cx, cz), g.gradZ(cx, cz)) > 0.3) continue;
+    for (let k = 0; k < many; k++) {
+      const x = cx + (rnd() - 0.5) * 4.2;
+      const z = cz + (rnd() - 0.5) * 3.4;
+      const y = g.height(x, z);
+      const r = 0.34 + rnd() * 0.4;
+      if (y < (tidal ? 1.1 : -0.35) || !clear(x, z, 1.2) || place.tracks.some((t) => t.along.some(([px, pz]) => Math.hypot(px - x, pz - z) < t.wide * 0.8))) continue;
+      parts.push(capped(wobbleRock(r, i + k, 0.72).translate(x, y + r * 0.34, z), snow ? 0x5c7f78 : whin ? 0x4d6a30 : 0x8a5a26, snow ? 0xf0f5fa : whin ? 0xe8bc2c : 0xb9793a, snow ? 0.4 : whin ? 0.5 : 0.35));
+    }
+  }
   for (let i = 0; i < 170; i++) {
     const a = rnd() * 6.283;
     const d = Math.sqrt(rnd()) * 96;
@@ -431,6 +473,51 @@ function standing(place: Place): THREE.Mesh {
   const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   m.castShadow = m.receiveShadow = true;
   return m;
+}
+
+/** Where the moor stops. A dry-stone dyke all the way round, with a gate wherever a road or a burn goes through. */
+const EDGE = WORLD_R - 1.4;
+const ARCS = 10;
+function dyke(place: Place): THREE.Group {
+  const g = terrain(place);
+  const { winter: snow } = place;
+  const root = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const open = gates(place, EDGE);
+  const gap = (a: number): number => Math.min(9, ...open.map((o) => Math.abs(Math.atan2(Math.sin(a - o), Math.cos(a - o))) * EDGE));
+  const grey = snow ? [0xb9bfcb, 0xa4abb9, 0xc6c8d0] : [0x9d968a, 0x878279, 0xaaa294];
+  const cap = snow ? 0xf4f8fc : 0x8f9a58;
+  const n = 360;
+  for (let arc = 0; arc < ARCS; arc++) {
+    const parts: THREE.BufferGeometry[] = [];
+    for (let i = (arc * n) / ARCS; i < ((arc + 1) * n) / ARCS; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const near = gap(a);
+      if (near < 2.9) continue;
+      const wild = Math.sin(i * 12.9) * 0.5 + 0.5;
+      // A bit has come down here and there, as they do.
+      const fallen = near > 5 && Math.sin(i * 0.31) + Math.sin(i * 0.113) > 1.5;
+      for (let k = 0; k < (fallen ? 1 : 3); k++) {
+        const r = EDGE + (k === 2 ? 0 : Math.sin(i * 7 + k) * 0.08) + (fallen ? wild * 0.8 : 0);
+        const at = a + ((k % 2) * 0.5) / n * Math.PI * 2;
+        const x = Math.cos(at) * r;
+        const z = Math.sin(at) * r;
+        const stone = new THREE.IcosahedronGeometry(1, 0).scale(k === 2 ? 0.34 : 0.52, k === 2 ? 0.5 : 0.36, 0.95 + wild * 0.12).rotateX(wild * 0.5 * (k + 1)).rotateY(-at).translate(x, g.height(x, z) + 0.16 + k * 0.42, z);
+        parts.push(capped(stone, grey[(i * 5 + k * 3) % 3]!, k === 2 || fallen ? cap : grey[(i + k) % 3]!, 0.62));
+      }
+    }
+    for (const o of open) for (const k of [-1, 1]) {
+      const at = o + (k * 2.7) / EDGE;
+      if (Math.floor((((at / (Math.PI * 2)) % 1 + 1) % 1) * ARCS) !== arc) continue;
+      const x = Math.cos(at) * EDGE;
+      const z = Math.sin(at) * EDGE;
+      parts.push(capped(wobbleRock(0.55, arc + k, 1).scale(0.8, 1.9, 0.8).translate(x, g.height(x, z) + 0.8, z), grey[0]!, cap, 0.5));
+    }
+    const m = new THREE.Mesh(mergeGeometries(parts)!, mat);
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+  }
+  return root;
 }
 
 /** A but-and-ben: thick white walls, thatch held down with rope and stones, and somebody at the door. */
@@ -674,6 +761,7 @@ export class World {
   private readonly dome = sky();
   private readonly loch: THREE.Mesh;
   readonly croft: Croft;
+  private readonly streams: THREE.Mesh | null;
   private readonly grass: Grass;
   private readonly map: MoorMap;
   private readonly renderer: THREE.WebGLRenderer;
@@ -685,7 +773,7 @@ export class World {
     this.place = place;
     this.renderer = renderer;
     const land = ground(place);
-    this.map = new MoorMap(land.whole, matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+    this.map = new MoorMap(land.whole, matchMedia('(pointer: coarse)').matches ? 1024 : 2048, plan(place));
     land.map.value = this.map.target.texture;
     this.bake();
     this.grass = grass(place, land.map);
@@ -693,7 +781,9 @@ export class World {
     this.snow = place.winter ? snowfall(1500) : null;
     if (this.snow) this.root.add(this.snow);
     this.croft = croft(place);
-    this.root.add(land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), this.croft.root, this.fill, this.sun, this.sun.target, ...this.fires);
+    this.streams = burns(place);
+    if (this.streams) this.root.add(this.streams);
+    this.root.add(dyke(place), land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), this.croft.root, this.fill, this.sun, this.sun.target, ...this.fires);
     this.cairns = cairns(place, this.root);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
@@ -749,8 +839,11 @@ export class World {
     (u.uSunC!.value as THREE.Color).copy(this.sun.color);
     (u.uSun!.value as THREE.Vector3).copy(this.dir).setY(this.dir.y * 0.45);
     u.uNight!.value = a.night + (b.night - a.night) * f;
-    const w = (this.loch.material as THREE.ShaderMaterial).uniforms;
-    (w.uSky!.value as THREE.Color).copy(u.uTop!.value as THREE.Color).lerp(this.fog.color, 0.5);
+    for (const m of [this.loch, this.streams]) if (m) this.wash((m.material as THREE.ShaderMaterial).uniforms, u.uTop!.value as THREE.Color);
+  }
+  /** Water takes its colours from the sky. */
+  private wash(w: Record<string, THREE.IUniform>, top: THREE.Color): void {
+    (w.uSky!.value as THREE.Color).copy(top).lerp(this.fog.color, 0.5);
     (w.uFogC!.value as THREE.Color).copy(this.fog.color);
     (w.uSunny!.value as THREE.Color).copy(this.fill.color).multiplyScalar(this.fill.intensity * 0.3).add(tmp.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.1));
   }

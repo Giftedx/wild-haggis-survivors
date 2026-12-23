@@ -205,7 +205,7 @@ describe('the Cailleach', () => {
       b.x = sim.x + 6;
       b.z = sim.z;
       b.next = 99;
-      sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: 17, hit: false });
+      sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: 17, hit: 0 });
       alone(sim, 0.8, () => ({ x: 0, z: 0, leap: leap && sim.rings[0] !== undefined && bossGap(b, sim.x, sim.z) - sim.rings[0].r < 1 }));
       return sim.stats.taken;
     };

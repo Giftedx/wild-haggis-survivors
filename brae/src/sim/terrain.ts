@@ -46,7 +46,10 @@ export interface Place {
   /** Sand, and a sea that comes in over it. */
   tidal: boolean;
   boss: BossKind;
+  /** Ways across the moor. Only for looks: nobody runs any faster on them. */
+  tracks: readonly Track[];
 }
+export interface Track { kind: 'road' | 'path' | 'burn'; wide: number; along: readonly (readonly [number, number])[] }
 
 const at = (kind: Obstacle['kind'], r: number, spots: readonly (readonly [number, number])[]): Obstacle[] => spots.map(([x, z]) => ({ x, z, r, kind }));
 const ring = (cx: number, cz: number): Obstacle[] =>
@@ -84,6 +87,13 @@ export const PLACES: Record<PlaceId, Place> = {
     winter: false,
     tidal: false,
     boss: 'bus',
+    tracks: [
+      { kind: 'road', wide: 4.6, along: [[-104, 6], [-88, 7], [-73, 7.4], [-60, 6.5], [-40, 3], [-17, 4.5], [2, 8.5], [15, 6], [27, 0], [44, -2], [57, -7], [66, -10], [77, -7], [90, -3], [104, 0]] },
+      { kind: 'path', wide: 1.7, along: [[-19, 5], [-22, -8], [-21.5, -25], [-19, -36], [-17.3, -43]] },
+      { kind: 'path', wide: 1.5, along: [[27, 0], [18, -14], [18, -30], [9, -44], [-2, -48], [-13, -44], [-17.3, -43]] },
+      { kind: 'burn', wide: 2.6, along: [[-31, 104], [-29, 88], [-31, 74], [-27, 60], [-29, 47], [-25, 37], [-23, 29]] },
+      { kind: 'burn', wide: 2.2, along: [[-12, 22], [-3, 29], [8, 32], [16, 45], [21, 56], [19, 68], [27, 78], [30, 90], [34, 104]] },
+    ],
   },
   corrie: {
     id: 'corrie',
@@ -112,6 +122,10 @@ export const PLACES: Record<PlaceId, Place> = {
     winter: true,
     tidal: false,
     boss: 'cailleach',
+    tracks: [
+      { kind: 'road', wide: 4.2, along: [[-104, -2], [-88, 2], [-75, 3.2], [-64, 3], [-44, 2], [-22, 4], [-6, 1.5], [10, -1], [24, -3], [38, -8], [54, -6], [70, -11], [84, -16], [104, -22]] },
+      { kind: 'path', wide: 1.9, along: [[-10.8, -56.6], [-15, -46], [-20, -34], [-20.5, -16], [-16, 2], [-16, 18], [-17, 34], [-14, 48], [-13, 57]] },
+    ],
   },
   strand: {
     id: 'strand',
@@ -140,6 +154,15 @@ export const PLACES: Record<PlaceId, Place> = {
     winter: false,
     tidal: true,
     boss: 'worm',
+    tracks: [
+      { kind: 'path', wide: 2.4, along: [[14.4, -52.5], [10, -42], [4, -31]] },
+      { kind: 'path', wide: 2.4, along: [[12, -5], [18, 5], [27, 16]] },
+      { kind: 'path', wide: 2.4, along: [[-1, -1], [-5, 12], [-3, 25], [-6, 38]] },
+      { kind: 'path', wide: 2.4, along: [[-14, -18], [-22, -23], [-30, -24]] },
+      { kind: 'path', wide: 2.4, along: [[14, -20], [20, -26], [27, -29]] },
+      { kind: 'path', wide: 2.4, along: [[-52, -7], [-49, 3], [-52, 14]] },
+      { kind: 'path', wide: 2.4, along: [[44, -7], [40, 2], [41, 11]] },
+    ],
   },
 };
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];

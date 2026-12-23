@@ -1,5 +1,5 @@
 /** What turns up at four minutes. Each one is beaten with a hill, but not the same way. */
-import { BUS, CAILLEACH, DREICH, HAGGIS, LATE, WORM } from './data.ts';
+import { BUS, CAILLEACH, DREICH, HAGGIS, LATE, PAIR, WORM } from './data.ts';
 import type { Sim } from './sim.ts';
 import { WORLD_R } from './terrain.ts';
 import type { BossKind } from './terrain.ts';
@@ -29,7 +29,7 @@ export interface Boss {
 }
 
 export function newBoss(sim: Sim, x: number, z: number, kind: BossKind = sim.place.boss): Boss {
-  const hp = { bus: BUS, cailleach: CAILLEACH, worm: WORM }[kind].hp * (sim.dreich ? DREICH.boss : 1) * (1 + LATE.worse * sim.beaten);
+  const hp = { bus: BUS, cailleach: CAILLEACH, worm: WORM }[kind].hp * (sim.dreich ? DREICH.boss : 1) * (1 + LATE.worse * sim.beaten) * (sim.pal ? PAIR.boss : 1);
   const y = sim.ground.height(x, z);
   const back = Math.atan2(z - sim.z, x - sim.x);
   if (kind === 'worm') comeIn(sim);
@@ -117,9 +117,11 @@ export function stepBoss(sim: Sim, dt: number): void {
     b.flash = Math.max(0, b.flash - dt);
     b.cut = Math.max(0, b.cut - dt);
     b.t -= dt;
-    if (b.kind === 'bus') stepBus(sim, b, dt);
-    else if (b.kind === 'worm') stepWorm(sim, b, dt);
-    else stepCailleach(sim, b, dt);
+    const [step, touch] = { bus: [stepBus, touchBus], cailleach: [stepCailleach, touchCailleach], worm: [stepWorm, touchWorm] }[b.kind];
+    // It goes for whichever of them is nearer.
+    if (sim.closer(b.x, b.z) === sim) step(sim, b, dt);
+    else sim.asPal(() => step(sim, b, dt));
+    sim.each(() => { if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) touch(sim, b, dt); });
   }
   stepFrost(sim, dt);
 }
@@ -193,17 +195,19 @@ function stepBus(sim: Sim, b: Boss, dt: number): void {
       if (bossGap(b, e.x, e.z) < e.r) sim.hit(e, 400, hx * 16 - hz * 6, hz * 16 + hx * 6, 'bus');
     });
   }
-  if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) {
-    if (!barge(sim, b, b.mode === 'beached') && Math.abs(b.speed) > 5 && sim.grace <= 0 && !(sim.airborne && sim.y > b.y + 2.6)) {
-      sim.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8) * sim.wrath);
-      sim.grace = Math.max(sim.grace, 0.9);
-    }
-    // Solid either way.
-    const side = -dx * -hz + -dz * hx > 0 ? -1 : 1;
-    const slip = Math.abs(b.speed) * 0.7 + 5;
-    sim.x += -hz * side * slip * dt;
-    sim.z += hx * side * slip * dt;
+}
+function touchBus(sim: Sim, b: Boss, dt: number): void {
+  if (!barge(sim, b, b.mode === 'beached') && Math.abs(b.speed) > 5 && sim.grace <= 0 && !(sim.airborne && sim.y > b.y + 2.6)) {
+    sim.hurt(BUS.damage * (b.mode === 'charge' ? 1.25 : 0.8) * sim.wrath);
+    sim.grace = Math.max(sim.grace, 0.9);
   }
+  // Solid either way.
+  const hx = Math.cos(b.heading);
+  const hz = Math.sin(b.heading);
+  const side = (b.x - sim.x) * -hz + (b.z - sim.z) * hx > 0 ? -1 : 1;
+  const slip = Math.abs(b.speed) * 0.7 + 5;
+  sim.x += -hz * side * slip * dt;
+  sim.z += hx * side * slip * dt;
 }
 
 /** Rolling or running flat out into the boss. True if it was the haggis doing the hitting. */
@@ -255,7 +259,7 @@ function stepCailleach(sim: Sim, b: Boss, dt: number): void {
       const h = sim.hills[b.hill]!;
       sim.lit[b.hill] = false;
       sim.heat[b.hill] = 0;
-      sim.rings.push({ x: h.x, z: h.z, r: 1.5, max: C.ringMax, hit: false });
+      sim.rings.push({ x: h.x, z: h.z, r: 1.5, max: C.ringMax, hit: 0 });
       sim.events.push({ t: 'snuff', hill: b.hill, x: h.x, z: h.z });
       b.hill = -1;
       b.mode = 'walk';
@@ -264,8 +268,8 @@ function stepCailleach(sim: Sim, b: Boss, dt: number): void {
   } else if (b.mode === 'slam') {
     if (b.t > 0.3) turnTo(b, sim.x, sim.z, 2.5 * dt);
     if (b.t <= 0) {
-      sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: C.ringMax, hit: false });
-      if (angry) sim.rings.push({ x: b.x, z: b.z, r: -5, max: C.ringMax, hit: false });
+      sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: C.ringMax, hit: 0 });
+      if (angry) sim.rings.push({ x: b.x, z: b.z, r: -5, max: C.ringMax, hit: 0 });
       sim.events.push({ t: 'slam' });
       b.mode = 'walk';
       b.next = angry ? 2.6 : 3.6;
@@ -276,12 +280,14 @@ function stepCailleach(sim: Sim, b: Boss, dt: number): void {
   b.x += Math.cos(b.heading) * b.speed * dt;
   b.z += Math.sin(b.heading) * b.speed * dt;
   b.y = g.height(b.x, b.z);
-  if (bossGap(b, sim.x, sim.z) < HAGGIS.radius) {
-    if (!barge(sim, b, b.thaw > 0) && sim.grace <= 0 && b.mode !== 'kneel' && !(sim.airborne && sim.y > b.y + 4)) sim.hurt(C.damage * sim.wrath);
-    const gap = C.radius + HAGGIS.radius;
-    sim.x = b.x + ((sim.x - b.x) / d) * gap;
-    sim.z = b.z + ((sim.z - b.z) / d) * gap;
-  }
+}
+function touchCailleach(sim: Sim, b: Boss): void {
+  const C = CAILLEACH;
+  if (!barge(sim, b, b.thaw > 0) && sim.grace <= 0 && b.mode !== 'kneel' && !(sim.airborne && sim.y > b.y + 4)) sim.hurt(C.damage * sim.wrath);
+  const gap = C.radius + HAGGIS.radius;
+  const d = Math.hypot(sim.x - b.x, sim.z - b.z) || 1;
+  sim.x = b.x + ((sim.x - b.x) / d) * gap;
+  sim.z = b.z + ((sim.z - b.z) / d) * gap;
 }
 
 /**
@@ -323,7 +329,7 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
         sim.events.push({ t: 'busaim' });
       } else {
         if (d < 17 && b.charges % 2) {
-          sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: CAILLEACH.ringMax + 4, hit: false });
+          sim.rings.push({ x: b.x, z: b.z, r: 1.5, max: CAILLEACH.ringMax + 4, hit: 0 });
           sim.events.push({ t: 'slam' });
         } else spit(sim, b.raged ? 7 : 5);
         b.t = b.raged ? 2 : 2.9;
@@ -372,7 +378,9 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
     gap = W.gap;
   }
   if (b.mode === 'charge') sim.near(b.x, b.z, W.head, (e) => sim.hit(e, 400, hx * 14, hz * 14, 'worm'));
-  if (bossGap(b, sim.x, sim.z) >= HAGGIS.radius) return;
+}
+function touchWorm(sim: Sim, b: Boss): void {
+  const W = WORM;
   const over = sim.airborne && sim.y > b.y + 1.5;
   if (over) return;
   if (!barge(sim, b, b.mode === 'beached') && sim.grace <= 0 && b.mode !== 'beached') {
@@ -380,7 +388,7 @@ function stepWorm(sim: Sim, b: Boss, dt: number): void {
   }
   // Shoved off the nearest bit of it.
   let nearest = { x: b.x, z: b.z, r: W.head as number };
-  let least = d - W.head;
+  let least = Math.hypot(sim.x - b.x, sim.z - b.z) - W.head;
   for (const h of b.humps) {
     const l = Math.hypot(sim.x - h.x, sim.z - h.z) - W.hump;
     if (l < least) { least = l; nearest = { x: h.x, z: h.z, r: W.hump }; }
@@ -416,19 +424,21 @@ function stepFrost(sim: Sim, dt: number): void {
   const sting = sim.wrath;
   for (const r of sim.rings) {
     r.r += C.ringSpeed * dt;
-    const d = Math.hypot(sim.x - r.x, sim.z - r.z);
-    if (r.hit || r.r < 0 || Math.abs(d - r.r) > 0.8) continue;
-    const up = sim.airborne && sim.y - sim.floor(sim.x, sim.z) > 0.45;
-    if (up || sim.tumble > 0) continue;
-    r.hit = true;
-    sim.hurt(C.ringDamage * sting);
+    sim.each(() => {
+      const who = 1 << sim.turn;
+      if (r.hit & who || r.r < 0 || Math.abs(Math.hypot(sim.x - r.x, sim.z - r.z) - r.r) > 0.8) return;
+      const up = sim.airborne && sim.y - sim.floor(sim.x, sim.z) > 0.45;
+      if (up || sim.tumble > 0) return;
+      r.hit |= who;
+      sim.hurt(C.ringDamage * sting);
+    });
   }
   sim.rings = sim.rings.filter((r) => r.r < r.max);
   for (const m of sim.marks) {
     m.t -= dt;
     if (m.t > 0) continue;
     sim.events.push({ t: 'hailhit', x: m.x, z: m.z });
-    if (Math.hypot(sim.x - m.x, sim.z - m.z) < C.hailRadius && sim.tumble <= 0) sim.hurt(C.hailDamage * sting);
+    sim.each(() => { if (Math.hypot(sim.x - m.x, sim.z - m.z) < C.hailRadius && sim.tumble <= 0) sim.hurt(C.hailDamage * sting); });
     // Hail doesn't care who it lands on.
     sim.near(m.x, m.z, C.hailRadius, (e) => sim.hit(e, 60, 0, 0, 'hail'));
   }

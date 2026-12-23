@@ -6,7 +6,7 @@
 import { bossGap, bossSpot, hitBoss, newBoss, stepBoss, thaw } from './bosses.ts';
 import type { Boss } from './bosses.ts';
 import {
-  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, MERCY, oatsFor, PASSIVE_MAX, PIE, PIECE, sting, STREAK, TICK, TIDE,
+  arrivals, BOSS_AT, BREEDS, CARDS, CARD_KEYS, CHIEF, CROWD_MAX, DREICH, ENEMIES, FIRE_MIGHT, GREAT, HAGGIS, LATE, MERCY, oatsFor, PAIR, PASSIVE_MAX, PIE, PIECE, sting, STREAK, TICK, TIDE,
   toughness, WARDEN, WEAPON_MAX, WEAPON_SLOTS, WIND,
 } from './data.ts';
 import type { BargainKey, Breed, BreedId, CardKey, ChiefKind, EnemyKind, PassiveKey, TwistKey, WeaponKey } from './data.ts';
@@ -75,7 +75,32 @@ export interface RunOptions {
   twist: TwistKey | null;
   /** Everything hurts half as much. */
   gentle: boolean;
+  /** Two of them, with their short legs on opposite sides. */
+  pair: boolean;
 }
+
+/** All that belongs to one haggis and not to the other. Health, cards and fires are for both. */
+export interface Runner {
+  breed: Breed;
+  x: number; z: number; y: number;
+  px: number; pz: number; py: number;
+  vx: number; vz: number; vy: number;
+  heading: number;
+  airborne: boolean;
+  airFrom: number;
+  stride: number; wobble: number; tumble: number; dizzy: number; grace: number;
+  leapWait: number; leapsLeft: number; leapHeld: boolean;
+  fit: number; slope: number;
+  hill: number; lapAngle: number; lapStart: number; lapLast: number;
+  roll: number; go: number; rollEnds: number;
+  wait: Record<WeaponKey, number>;
+  blade: number; pipesLeft: number; scorch: number;
+}
+const OWN = [
+  'breed', 'x', 'z', 'y', 'px', 'pz', 'py', 'vx', 'vz', 'vy', 'heading', 'airborne', 'airFrom', 'stride', 'wobble', 'tumble', 'dizzy', 'grace', 'leapWait', 'leapsLeft', 'leapHeld',
+  'fit', 'slope', 'hill', 'lapAngle', 'lapStart', 'lapLast', 'roll', 'go', 'rollEnds', 'wait', 'blade', 'pipesLeft', 'scorch',
+] as const satisfies readonly (keyof Runner)[];
+const STILL: Input = { x: 0, z: 0, leap: false };
 
 export interface Wave {
   x: number;
@@ -100,8 +125,8 @@ export interface Oat { x: number; z: number; vx: number; vz: number; value: numb
 
 export interface Ball { x: number; y: number; z: number; vx: number; vz: number; life: number; damage: number; bounces: number; last: number }
 export interface Dog { x: number; z: number; px: number; pz: number; heading: number; wait: number; prey: number; speed: number }
-/** Frost running out along the ground. Jump it. */
-export interface Ring { x: number; z: number; r: number; max: number; hit: boolean }
+/** Frost running out along the ground. Jump it. `hit` is who it has caught: 1 him, 2 his pal, 3 the both of them. */
+export interface Ring { x: number; z: number; r: number; max: number; hit: number }
 /** Hail about to land. */
 export interface Mark { x: number; z: number; t: number }
 
@@ -109,7 +134,7 @@ export type SimEvent =
   | { t: 'kill'; kind: EnemyKind; id: number; big: boolean; x: number; y: number; z: number; vx: number; vz: number; heading: number }
   | { t: 'lap'; hill: number; first: boolean; x: number; z: number }
   | { t: 'hit'; x: number; y: number; z: number; big: boolean }
-  | { t: 'hurt'; amount: number }
+  | { t: 'hurt'; amount: number; x: number; z: number }
   | { t: 'pipes' | 'caber' | 'dart' | 'lob' | 'smash' | 'leap' | 'land' | 'tumble' | 'ram' | 'net'; x: number; z: number; v: number }
   | { t: 'oat'; food: boolean }
   | { t: 'level' | 'allcairns' | 'arrives' | 'busaim' | 'buscharge' | 'beached' | 'win' | 'dead' | 'fulltilt' | 'wobble' | 'gustwarn' | 'gust' | 'slam' | 'hail' | 'snuffing' | 'thaw' }
@@ -122,6 +147,7 @@ export type SimEvent =
   | { t: 'tidein' | 'tideout' | 'rage' | 'stayout' | 'gift' }
   | { t: 'chief' | 'chiefdown'; kind: ChiefKind; x: number; z: number }
   | { t: 'streak'; n: number }
+  | { t: 'meet'; x: number; z: number; whole: boolean }
   | { t: 'moment'; key: Moment };
 export type Moment = 'midges' | 'party' | 'coos' | 'crows' | 'skiers' | 'gulls' | 'partans';
 
@@ -129,12 +155,12 @@ const CELL = 3;
 const CELLS = 90;
 const HALF = (CELL * CELLS) / 2;
 
-export class Sim {
+export class Sim implements Runner {
   readonly rng: Rng;
   readonly place: Place;
   readonly ground: Terrain;
   readonly hills: readonly Hill[];
-  readonly breed: Breed;
+  breed: Breed;
   readonly dreich: boolean;
   private readonly locked: readonly CardKey[];
   time = 0;
@@ -162,13 +188,21 @@ export class Sim {
   grace = 0;
   leapWait = 0;
   /** Leaps still to come before he has to touch down. */
-  private leapsLeft = 0;
-  private leapHeld = false;
+  leapsLeft = 0;
+  leapHeld = false;
   /** +1 = perfectly set for this slope, -1 = exactly wrong. */
   fit = 0;
   slope = 0;
   level = 1;
   oats = 0;
+
+  /** The other one, if there are two of them. Everything about "him" in here is about whoever's turn it is. */
+  pal: Runner | null = null;
+  /** Whose turn it is: 0 him, 1 his pal. Always 0 between ticks. */
+  turn: 0 | 1 = 0;
+  /** Which side of him his pal is, as they go round the same hill, and how long since they last met. */
+  private across = 0;
+  private met = 9;
 
   // --- hills
   hill = -1;
@@ -185,7 +219,7 @@ export class Sim {
   // --- places to visit
   /** Seconds till Gran's next pie. 0 means it is on the step. */
   pie: number = PIE.first;
-  readonly stones = { used: false, near: false, turn: 0, from: 0, last: 0 };
+  readonly stones = { used: false, near: false, pal: false, turn: 0, from: 0, last: 0 };
   deal: BargainKey | null = null;
   /** Seconds of the Wild Hunt left. */
   hunt = 0;
@@ -198,7 +232,7 @@ export class Sim {
   // --- kit
   readonly weapons = new Map<WeaponKey, number>();
   readonly passives = new Map<PassiveKey, number>();
-  readonly wait: Record<WeaponKey, number> = { thistle: 0.4, pipes: 0.5, caber: 0.5, whisky: 0.5, claymore: 0, shinty: 0.5, collie: 0 };
+  wait: Record<WeaponKey, number> = { thistle: 0.4, pipes: 0.5, caber: 0.5, whisky: 0.5, claymore: 0, shinty: 0.5, collie: 0 };
   blade = 0;
   pipesLeft = 0;
   /** Till the next lick of fire behind him. */
@@ -232,13 +266,13 @@ export class Sim {
   free = false;
   /** Folk bowled over since he got up to speed. */
   roll = 0;
-  private go = 1;
-  private rollEnds = 0;
+  go = 1;
+  rollEnds = 0;
   tide: Tide = { mode: 'out', t: TIDE.first, y: WATER_Y };
   /** Which way it is blowing, and how hard, right now. */
   wind = { x: 0, z: 0, mode: 'calm' as 'calm' | 'warn' | 'blow', t: WIND.first as number, angle: 0 };
 
-  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, tumbled: 0, beached: 0, best: 0, streak: 0, pies: 0, bargains: 0, greats: 0, damage: {} as Record<string, number> };
+  stats = { kills: 0, laps: 0, tumbles: 0, rams: 0, tilt: 0, taken: 0, crowd: 0, tumbled: 0, beached: 0, best: 0, streak: 0, pies: 0, bargains: 0, greats: 0, meets: 0, damage: {} as Record<string, number> };
 
   private nextId = 1;
   private due = 0;
@@ -276,6 +310,92 @@ export class Sim {
       const rest = CARD_KEYS.filter((k) => CARDS[k].weapon && k !== this.breed.weapon) as WeaponKey[];
       for (let i = 0; i < 2; i++) this.weapons.set(rest.splice(this.rng.int(rest.length), 1)[0]!, 1);
     }
+    if (run.pair) {
+      const own = Object.fromEntries(OWN.map((k) => [k, this[k]])) as unknown as Runner;
+      // Whoever he is, his pal's legs are the other way about.
+      this.pal = { ...own, breed: BREEDS[this.breed.side > 0 ? 'widdershins' : 'classic'], wait: { ...this.wait }, go: 1.5 };
+      const { pal } = this;
+      this.x = this.px = this.x - 1.6;
+      pal.x = pal.px = pal.x + 1.6;
+      this.y = this.py = this.ground.height(this.x, this.z);
+      pal.y = pal.py = this.ground.height(pal.x, pal.z);
+      for (const k of Object.keys(pal.wait) as WeaponKey[]) pal.wait[k] += 0.3;
+      this.hp = this.maxHp = Math.max(this.hp, BREEDS.classic.hp) + PAIR.hp;
+    }
+  }
+
+  // --- two of them -------------------------------------------------------
+  /** Does something as his pal. All the rules below are written for one haggis, so they take turns at being him. */
+  asPal<T>(what: () => T): T {
+    this.exchange();
+    const got = what();
+    this.exchange();
+    return got;
+  }
+  private exchange(): void {
+    const me = this as unknown as Record<string, unknown>;
+    const pal = this.pal as unknown as Record<string, unknown>;
+    for (const k of OWN) {
+      const v = me[k];
+      me[k] = pal[k];
+      pal[k] = v;
+    }
+    this.turn = this.turn ? 0 : 1;
+  }
+  /** Him, then his pal if he has one. */
+  each(what: () => void): void {
+    what();
+    if (this.pal && !this.over) this.asPal(what);
+  }
+  /** Whichever of them is nearer. */
+  closer(x: number, z: number): Runner {
+    const { pal } = this;
+    return pal && (pal.x - x) ** 2 + (pal.z - z) ** 2 < (this.x - x) ** 2 + (this.z - z) ** 2 ? pal : this;
+  }
+  /** The spot everything arrives round about, and how much further out it has to start to be out of sight. */
+  get middle(): { x: number; z: number; out: number } {
+    const { pal } = this;
+    return pal ? { x: (this.x + pal.x) / 2, z: (this.z + pal.z) / 2, out: Math.max(0, Math.hypot(this.x - pal.x, this.z - pal.z) - PAIR.near) * 0.75 } : { x: this.x, z: this.z, out: 0 };
+  }
+  /** One screen has to hold them both, so neither can wander off. */
+  private tether(): void {
+    const pal = this.pal!;
+    const dx = pal.x - this.x;
+    const dz = pal.z - this.z;
+    // The picture is wider than it is deep.
+    const far = Math.hypot(dx, dz * PAIR.deep);
+    if (far <= PAIR.far) return;
+    const pull = ((far - PAIR.far) / far) * 0.5;
+    for (const [r, k] of [[this, 1], [pal, -1]] as const) {
+      r.x += dx * pull * k;
+      r.z += dz * pull * k;
+      if (!r.airborne) r.y = this.floor(r.x, r.z);
+    }
+  }
+  /** They pass each other on the way round. If they have covered the whole hill between them, that's once round. */
+  private meet(dt: number): void {
+    const pal = this.pal!;
+    this.met += dt;
+    const h = this.hill >= 0 && this.hill === pal.hill && this.tumble <= 0 && pal.tumble <= 0 ? this.hills[this.hill]! : null;
+    if (!h) { this.across = 0; return; }
+    let gap = Math.atan2(pal.z - h.z, pal.x - h.x) - Math.atan2(this.z - h.z, this.x - h.x);
+    gap = Math.atan2(Math.sin(gap), Math.cos(gap));
+    const side = Math.sign(gap);
+    const passed = this.across !== 0 && side !== 0 && side !== this.across && Math.abs(gap) < 0.8;
+    this.across = side || this.across;
+    if (!passed) return;
+    const whole = this.lapAngle + pal.lapAngle >= Math.PI * 2 - PAIR.slack;
+    if (whole) {
+      this.finishLap(this.hill);
+      pal.stride = Math.min(1, pal.stride + 0.35);
+      for (const r of [this, pal]) {
+        r.lapAngle = 0;
+        r.lapStart = r.lapLast = Math.atan2(r.z - h.z, r.x - h.x);
+      }
+      this.stats.meets++;
+    } else if (this.met < 1.5) return;
+    this.met = 0;
+    this.events.push({ t: 'meet', x: (this.x + pal.x) / 2, z: (this.z + pal.z) / 2, whole });
   }
 
   // --- kit helpers -------------------------------------------------------
@@ -405,15 +525,21 @@ export class Sim {
   }
 
   // --- the tick ----------------------------------------------------------
-  step(input: Input): void {
+  step(input: Input, other: Input = STILL): void {
     if (this.over || this.offer || this.bargain) return;
     const dt = TICK;
     this.ticks++;
     this.time += dt;
     this.stepWind(dt);
     stepTide(this, dt);
+    for (let i = 0; i < this.heat.length; i++) this.heat[i] = Math.max(0, this.heat[i]! - dt);
     this.stepHaggis(input, dt);
-    this.stepLap(dt);
+    this.stepLap();
+    if (this.pal) {
+      this.asPal(() => { this.stepHaggis(other, dt); this.stepLap(); });
+      this.tether();
+      this.meet(dt);
+    }
     this.index();
     this.stepEnemies(dt);
     stepBoss(this, dt);
@@ -620,8 +746,7 @@ export class Sim {
   }
 
   /** Going once round a hill, sunwise, lights its cairn. */
-  private stepLap(dt: number): void {
-    for (let i = 0; i < this.heat.length; i++) this.heat[i] = Math.max(0, this.heat[i]! - dt);
+  private stepLap(): void {
     const i = hillAt(this.place, this.x, this.z);
     if (i < 0) {
       this.hill = -1;
@@ -797,7 +922,7 @@ export class Sim {
     this.stats.taken += n;
     this.grace = HAGGIS.hurtGrace;
     this.stride = Math.max(0, this.stride - 0.22);
-    this.events.push({ t: 'hurt', amount: n });
+    this.events.push({ t: 'hurt', amount: n, x: this.x, z: this.z });
     if (this.piece && this.hp < this.maxHp * PIECE.at) {
       this.piece = false;
       this.hp = Math.max(0, this.hp) + PIECE.heals;
@@ -827,14 +952,15 @@ export class Sim {
 
   /** A spot just out of sight. The camera sees further up the screen than down. */
   private edge(angle = this.rng.range(0, Math.PI * 2)): { x: number; z: number } {
+    const { x: mx, z: mz, out } = this.middle;
     for (let i = 0; i < 12; i++) {
-      const d = 27 + 9 * Math.max(0, -Math.sin(angle)) + this.rng.range(0, 3);
-      const x = this.x + Math.cos(angle) * d;
-      const z = this.z + Math.sin(angle) * d;
+      const d = 27 + out + 9 * Math.max(0, -Math.sin(angle)) + this.rng.range(0, 3);
+      const x = mx + Math.cos(angle) * d;
+      const z = mz + Math.sin(angle) * d;
       if (Math.hypot(x, z) < WORLD_R - 2 && !this.ground.inWater(x, z)) return { x, z };
       angle += 0.9;
     }
-    return { x: this.x * 0.3, z: this.z * 0.3 };
+    return { x: mx * 0.3, z: mz * 0.3 };
   }
 
   private once(key: Moment, at: number): boolean {
@@ -857,7 +983,7 @@ export class Sim {
     const flyer: EnemyKind = winter ? 'crow' : tidal ? 'gull' : 'midge';
     // It never lets up if you stay out.
     const lost = this.stats.laps === 0 && t < MERCY.until;
-    this.due += arrivals(this.beaten ? Math.min(t, 420) : Math.min(t, lost ? MERCY.calm : BOSS_AT)) * (boss ? 0.42 : 1) * (this.dreich ? DREICH.arrivals : 1) * (this.hunt > 0 ? 2 : 1) * (this.twist === 'harvest' ? 1.2 : 1) * dt;
+    this.due += arrivals(this.beaten ? Math.min(t, 420) : Math.min(t, lost ? MERCY.calm : BOSS_AT)) * (boss ? 0.42 : 1) * (this.dreich ? DREICH.arrivals : 1) * (this.hunt > 0 ? 2 : 1) * (this.twist === 'harvest' ? 1.2 : 1) * (this.pal ? PAIR.folk : 1) * dt;
     const big = this.twist === 'coos' ? 3 : 1;
     // More big ones means fewer ordinary folk, not fewer of everything else.
     const more = (winter ? 0.02 : tidal ? 0.024 : 0.022) * (t > (winter ? 110 : tidal ? 115 : 125) / big ? big - 1 : 0);
@@ -936,9 +1062,10 @@ export class Sim {
       this.events.push({ t: 'arrives' });
     }
     // Stragglers catch a lift round to where the action is.
+    const { x: mx, z: mz, out } = this.middle;
     for (const e of this.enemies) {
       if (e === this.warden?.who || e === this.chief?.who) continue;
-      if ((e.x - this.x) ** 2 + (e.z - this.z) ** 2 > 47 * 47) {
+      if ((e.x - mx) ** 2 + (e.z - mz) ** 2 > (47 + out) ** 2) {
         const p = this.edge();
         e.x = e.px = p.x;
         e.z = e.pz = p.z;
@@ -957,7 +1084,7 @@ export class Sim {
   /** Somebody in a hi-vis has seen your fires. */
   private sendWarden(plain: EnemyKind): void {
     // One he isn't already standing beside, or there is nothing to run for.
-    const lit = this.hills.map((_, i) => i).filter((i) => this.lit[i] && i !== this.hill);
+    const lit = this.hills.map((_, i) => i).filter((i) => this.lit[i] && i !== this.hill && i !== this.pal?.hill);
     if (lit.length === 0) return;
     const hill = lit[this.rng.int(lit.length)]!;
     const h = this.hills[hill]!;
@@ -1022,20 +1149,28 @@ export class Sim {
     this.guideAt = this.wardenAt = this.time + 14;
     this.said.delete('chief');
     this.heal(this.maxHp * 0.5);
-    this.grace = 2;
+    this.each(() => { this.grace = 2; });
     this.events.push({ t: 'stayout' });
   }
 
-  private stepEnemies(dt: number): void {
-    const g = this.ground;
-    const high = this.airborne && (this.vy > 0 || this.y - this.floor(this.x, this.z) > 0.7);
-    // How many in one go?
+  /** How many in one go? */
+  private stepRoll(dt: number): void {
     if (this.tilting || this.airborne) this.rollEnds = 0.6;
     else if ((this.rollEnds -= dt) <= 0 && this.roll > 0) {
       if (this.roll >= STREAK) this.events.push({ t: 'streak', n: this.roll });
       this.roll = 0;
       this.go++;
     }
+  }
+  /** Well clear of the ground, so folk go by underneath. */
+  private get high(): boolean {
+    return this.airborne && (this.vy > 0 || this.y - this.floor(this.x, this.z) > 0.7);
+  }
+
+  private stepEnemies(dt: number): void {
+    const g = this.ground;
+    this.each(() => this.stepRoll(dt));
+    const { high, pal } = this;
     const drag = Math.exp(-6 * dt);
     let me: Enemy;
     let sx = 0;
@@ -1059,8 +1194,9 @@ export class Sim {
       e.bump = Math.max(0, e.bump - dt);
       e.hurry = Math.max(0, e.hurry - dt);
       e.t -= dt;
-      const dx = this.x - e.x;
-      const dz = this.z - e.z;
+      const prey = pal ? this.closer(e.x, e.z) : this;
+      const dx = prey.x - e.x;
+      const dz = prey.z - e.z;
       const d = Math.hypot(dx, dz) || 1;
       let wx = dx / d;
       let wz = dz / d;
@@ -1184,38 +1320,51 @@ export class Sim {
         e.heading += turn * Math.min(1, 9 * dt);
       }
 
-      // Bump.
-      if (d < e.r + HAGGIS.radius && !this.over && !((e.kind === 'crow' || e.kind === 'gull') && e.mode !== 'charge')) {
-        if (this.tumble > 0) {
-          if (e.bump <= 0) {
-            e.bump = 0.4;
-            const pow = HAGGIS.tumbleDamage * this.breed.tumble * (this.passive('boots') >= 3 ? 2 : 1) * (1 + this.level * 0.05) * this.might;
-            this.hit(e, pow, (-dx / d) * 13, (-dz / d) * 13, 'tumble');
-          }
-        } else if (high && !def.flies) {
-          // Sailed right over.
-        } else if (this.tilting && !this.airborne) {
-          if (e.bump <= 0) {
-            e.bump = 0.35;
-            this.stats.rams++;
-            if (e.tag !== this.go) {
-              e.tag = this.go;
-              this.stats.streak = Math.max(this.stats.streak, ++this.roll);
-            }
-            const sp = Math.hypot(this.vx, this.vz) || 1;
-            this.hit(
-              e, HAGGIS.ramDamage * (1 + this.level * 0.06) * this.might,
-              (this.vx / sp) * 15 - (dx / d) * 6, (this.vz / sp) * 15 - (dz / d) * 6, 'ram',
-            );
-            this.stride -= def.heft >= 0.7 ? 0.2 : def.flies ? 0.006 : 0.022;
-            this.events.push({ t: 'ram', x: e.x, z: e.z, v: 1 });
-          }
-        } else if (this.grace <= 0) {
-          this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * Math.min(LATE.worst, sting(this.time) * (1 + LATE.sting * this.beaten)) * (this.dreich ? DREICH.sting : 1));
-          e.kx -= (dx / d) * 8;
-          e.kz -= (dz / d) * 8;
+      if (!pal) this.bump(e, dx, dz, d, high);
+    }
+    // With two of them, it matters who is up against which.
+    if (pal) {
+      this.each(() => {
+        const up = this.high;
+        for (const e of this.enemies) {
+          const dx = this.x - e.x;
+          const dz = this.z - e.z;
+          if (e.hp > 0 && !beyond(dx, dz, e.r + HAGGIS.radius)) this.bump(e, dx, dz, Math.hypot(dx, dz) || 1, up);
         }
+      });
+    }
+  }
+
+  /** One of the crowd, up against him. Who comes off worse? */
+  private bump(e: Enemy, dx: number, dz: number, d: number, high: boolean): void {
+    const def = ENEMIES[e.kind];
+    if (d >= e.r + HAGGIS.radius || this.over || ((e.kind === 'crow' || e.kind === 'gull') && e.mode !== 'charge')) return;
+    if (this.tumble > 0) {
+      if (e.bump > 0) return;
+      e.bump = 0.4;
+      const pow = HAGGIS.tumbleDamage * this.breed.tumble * (this.passive('boots') >= 3 ? 2 : 1) * (1 + this.level * 0.05) * this.might;
+      this.hit(e, pow, (-dx / d) * 13, (-dz / d) * 13, 'tumble');
+    } else if (high && !def.flies) {
+      // Sailed right over.
+    } else if (this.tilting && !this.airborne) {
+      if (e.bump > 0) return;
+      e.bump = 0.35;
+      this.stats.rams++;
+      if (e.tag !== this.go) {
+        e.tag = this.go;
+        this.stats.streak = Math.max(this.stats.streak, ++this.roll);
       }
+      const sp = Math.hypot(this.vx, this.vz) || 1;
+      this.hit(
+        e, HAGGIS.ramDamage * (1 + this.level * 0.06) * this.might,
+        (this.vx / sp) * 15 - (dx / d) * 6, (this.vz / sp) * 15 - (dz / d) * 6, 'ram',
+      );
+      this.stride -= def.heft >= 0.7 ? 0.2 : def.flies ? 0.006 : 0.022;
+      this.events.push({ t: 'ram', x: e.x, z: e.z, v: 1 });
+    } else if (this.grace <= 0) {
+      this.hurt(def.damage * (e.big > 1 ? 1.25 : 1) * Math.min(LATE.worst, sting(this.time) * (1 + LATE.sting * this.beaten)) * (this.dreich ? DREICH.sting : 1));
+      e.kx -= (dx / d) * 8;
+      e.kz -= (dz / d) * 8;
     }
   }
 
@@ -1258,10 +1407,11 @@ export class Sim {
       n.z += (n.vz + this.wind.z * 0.8) * dt;
       n.life -= dt;
       n.y += (this.floor(n.x, n.z) + 1 - n.y) * Math.min(1, 6 * dt);
-      if (Math.hypot(n.x - this.x, n.z - this.z) < HAGGIS.radius + 0.35 && Math.abs(n.y - this.y) < 2) {
+      this.each(() => {
+        if (n.life <= 0 || Math.hypot(n.x - this.x, n.z - this.z) >= HAGGIS.radius + 0.35 || Math.abs(n.y - this.y) >= 2) return;
         n.life = 0;
         if (this.tumble <= 0) this.hurt(ENEMIES.hunter.damage * this.wrath);
-      }
+      });
     }
     this.nets = this.nets.filter((n) => n.life > 0);
   }
@@ -1277,8 +1427,9 @@ export class Sim {
     let n = 0;
     for (const o of this.oatsOut) {
       o.t += dt;
-      const dx = this.x - o.x;
-      const dz = this.z - o.z;
+      const to = this.closer(o.x, o.z);
+      const dx = to.x - o.x;
+      const dz = to.z - o.z;
       // Most of them are lying still, out of reach.
       if (!o.pulled && o.t >= 4 && beyond(dx, dz, reach) && !this.place.tidal) {
         o.vx = o.vz = 0;

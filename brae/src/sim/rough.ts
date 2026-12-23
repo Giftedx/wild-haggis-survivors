@@ -9,8 +9,10 @@ import { PLACE_IDS } from './terrain.ts';
 export function senseless(s: Sim): string | null {
   const bad = (what: string, ...n: number[]): string | null => (n.every(Number.isFinite) ? null : `${what} is ${n.join(', ')}`);
   const far = 400;
+  const { pal } = s;
   return bad('he', s.x, s.y, s.z, s.vx, s.vy, s.vz, s.heading, s.hp, s.oats, s.lapAngle)
     ?? (Math.abs(s.x) > far || Math.abs(s.z) > far ? `he has left the moor: ${s.x}, ${s.z}` : null)
+    ?? (pal ? bad('his pal', pal.x, pal.y, pal.z, pal.vx, pal.vy, pal.vz, pal.heading, pal.lapAngle) ?? (Math.abs(pal.x) > 95 || Math.abs(pal.z) > 95 ? `his pal has left the moor: ${pal.x}, ${pal.z}` : null) ?? (s.turn || pal.breed.side === s.breed.side ? 'they have got mixed up' : null) : null)
     ?? (s.hp > s.maxHp + 1e-6 ? `health ${s.hp} of ${s.maxHp}` : null)
     ?? (s.stride < 0 || s.stride > 1.000001 || s.wobble < 0 ? `stride ${s.stride}, wobble ${s.wobble}` : null)
     ?? (s.offer && (s.offer.length === 0 || new Set(s.offer).size < s.offer.length) ? `cards ${s.offer.join()}` : null)
@@ -32,7 +34,7 @@ export function rough(seed: number, secs = 420): string | null {
   const one = <T>(all: readonly T[]): T => all[r.int(all.length)]!;
   const s = new Sim(seed, {
     place: one(PLACE_IDS), breed: one(BREED_IDS), dreich: r.next() < 0.3, twist: r.next() < 0.5 ? one(TWIST_KEYS) : null,
-    locked: r.next() < 0.3 ? CARD_KEYS.filter(() => r.next() < 0.3) : [], swaps: r.int(3), piece: r.next() < 0.5, gentle: r.next() < 0.3,
+    locked: r.next() < 0.3 ? CARD_KEYS.filter(() => r.next() < 0.3) : [], swaps: r.int(3), piece: r.next() < 0.5, gentle: r.next() < 0.3, pair: seed % 3 === 0,
   });
   const at = (what: string): string => `${what} (${s.breed.id} on ${s.place.id} at ${s.time.toFixed(2)}s, beaten ${s.beaten})`;
   // Some of these can't be hurt, so the late game gets a going over too.
@@ -68,7 +70,8 @@ export function rough(seed: number, secs = 420): string | null {
     }
     if (tough) s.hp = s.maxHp;
     const before = s.time;
-    s.step(hold);
+    // His pal does much the same, a wee bit differently.
+    s.step(hold, s.pal ? { x: mood === 1 ? -hold.x : hold.x, z: mood === 2 ? -hold.z : hold.z, leap: hold.leap !== (mood === 3) } : undefined);
     s.events.length = 0;
     if (!s.over && !s.offer && !s.bargain && s.time <= before) return at('time stood still');
     const w = senseless(s) ?? (n % 60 === 0 ? crowdSense(s) : null);

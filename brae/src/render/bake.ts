@@ -40,7 +40,7 @@ export const cloudy = ((): THREE.DataTexture => {
   return t;
 })();
 
-/** Reads what the bake wrote. `moorAt` is colour, and in the last channel heather in summer or bare ground in winter. */
+/** Reads what the bake wrote. `moorAt` is colour, and in the last channel whether anything grows, then heather in summer or bare ground in winter. */
 export const LOOKUP = /* glsl */ `
 uniform sampler2D uCloudy; uniform sampler2D uMoor;
 float cloudy(vec2 p){ return texture2D(uCloudy, p / ${LATTICE.toFixed(1)}).r; }
@@ -52,14 +52,18 @@ export class MoorMap {
   readonly target: THREE.WebGLRenderTarget;
   private readonly mesh: THREE.Mesh;
 
-  constructor(ground: THREE.BufferGeometry, size: number) {
+  constructor(ground: THREE.BufferGeometry, size: number, tracks: THREE.Texture) {
     this.target = new THREE.WebGLRenderTarget(size, size, {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.SRGBColorSpace, anisotropy: 4,
     });
     this.mesh = new THREE.Mesh(ground, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uWinter: shared.uWinter, uTidal: shared.uTidal },
+      side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uWinter: shared.uWinter, uTidal: shared.uTidal, uTracks: { value: tracks } },
       vertexShader: `attribute float aSlope; varying vec3 vW; varying float vSlope; void main(){ vW = position; vSlope = aSlope; gl_Position = vec4(position.xz / ${GRID_HALF.toFixed(1)}, 0.0, 1.0); }`,
-      fragmentShader: `varying vec3 vW; varying float vSlope;\n${MOOR}\nvoid main(){ gl_FragColor = vec4(moorColor(vW.xz, vW.y, vSlope), uWinter > 0.5 ? bareAt(vW.xz, vSlope) : heatherAt(vW.xz)*(1.0 - uTidal)); }`,
+      fragmentShader: `varying vec3 vW; varying float vSlope;\n${MOOR}\nvoid main(){
+        float kind = uWinter > 0.5 ? bareAt(vW.xz, vSlope) : heatherAt(vW.xz)*(1.0 - uTidal);
+        // Below a quarter, nothing grows. From there up it says what does.
+        gl_FragColor = vec4(moorColor(vW.xz, vW.y, vSlope), growsAt(vW.xz)*0.25 + kind*0.75*step(0.5, growsAt(vW.xz)));
+      }`,
     }));
     this.mesh.frustumCulled = false;
   }

@@ -61,7 +61,7 @@ function fear(sim: Sim, range: number): { x: number; z: number; n: number } {
 export function think(sim: Sim, kind: BotKind): Input {
   if (kind === 'still') return { x: 0, z: 0, leap: false };
   const f = fear(sim, 6.5);
-  const frost = sim.rings.some((r) => !r.hit && Math.abs(Math.hypot(sim.x - r.x, sim.z - r.z) - r.r - 2.2) < 1.2);
+  const frost = sim.rings.some((r) => !(r.hit & (1 << sim.turn)) && Math.abs(Math.hypot(sim.x - r.x, sim.z - r.z) - r.r - 2.2) < 1.2);
   const crowded = frost || (f.n > 1.1 && !sim.tilting);
   let x = 0;
   let z = 0;
@@ -130,7 +130,7 @@ export function playRun(sim: Sim, kind: BotKind, limit = 420): void {
   while (!sim.over && sim.time < limit) {
     if (sim.offer) sim.choose(pick(sim));
     if (sim.bargain) sim.strike(sim.bargain[0]!);
-    sim.step(think(sim, kind));
+    sim.step(think(sim, kind), sim.pal ? sim.asPal(() => think(sim, kind)) : undefined);
     sim.events.length = 0;
   }
 }

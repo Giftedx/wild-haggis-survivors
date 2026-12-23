@@ -25,7 +25,17 @@ export function pibroch(sim: Sim): void {
 }
 
 export function stepWeapons(sim: Sim, dt: number): void {
-  const { ground: g } = sim;
+  // They carry the same, and each fires their own.
+  sim.each(() => fire(sim, dt));
+  const collie = sim.weapons.get('collie') ?? 0;
+  while (sim.dogs.length < (collie ? by(collie, 1, 1, 2, 2, 3, 5) : 0)) {
+    sim.dogs.push({ x: sim.x - 1, z: sim.z + 1, px: sim.x - 1, pz: sim.z + 1, heading: 0, wait: 0.3 * sim.dogs.length, prey: -1, speed: 0 });
+  }
+  if (sim.dogs.length) stepDogs(sim, dt, collie);
+  fly(sim, dt);
+}
+
+function fire(sim: Sim, dt: number): void {
   const ready = (k: keyof Sim['wait'], every: number): boolean => {
     sim.wait[k] -= dt;
     if (sim.wait[k] > 0) return false;
@@ -144,12 +154,6 @@ export function stepWeapons(sim: Sim, dt: number): void {
     } else sim.wait.shinty = 0.15;
   }
 
-  const collie = sim.weapons.get('collie') ?? 0;
-  while (sim.dogs.length < (collie ? by(collie, 1, 1, 2, 2, 3, 5) : 0)) {
-    sim.dogs.push({ x: sim.x - 1, z: sim.z + 1, px: sim.x - 1, pz: sim.z + 1, heading: 0, wait: 0.3 * sim.dogs.length, prey: -1, speed: 0 });
-  }
-  if (sim.dogs.length) stepDogs(sim, dt, collie);
-
   // Cask Strength: he leaves a lit fuse of himself across the moor.
   if (whisky >= GREAT) {
     sim.scorch -= dt;
@@ -158,8 +162,12 @@ export function stepWeapons(sim: Sim, dt: number): void {
       sim.fires.push({ x: sim.x, z: sim.z, r: 2, life: 2.2, tick: 0.1, damage: 20 * sim.might });
     }
   }
+}
 
-  // --- things in flight
+/** Whatever is already in the air, or alight. */
+function fly(sim: Sim, dt: number): void {
+  const { ground: g } = sim;
+  const whisky = sim.weapons.get('whisky') ?? 0;
   for (const b of sim.balls) {
     b.vx -= g.gradX(b.x, b.z) * 9 * dt;
     b.vz -= g.gradZ(b.x, b.z) * 9 * dt;
@@ -305,30 +313,32 @@ function stepDogs(sim: Sim, dt: number, level: number): void {
     for (const o of sim.oatsOut) if (!o.pulled && o.t > 0.25 && sim.dogs.some((g) => !beyond(o.x - g.x, o.z - g.z, 3.2))) o.pulled = true;
   }
   sim.dogs.forEach((dog, i) => {
+    // With two to look after, every second one goes with his pal.
+    const at = sim.pal && i % 2 ? sim.pal : sim;
     dog.px = dog.x;
     dog.pz = dog.z;
     dog.wait -= dt;
     const heel = sim.blade * 0.2 + (i / sim.dogs.length) * 6.28 + sim.time * 0.8;
-    let tx = sim.x + Math.cos(heel) * 2.4;
-    let tz = sim.z + Math.sin(heel) * 2.4;
+    let tx = at.x + Math.cos(heel) * 2.4;
+    let tz = at.z + Math.sin(heel) * 2.4;
     let prey = sim.enemies.find((e) => e.id === dog.prey && e.hp > 0);
     if (dog.wait <= 0 && !prey) {
       let best = 13;
       for (const e of sim.enemies) {
         // Not one a sister is already after.
         if (e.hp <= 0 || sim.dogs.some((o) => o !== dog && o.prey === e.id)) continue;
-        const d = Math.hypot(e.x - sim.x, e.z - sim.z) + Math.hypot(e.x - dog.x, e.z - dog.z) * 0.4;
+        const d = Math.hypot(e.x - at.x, e.z - at.z) + Math.hypot(e.x - dog.x, e.z - dog.z) * 0.4;
         if (d < best) { best = d; prey = e; }
       }
       dog.prey = prey?.id ?? -1;
     }
-    const boss = !prey && dog.wait <= 0 && sim.boss && sim.bossGap(sim.x, sim.z) < 12 ? bossSpot(sim.boss, dog.x, dog.z) : null;
+    const boss = !prey && dog.wait <= 0 && sim.boss && sim.bossGap(at.x, at.z) < 12 ? bossSpot(sim.boss, dog.x, dog.z) : null;
     if (prey) { tx = prey.x; tz = prey.z; }
     else if (boss) { tx = boss.x; tz = boss.z; }
     const dx = tx - dog.x;
     const dz = tz - dog.z;
     const d = Math.hypot(dx, dz) || 1;
-    const far = Math.hypot(dog.x - sim.x, dog.z - sim.z);
+    const far = Math.hypot(dog.x - at.x, dog.z - at.z);
     const want = far > 40 ? 60 : prey || boss ? top : Math.min(sim.topSpeed + 4, d * 5);
     dog.speed += (want - dog.speed) * Math.min(1, 9 * dt);
     if (d > 0.3) {
@@ -341,8 +351,8 @@ function stepDogs(sim: Sim, dt: number, level: number): void {
     }
     const caught = prey ? d < prey.r + 0.6 : boss ? sim.bossGap(dog.x, dog.z) < 0.6 : false;
     if (!caught) return;
-    const ax = dog.x - sim.x;
-    const az = dog.z - sim.z;
+    const ax = dog.x - at.x;
+    const az = dog.z - at.z;
     const an = Math.hypot(ax, az) || 1;
     if (prey) sim.hit(prey, bite, (ax / an) * 11, (az / an) * 11, 'collie');
     else sim.hitBoss(bite, 'collie');

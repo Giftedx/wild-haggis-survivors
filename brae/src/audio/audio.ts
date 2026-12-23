@@ -557,6 +557,10 @@ export class Sound {
       case 'gift':
         [0, 7, 12].forEach((n, i) => this.osc('triangle', t + i * 0.07, hz(n + 14), 0.4, this.env(t + i * 0.07, 0.13, 0.5, o)));
         break;
+      case 'meet':
+        // One note each, coming together.
+        (e.whole ? [7, 12, 16, 24] : [7, 12]).forEach((n, i) => this.osc('triangle', t + i * 0.06, hz(n + 12), 0.3, this.env(t + i * 0.06, 0.14, 0.35, o)));
+        break;
       case 'streak':
         for (let i = 0; i < Math.min(8, 2 + e.n / 6); i++) this.osc('triangle', t + i * 0.055, hz([0, 2, 4, 7, 9, 12, 14, 16][i]! + 12), 0.16, this.env(t + i * 0.055, 0.12, 0.18, o));
         break;

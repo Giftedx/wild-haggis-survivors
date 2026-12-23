@@ -20,11 +20,12 @@ float fbm(vec2 p){ return vnoise(p)*0.55 + vnoise(p*2.13+7.7)*0.29 + vnoise(p*4.
 /** What grows where. Only the bake runs this: see bake.ts. */
 export const MOOR = /* glsl */ `
 ${NOISE}
-uniform float uWinter; uniform float uTidal;
-float heatherAt(vec2 p){ return smoothstep(0.55, 0.69, fbm(p*0.06 + 11.0)) ; }
+uniform float uWinter; uniform float uTidal; uniform sampler2D uTracks;
+/** Grows in clumps, thick in the middle and scattered at the edges. */
+float heatherAt(vec2 p){ return smoothstep(0.585, 0.65, fbm(p*0.06 + 11.0) + (vnoise(p*0.85) - 0.5)*0.17 + (vnoise(p*2.3) - 0.5)*0.07); }
 /** Where the wind has scoured the snow off and the old grass shows. */
 float bareAt(vec2 p, float slope){ return smoothstep(0.6, 0.74, fbm(p*0.1 + 23.0) + slope*0.12); }
-vec3 moorColor(vec2 p, float h, float slope){
+vec3 wildColor(vec2 p, float h, float slope){
   float n = fbm(p*0.11);
   float m = fbm(p*0.6 + 4.0);
   if (uWinter > 0.5) {
@@ -46,19 +47,67 @@ vec3 moorColor(vec2 p, float h, float slope){
     return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
   }
   vec3 c = mix(${lin(0x5c6a2c)}, ${lin(0xa39a48)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
-  c = mix(c, ${lin(0x9a5f2c)}, smoothstep(0.6, 0.78, fbm(p*0.08 + 40.0))*0.65);
+  c = mix(c, ${lin(0x9a5f2c)}, smoothstep(0.62, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.6);
   c = mix(c, ${lin(0x7d4f80)}, heatherAt(p)*0.72);
   c = mix(c, ${lin(0x4a3423)}, smoothstep(0.15, -0.75, h)*0.8);
   c = mix(c, ${lin(0x807a70)}, smoothstep(0.62, 0.9, slope + (m-0.5)*0.55)*0.75);
   return c * (0.82 + 0.36*m);
 }
+/** Road, path and burn, each 0 at the edge to 1 down the middle, ragged where the grass has crept in. */
+vec3 trackAt(vec2 p){
+  vec3 t = texture2D(uTracks, p / ${(GRID_HALF * 2).toFixed(1)} + 0.5).rgb;
+  return t * step(0.02, t) + step(0.02, t) * ((vnoise(p*1.9) - 0.5)*0.22 + (vnoise(p*5.0) - 0.5)*0.12);
+}
+/** Flat stones, fitted together: how far in from the nearest gap, and a number for each stone. */
+vec2 paving(vec2 p){
+  vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(x, y); vec2 q = o + vec2(hash21(i + o), hash21(i + o + 31.7))*0.8 - f;
+    float d = dot(q, q); if (d < a) { b = a; a = d; id = hash21(i + o + 7.3); } else if (d < b) b = d;
+  }
+  return vec2(sqrt(b) - sqrt(a), id);
+}
+vec3 moorColor(vec2 p, float h, float slope){
+  vec3 c = wildColor(p, h, slope);
+  vec3 t = trackAt(p);
+  float n = vnoise(p*6.0), grit = vnoise(p*2.2 + 9.0);
+  if (uTidal > 0.5) {
+    // A causeway from island to island, laid before anybody can remember.
+    vec2 s = paving(p*1.05);
+    float laid = smoothstep(0.12, 0.3, t.g + (s.y - 0.5)*0.3) * smoothstep(0.05, 0.14, s.x);
+    c = mix(c, c*0.72, smoothstep(0.02, 0.2, t.g));
+    return mix(c, mix(${lin(0x8d8b86)}, ${lin(0xb9b2a4)}, s.y) * (0.82 + 0.3*n), laid);
+  }
+  if (uWinter > 0.5) {
+    c = mix(c, ${lin(0xfbfcfe)}, smoothstep(0.0, 0.1, t.r)*(1.0 - smoothstep(0.12, 0.26, t.r)));
+    vec3 road = mix(${lin(0x5c6472)}, ${lin(0x7c8592)}, grit) * (0.85 + 0.25*n);
+    road = mix(road, ${lin(0xd5dfea)}, smoothstep(0.78, 0.95, t.r + (grit - 0.5)*0.35)*0.75);
+    c = mix(c, road, smoothstep(0.17, 0.3, t.r));
+    return mix(c, ${lin(0x9fb0c6)} * (0.85 + 0.25*grit), smoothstep(0.08, 0.4, t.g)*0.75);
+  }
+  // Single track, with grass up the middle where no wheel goes.
+  vec3 road = mix(${lin(0x74757a)}, ${lin(0x9a9994)}, grit) * (0.8 + 0.3*n);
+  road *= 1.0 - 0.22*smoothstep(0.2, 0.0, abs(t.r - 0.52));
+  c = mix(c, ${lin(0x7a6340)}, smoothstep(0.01, 0.14, t.r)*0.8);
+  c = mix(c, road, smoothstep(0.14, 0.24, t.r) * (1.0 - 0.8*smoothstep(0.8, 0.95, t.r + (grit - 0.5)*0.3)));
+  c = mix(c, mix(${lin(0x8a6a42)}, ${lin(0xb8955f)}, grit) * (0.85 + 0.25*n), smoothstep(0.1, 0.4, t.g)*0.85);
+  return mix(c, ${lin(0x33291c)} * (0.8 + 0.5*n), smoothstep(0.02, 0.35, t.b)*0.9);
+}
+/** Does anything grow here? */
+float growsAt(vec2 p){
+  vec3 t = trackAt(p);
+  float road = smoothstep(0.1, 0.2, t.r) * (1.0 - 0.75*(1.0 - uWinter)*smoothstep(0.82, 0.93, t.r));
+  return 1.0 - max(road, max(smoothstep(0.1, 0.35, t.g)*0.9, smoothstep(0.05, 0.3, t.b)));
+}
 `;
 
 /** Light painted onto the ground: your contour, the lap so far, blasts and fire. Each list is packed from the front, so the first gap ends it. */
 export const PAINT = /* glsl */ `
-uniform vec4 uPlay;      // x, y, z, stride
-uniform vec4 uHill;      // x, z, radius, on-hill 0..1
-uniform vec4 uLap;       // start angle, swept angle, hint 0..1, fit
+uniform vec4 uPlay[2];   // x, y, z, stride. The second is his pal, when there is one
+uniform vec4 uHill[2];   // x, z, radius, on-hill 0..1
+uniform vec4 uLap[2];    // start angle, swept angle, hint 0..1, fit
+uniform vec2 uSide;      // +1 runs sunwise, -1 the other way
+uniform float uPair;     // 1 when there are two of them
 uniform vec4 uWaves[8];  // x, z, r, strength
 uniform vec3 uWaveCol[8];
 uniform vec4 uStones;    // standing stones: x, z, strength, start angle
@@ -68,27 +117,33 @@ uniform vec4 uLane;      // coach lane: x, z, heading, strength
 uniform vec4 uRings[4];  // frost: x, z, r, strength
 uniform vec4 uMarks[12]; // hail to come: x, z, 0..1 how near, radius
 uniform vec4 uGust;      // wind heading x, z, how far it has blown, strength
-uniform float uSide;     // +1 runs sunwise, -1 the other way
 uniform float uTime;
-vec3 paint(vec3 w, float slope){
+vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 done0, vec3 ahead0){
   // A wee pool of light at his feet, so you never lose him in the crowd.
-  float pd = length(w.xz - uPlay.xz);
-  vec3 c = mix(${lin(0xfff0c8)}, ${lin(0xffb030)}, uPlay.w) * (smoothstep(0.16, 0.05, abs(pd - 1.55))*0.75 + smoothstep(1.7, 0.4, pd)*0.22);
-  if (uHill.w > 0.01) {
-    vec2 q = w.xz - uHill.xy;
+  float pd = length(w.xz - at.xz);
+  vec3 c = mix(ahead0, done0, at.w) * (smoothstep(0.16, 0.05, abs(pd - 1.55))*0.75 + smoothstep(1.7, 0.4, pd)*0.22);
+  if (hill.w > 0.01) {
+    vec2 q = w.xz - hill.xy;
     float rho = length(q);
-    float near = smoothstep(uHill.z*1.02, uHill.z*0.9, rho) * uHill.w;
-    float off = abs(w.y - uPlay.y) / max(slope, 0.16);
-    float ang = mod((atan(q.y, q.x) - uLap.x) * uSide, 6.28318);
-    float done = step(ang, uLap.y);
-    float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
-    c += ${lin(0xffc45a)} * band * done * near * 1.35;
-    float ahead = 1.0 - done;
-    float ch = fract((ang + off*0.9/max(rho,1.0))*max(3.0, floor(rho*0.62)) - uTime*1.15);
-    float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
-    c += ${lin(0xffe2a0)} * chev * ahead * near * uLap.z * 0.8;
-    c += ${lin(0xffe2a0)} * smoothstep(0.16, 0.05, off) * ahead * near * 0.16;
+    float near = smoothstep(hill.z*1.02, hill.z*0.9, rho) * hill.w;
+    if (near > 0.0) {
+      float off = abs(w.y - at.y) / max(slope, 0.16);
+      float ang = mod((atan(q.y, q.x) - lap.x) * side, 6.28318);
+      float done = step(ang, lap.y);
+      float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
+      c += done0 * band * done * near * 1.35;
+      float ahead = 1.0 - done;
+      float ch = fract((ang + off*0.9/max(rho,1.0))*max(3.0, floor(rho*0.62)) - uTime*1.15);
+      float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
+      c += ahead0 * chev * ahead * near * lap.z * 0.8;
+      c += ahead0 * smoothstep(0.16, 0.05, off) * ahead * near * 0.16;
+    }
   }
+  return c;
+}
+vec3 paint(vec3 w, float slope){
+  vec3 c = runner(w, slope, uPlay[0], uHill[0], uLap[0], uSide.x, ${lin(0xffbc4a)}, ${lin(0xffe8b4)});
+  if (uPair > 0.0) c += runner(w, slope, uPlay[1], uHill[1], uLap[1], uSide.y, ${lin(0x58c8ff)}, ${lin(0xc4ecff)});
   for (int i = 0; i < 8; i++) {
     if (uWaves[i].w <= 0.0) break;
     float d = length(w.xz - uWaves[i].xy) - uWaves[i].z;
@@ -98,7 +153,7 @@ vec3 paint(vec3 w, float slope){
     vec2 q = w.xz - uStones.xy;
     float rho = length(q), off = abs(rho - 9.2);
     if (off < 2.0) {
-      float ang = mod((atan(q.y, q.x) - uStones.w) * uSide, 6.28318);
+      float ang = mod((atan(q.y, q.x) - uStones.w) * uSide.x, 6.28318);
       float done = step(ang, uTurn);
       float ch = fract((ang + off*0.1)*2.5 - uTime*0.8);
       float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
@@ -141,10 +196,12 @@ vec3 paint(vec3 w, float slope){
 }
 `;
 
+const two = (): THREE.Vector4[] => [new THREE.Vector4(), new THREE.Vector4()];
 export const shared = {
-  uPlay: { value: new THREE.Vector4() },
-  uHill: { value: new THREE.Vector4() },
-  uLap: { value: new THREE.Vector4() },
+  uPlay: { value: two() },
+  uHill: { value: two() },
+  uLap: { value: two() },
+  uPair: { value: 0 },
   uWaves: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
   uWaveCol: { value: Array.from({ length: 8 }, () => new THREE.Color()) },
   uStones: { value: new THREE.Vector4() },
@@ -154,7 +211,7 @@ export const shared = {
   uRings: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uMarks: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
   uGust: { value: new THREE.Vector4(1, 0, 0, 0) },
-  uSide: { value: 1 },
+  uSide: { value: new THREE.Vector2(1, -1) },
   uWinter: { value: 0 },
   uTidal: { value: 0 },
   /** Where the water stands. */

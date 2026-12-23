@@ -14,20 +14,23 @@ export function stepVisits(sim: Sim, dt: number): void {
   sim.pie = Math.max(0, sim.pie - dt);
   const { croft, stones } = sim.place;
   // Not if you've no need of it. She'll keep it warm.
-  if (sim.pie <= 0 && sim.hp < sim.maxHp && Math.hypot(sim.x - croft.x, sim.z - croft.z) < PIE.reach) {
+  const eater = sim.closer(croft.x, croft.z);
+  if (sim.pie <= 0 && sim.hp < sim.maxHp && Math.hypot(eater.x - croft.x, eater.z - croft.z) < PIE.reach) {
     sim.pie = PIE.every;
     sim.stats.pies++;
     sim.heal(sim.maxHp * PIE.heals);
     // She sees them off with the broom while you eat.
-    sim.waves.push({ x: sim.x, z: sim.z, r: 0.6, max: PIE.broom, speed: 22, damage: 30 + sim.level * 4.5, push: 20, kind: 'broom' });
+    sim.waves.push({ x: eater.x, z: eater.z, r: 0.6, max: PIE.broom, speed: 22, damage: 30 + sim.level * 4.5, push: 20, kind: 'broom' });
     sim.events.push({ t: 'gran', x: croft.x, z: croft.z });
   }
 
   // --- the stones
   const s = sim.stones;
   if (s.used) return;
-  const dx = sim.x - stones.x;
-  const dz = sim.z - stones.z;
+  // Whoever set off round them has to be the one to finish it.
+  const who = s.near && s.pal ? sim.pal! : s.near ? sim : sim.closer(stones.x, stones.z);
+  const dx = who.x - stones.x;
+  const dz = who.z - stones.z;
   const d = Math.hypot(dx, dz);
   const a = Math.atan2(dz, dx);
   if (d < STONES.inner || d > STONES.outer) {
@@ -37,6 +40,7 @@ export function stepVisits(sim: Sim, dt: number): void {
   }
   if (!s.near) {
     s.near = true;
+    s.pal = who !== sim;
     s.turn = 0;
     s.from = s.last = a;
     return;
@@ -45,7 +49,7 @@ export function stepVisits(sim: Sim, dt: number): void {
   if (da > Math.PI) da -= Math.PI * 2;
   if (da < -Math.PI) da += Math.PI * 2;
   s.last = a;
-  da *= sim.breed.side;
+  da *= who.breed.side;
   s.turn += da > 0 ? da : da * 3;
   if (s.turn <= 0) {
     s.turn = 0;
