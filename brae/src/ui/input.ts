@@ -59,7 +59,7 @@ export class Controls {
     addEventListener('keydown', (e) => {
       this.use('keys');
       // Held down since before the cards came up, it would take one for you.
-      if (e.repeat && e.code === 'Enter') e.preventDefault();
+      if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault();
       for (const h of this.both) {
         const job = h.jobs[e.code];
         // Remembered even while a card is up. If the key is still down afterwards, he should still be running.

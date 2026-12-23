@@ -90,7 +90,8 @@ await check('letting go of Space after the cards come up does not take one', asy
   for (let i = 0; i < 12; i++) { await page.waitForTimeout(50); await page.keyboard.down('Space'); }
   await page.keyboard.up('Space');
   await page.waitForTimeout(100);
-  if (await state(page) !== 'offer') return false;
+  // There is another lot behind these, so the level is what tells if one went.
+  if (await page.evaluate(() => brae.state !== 'offer' || brae.sim.level > 2)) return false;
   // Pressed on purpose, it does.
   await page.keyboard.press('Space');
   await page.waitForTimeout(100);
