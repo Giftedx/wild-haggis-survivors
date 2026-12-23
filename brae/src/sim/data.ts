@@ -66,15 +66,15 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   midge: { hp: 5, speed: 6.1, damage: 4, radius: 0.45, oats: 1, heft: 0, flies: true },
   hunter: { hp: 30, speed: 3.5, damage: 12, radius: 0.6, oats: 3, heft: 0.2, flies: false },
   coo: { hp: 150, speed: 2.9, damage: 20, radius: 1.35, oats: 9, heft: 0.75, flies: false },
-  walker: { hp: 12, speed: 3.8, damage: 8, radius: 0.6, oats: 1, heft: 0.05, flies: false },
+  walker: { hp: 13, speed: 3.8, damage: 8, radius: 0.6, oats: 1, heft: 0.05, flies: false },
   crow: { hp: 7, speed: 6.4, damage: 7, radius: 0.5, oats: 1, heft: 0, flies: true },
   skier: { hp: 20, speed: 6, damage: 11, radius: 0.65, oats: 3, heft: 0.15, flies: false },
   snowman: { hp: 170, speed: 2.4, damage: 17, radius: 1.15, oats: 6, heft: 0.8, flies: false },
   snowball: { hp: 14, speed: 5, damage: 9, radius: 0.7, oats: 1, heft: 0.1, flies: false },
-  bather: { hp: 13, speed: 3.9, damage: 9, radius: 0.62, oats: 1, heft: 0, flies: false },
-  gull: { hp: 7, speed: 6.6, damage: 7, radius: 0.5, oats: 1, heft: 0, flies: true },
+  bather: { hp: 16, speed: 3.9, damage: 10, radius: 0.62, oats: 1, heft: 0, flies: false },
+  gull: { hp: 8, speed: 6.6, damage: 8, radius: 0.5, oats: 1, heft: 0, flies: true },
   jet: { hp: 26, speed: 6, damage: 12, radius: 0.85, oats: 3, heft: 0.2, flies: false },
-  partan: { hp: 120, speed: 3.1, damage: 18, radius: 1.3, oats: 8, heft: 0.8, flies: false },
+  partan: { hp: 145, speed: 3.1, damage: 18, radius: 1.3, oats: 8, heft: 0.8, flies: false },
 };
 
 export const BUS = {
@@ -94,7 +94,7 @@ export const BUS = {
 
 /** The auld woman of winter. Not a villain. She just thinks it should be winter. */
 export const CAILLEACH = {
-  hp: 3800,
+  hp: 4100,
   radius: 1.7,
   damage: 20,
   speed: 4.4,
@@ -116,7 +116,7 @@ export const CAILLEACH = {
 
 /** From Orkney, and as long as the pier. It is no use at all on dry land. */
 export const WORM = {
-  hp: 7600,
+  hp: 9000,
   /** The head, then each of the humps behind it. */
   head: 1.7,
   hump: 1.15,
