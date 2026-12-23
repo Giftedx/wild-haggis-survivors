@@ -34,7 +34,7 @@ Must have before the switch:
 - [x] Add a "Reduce flashing" setting, on by default as in the old game. `npm run flashes` measures it. This is not a PEAT audit.
 - [x] Add key remapping, and larger text for the HUD and messages.
 - [x] Offer the old game when WebGL is missing.
-- [ ] Decide the Scots language option. The old game has a full Scots translation and the new one has none. Recommendation: switch without it, and say so in the release note.
+- [x] Scots. The whole new game can be played in it: Settings, Words. Anybody who had the old game in Scots starts in Scots. A Scots speaker should read it over before the switch.
 
 Can follow later: assist mode, colour-blind filters, captions, more moors and haggis.
 
