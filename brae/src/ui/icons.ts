@@ -1,5 +1,5 @@
 /** Small drawings for the cards, in the flat style of map symbols. */
-import type { BreedId, CardKey } from '../sim/data.ts';
+import type { BargainKey, BreedId, CardKey } from '../sim/data.ts';
 
 const INK = '#2b2028';
 const s = (body: string): string => `<svg viewBox="0 0 48 48" aria-hidden="true" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none">${body}</svg>`;
@@ -21,6 +21,16 @@ export const ICONS: Record<CardKey, string> = {
   kiltpin: s('<path d="M13 8h22l7 32H6z" fill="#2f5f9a"/><path d="M10 23h28M8 32h32M19 8l-3 32M29 8l3 32" stroke="#ffd36b" stroke-width="1.7"/><path d="M8 8h32" stroke-width="4"/><path d="M33 15v11" stroke="#eef4f6" stroke-width="3"/>'),
   lungs: s('<path d="M18 26C10 22 6 15 7 6M18 26c6-3 8-6 8-6M12 19c-4 0-7-2-8-5M30 26c8-4 12-11 11-20M36 19c4 0 7-2 8-5" stroke="#8a5a30" stroke-width="3.6"/><path d="M17 27c2-4 12-4 14 0l-3 14c-1 3-7 3-8 0z" fill="#b06a34"/><path d="M21 31h.1M27 31h.1" stroke-width="3.6"/><path d="M22 40h4" stroke-width="3.6"/>'),
 };
+/** What the standing stones have to offer. */
+export const BARGAIN_ICONS: Record<BargainKey, string> = {
+  stone: s('<path d="M12 43c-2-14 0-31 7-38 6-3 12-1 14 6 4 10 5 22 3 32z" fill="#9aa39c"/><path d="M24 33c-5-4-8-7-8-11 0-5 6-6 8-2 2-4 8-3 8 2 0 4-3 7-8 11z" fill="#c41350"/><path d="M6 43h36"/>'),
+  fey: s('<path d="M24 4c8 11 13 18 13 26a13 13 0 0 1-26 0C11 22 16 15 24 4z" fill="#3fb39a"/><path d="M18 30c0 4 3 7 7 7" stroke="#e8fff6" stroke-width="3"/><path d="M39 6v8M35 10h8M7 12v6M4 15h6" stroke="#1d6f63"/>'),
+  wind: s('<path d="M5 17h25c7 0 7-10 0-10-4 0-5 3-4 5M5 25h34c7 0 6 10 0 10-4 0-5-3-4-5M5 33h18c6 0 6 9 0 9-3 0-4-2-4-4" stroke="#1d6f63" stroke-width="4"/>'),
+  hunt: s('<path d="M7 9c-1 15 10 27 24 26l3 6 6-7-6-3C24 28 19 18 19 8z" fill="#c8962c"/><path d="m7 9 12-1M12 24l9-6M20 32l5-8" stroke="#6a3420"/><path d="M35 7v6M43 13h-6M41 5l-4 5" stroke="#c41350"/>'),
+  leave: s('<path d="M8 41c12-3 4-13 15-17 8-3 6-10 17-15" stroke="#8a5a30" stroke-width="5" stroke-dasharray="1 9"/><path d="m31 7 10 1-3 10" stroke="#8a5a30" stroke-width="4"/>'),
+};
+/** Bread, and something between it. */
+export const PIECE_ICON = s('<path d="M7 31 24 9l17 22z" fill="#f2dfae"/><path d="M6 32h36v5H6z" fill="#b8502c"/><path d="M6 37h36v5H6z" fill="#f2dfae"/>');
 export const CAIRN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h16l-2.5-5h-11zM7.5 14.5h9L15 10H9zM10 8.5h4L12 4z"/></svg>';
 
 const COAT: Record<BreedId, [string, string, string]> = {

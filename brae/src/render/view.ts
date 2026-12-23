@@ -1,11 +1,12 @@
 /** Reads the rules' state and draws it. Nothing in here can change how a run goes. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOSS_AT, BUS, CAILLEACH } from '../sim/data.ts';
+import { BOSS_AT, BUS, CAILLEACH, WARDEN } from '../sim/data.ts';
 import type { EnemyKind } from '../sim/data.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACES, terrain } from '../sim/terrain.ts';
 import type { PlaceId, Terrain } from '../sim/terrain.ts';
+import { doorstep } from '../sim/visits.ts';
 import { claymoreShape } from '../sim/weapons.ts';
 import { CoachModel } from './coach.ts';
 import { CroneModel } from './crone.ts';
@@ -19,7 +20,7 @@ import { paintedGeometry, World } from './world.ts';
 export type Detail = 0 | 1 | 2;
 interface Flung { kind: EnemyKind; id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; h: number; spin: number; rate: number; life: number }
 
-const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0 } as const;
+const WAVE_TINT = { lap: 0xffb040, pipes: 0x9fd0ff, thump: 0xfff0d0, broom: 0xffd98a } as const;
 /** Slow enough to stay under three blinks a second. */
 const BLINK = 15;
 /** The most pixels worth drawing when nobody has asked for more: a 1440p screen, and a big phone or small tablet. */
@@ -50,7 +51,7 @@ export class View {
   private readonly post: Post;
   /** What the camera can see this frame. */
   private readonly sight = new THREE.Frustum();
-  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail', Swarm>;
+  private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail' | 'pie', Swarm>;
   private readonly arc: THREE.Mesh;
   private readonly focus = new THREE.Vector3();
   private flung: Flung[] = [];
@@ -62,6 +63,8 @@ export class View {
   private hint = 1;
   private onHill = 0;
   private lastHill = 0;
+  /** How brightly the standing stones are calling. */
+  private stones = 0;
   private fresh = true;
   private w = 1;
   private h = 1;
@@ -103,7 +106,7 @@ export class View {
       paintedGeometry(new THREE.IcosahedronGeometry(0.16, 0).translate(0, 0, -0.15), 0xd86bff),
     ])!;
     this.swarms = {
-      dart: new Swarm(dart, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5) }), 170),
+      dart: new Swarm(dart, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5) }), 260),
       caber: new Swarm(
         mergeGeometries([
           paintedGeometry(new THREE.CylinderGeometry(0.3, 0.24, 2, 9).rotateZ(Math.PI / 2), 0x9a6236),
@@ -115,8 +118,16 @@ export class View {
       oat: new Swarm(new THREE.OctahedronGeometry(1, 0).scale(0.6, 1.25, 0.6), hot(0xffc840, 1.35), 420),
       food: new Swarm(new THREE.BoxGeometry(0.75, 0.24, 0.45), lam({ color: 0xf5d58a, emissive: 0x9a5a20 }), 30, true),
       net: new Swarm(new THREE.TorusGeometry(0.34, 0.07, 6, 10), hot(0xff5a48, 1.7), 40),
-      ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 24),
+      ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 60),
       hail: new Swarm(new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.9, 0.7), hot(0xbfeaff, 1.3), 24, true),
+      pie: new Swarm(
+        mergeGeometries([
+          paintedGeometry(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 14).translate(0, 0.17, 0), 0xb9762f),
+          paintedGeometry(new THREE.CylinderGeometry(0.68, 0.68, 0.1, 14).translate(0, 0.36, 0), 0xf0c070),
+          paintedGeometry(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 8).translate(0, 0.42, 0), 0x6a3420),
+          paintedGeometry(new THREE.CylinderGeometry(0.8, 0.8, 0.05, 16), 0xf4f0e4),
+        ])!, painted, 1, true,
+      ),
       blade: new Swarm(sword, lam({ vertexColors: true, emissive: 0x445066 }), 3, true),
     };
     this.arc = new THREE.Mesh(
@@ -309,6 +320,26 @@ export class View {
         if (sim.boss) glow.burst(110, sim.boss.x, sim.boss.y + 3, sim.boss.z, 11, 12, 13, 1.3, 1.1, [0xffb060, 0xfff0c0, 0x9fe4ff]);
         this.kick(0.7);
         break;
+      case 'doused':
+        glow.burst(30, e.x, g.height(e.x, e.z) + 3, e.z, 6, 6, 9, 1, 0.8, [0x9fe4ff, 0x4aa0ff]);
+        dust.burst(24, e.x, g.height(e.x, e.z) + 2.8, e.z, 3, 6, -2, 1.8, 2.2, [0x9aa4b0, 0xd0d8e0]);
+        break;
+      case 'great':
+        glow.burst(120, sim.x, sim.y + 1, sim.z, 10, 15, 12, 1.4, 1, [0xffd060, 0xff6a9a, 0xffffff]);
+        this.kick(0.6);
+        break;
+      case 'gran':
+      case 'piece':
+        glow.burst(40, sim.x, sim.y + 1, sim.z, 6, 9, 10, 1.1, 0.8, [0xffd98a, 0x9fe08a, 0xffffff]);
+        break;
+      case 'bargain':
+        for (let i = 0; i < 70; i++) {
+          const a = (i / 7) * Math.PI * 2 + 0.3;
+          const { x, z } = sim.place.stones;
+          glow.add(x + Math.cos(a) * 6.5, g.height(x, z) + Math.random() * 3.5, z + Math.sin(a) * 6.5, Math.cos(a) * 2, 3 + Math.random() * 5, Math.sin(a) * 2, -1, 1.6, 0.8, i % 2 ? 0x9fe8d8 : 0xffffff);
+        }
+        this.kick(0.6);
+        break;
       case 'hailhit': {
         const y = g.height(e.x, e.z);
         glow.burst(9, e.x, y + 0.3, e.z, 8, 7, 18, 0.45, 0.6, [0xbfeaff, 0xffffff]);
@@ -351,6 +382,7 @@ export class View {
     this.camera.updateMatrixWorld();
     this.sight.setFromProjectionMatrix(sees.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
+    this.haggis.near(scene === 'title' || sim.over !== '');
     this.haggis.update({
       x, y, z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: t, hot: sim.tilting,
       stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
@@ -358,7 +390,7 @@ export class View {
     });
     this.trail(sim, x, y, z, dt);
     this.drawFolk(sim, alpha, dt);
-    this.drawKit(sim, x, y, z, alpha, t);
+    this.drawKit(sim, x, y, z, alpha, t, dt);
     if (sim.over === 'won') this.wreck += dt;
     const b = sim.boss;
     const bus = b?.kind === 'bus' ? b : null;
@@ -390,7 +422,7 @@ export class View {
       v.set(w.x, w.z, w.r + w.speed * alpha / 60, (1 - w.r / w.max) * (w.kind === 'lap' ? 1.5 : 0.75) * (this.calm ? 0.5 : 1));
       shared.uWaveCol.value[i]!.set(WAVE_TINT[w.kind]);
     }
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 18; i++) {
       const f = sim.fires[i];
       const v = shared.uFires.value[i]!;
       if (!f) { v.w = 0; continue; }
@@ -414,6 +446,14 @@ export class View {
       const m = sim.marks[i];
       shared.uMarks.value[i]!.set(m?.x ?? 0, m?.z ?? 0, m ? Math.max(0, 1 - m.t / CAILLEACH.hailTime) : 0, m ? CAILLEACH.hailRadius : 0);
     }
+    // Whoever is after a fire has a blue ring round them.
+    const after = sim.warden && !sim.over ? sim.warden : null;
+    if (after) shared.uMarks.value[Math.min(11, sim.marks.length)]!.set(lerp(after.who.px, after.who.x, alpha), lerp(after.who.pz, after.who.z, alpha), Math.max(0.1, 1 - after.t / WARDEN.douse), 1.7);
+    // The stones glimmer until they have had their say.
+    const st = sim.place.stones;
+    this.stones += ((sim.stones.used || scene === 'title' ? 0 : sim.stones.near ? 1 : 0.6) - this.stones) * Math.min(1, dt * 3);
+    shared.uStones.value.set(st.x, st.z, this.stones < 0.02 ? 0 : this.stones, sim.stones.from);
+    shared.uTurn.value = sim.stones.turn;
     const w = sim.wind;
     const push = w.mode === 'warn' ? 0.45 : w.mode === 'blow' ? Math.min(1, w.t) : 0;
     this.gust += (push - this.gust) * Math.min(1, dt * 3);
@@ -587,7 +627,7 @@ export class View {
     f.end();
   }
 
-  private drawKit(sim: Sim, x: number, y: number, z: number, a: number, t: number): void {
+  private drawKit(sim: Sim, x: number, y: number, z: number, a: number, t: number, dt: number): void {
     const s = this.swarms;
     const g = this.ground;
     const ahead = a / 60;
@@ -623,10 +663,19 @@ export class View {
       if (up < 0.8) s.hail.put(m.x + up * 4, g.height(m.x, m.z) + up * 30, m.z - up * 3, 0, m.x, 0.13, 1.2);
     }
     for (const n of sim.nets) s.net.put(n.x + n.vx * ahead, n.y, n.z + n.vz * ahead, t * 9, t * 12, 0, 1.15);
+    if (sim.pie <= 0) {
+      const at = doorstep(sim.place);
+      const py = g.height(at.x, at.z) + 0.5 + Math.sin(t * 2.4) * 0.12;
+      if (this.seen(at.x, py, at.z, 4)) {
+        s.pie.put(at.x, py, at.z, 0.35, t * 0.8, 0, 1.5);
+        if (dt > 0 && Math.random() < 0.25) this.dust.add(at.x + (Math.random() - 0.5) * 0.6, py + 0.7, at.z + (Math.random() - 0.5) * 0.6, 0, 1.6, 0, -0.4, 1.3, 0.7, 0xfff4e0);
+        if (dt > 0 && Math.random() < 0.3) this.glow.add(at.x + (Math.random() - 0.5) * 2, py, at.z + (Math.random() - 0.5) * 2, 0, 1.8, 0, 0, 1, 0.35, 0xffc860);
+      }
+    }
     const clay = sim.weapons.get('claymore') ?? 0;
     this.arc.visible = clay > 0;
     if (clay) {
-      const { blades, reach } = claymoreShape(clay);
+      const { blades, reach } = claymoreShape(clay, sim.stride);
       const step = (2.9 + sim.stride * 4.6) * ahead;
       for (let i = 0; i < blades; i++) {
         const b = sim.blade + step + (i / blades) * Math.PI * 2;

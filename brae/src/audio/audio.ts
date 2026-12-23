@@ -128,7 +128,7 @@ export class Sound {
     to(this.layers.harp, m.quiet ? 0.5 : 0.42 + heat * 0.2);
     to(this.layers.drum, m.quiet ? 0 : Math.min(1, 0.15 + heat * 1.1));
     to(this.layers.whistle, m.quiet ? 0 : Math.max(0, Math.min(1, (heat - 0.42) * 2.4)));
-    to(this.howl.gain, m.winter ? (m.quiet ? 0.05 : 0.07 + m.wind * 0.42) : 0);
+    to(this.howl.gain, m.winter || m.wind > 0.02 ? (m.quiet ? 0.05 : 0.07 + m.wind * 0.42) : 0);
     this.howl.tone.frequency.setTargetAtTime(360 + m.wind * 420 + Math.sin(now * 1.3) * 90, now, 0.25);
     if (this.next < now - 0.3) this.next = now + 0.05;
     while (this.next < now + 0.14) {
@@ -310,6 +310,42 @@ export class Sound {
       }
       case 'allcairns':
         [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => this.osc('sawtooth', t + i * 0.1, hz(n), 0.9, this.env(t + i * 0.1, 0.07, 1, o, 0.02)));
+        break;
+      case 'great':
+        [0, 7, 12, 16, 19, 24].forEach((n, i) => {
+          const f = c.createBiquadFilter();
+          f.frequency.value = 2600;
+          f.connect(this.env(t + i * 0.08, 0.1, 0.9, o, 0.02));
+          this.osc('sawtooth', t + i * 0.08, hz(n), 1, f);
+        });
+        this.osc('sine', t, 82, 0.9, this.env(t, 0.5, 0.9, o), 34);
+        break;
+      case 'pie':
+        // A spoon on the window.
+        [0, 0.13, 0.26].forEach((d) => this.osc('sine', t + d, 1760, 0.18, this.env(t + d, 0.07, 0.2, o)));
+        break;
+      case 'gran':
+      case 'piece':
+        [0, 4, 7, 12].forEach((n, i) => this.osc('triangle', t + i * 0.08, hz(n + 5), 0.35, this.env(t + i * 0.08, 0.17, 0.4, o)));
+        this.hiss(t, 0.3, 0.16, 1600, o, 0.8, 500);
+        break;
+      case 'stones':
+        for (const [n, d] of [[-12, 0], [-5, 0.18], [2, 0.36], [9, 0.54]] as const) this.osc('sine', t + d, hz(n), 1.8, this.env(t + d, 0.13, 1.9, o, 0.2));
+        break;
+      case 'bargain':
+        this.osc('sine', t, 62, 1.4, this.env(t, 0.6, 1.4, o), 38);
+        [0, 6, 11].forEach((n, i) => this.osc('triangle', t + i * 0.1, hz(n), 1, this.env(t + i * 0.1, 0.1, 1.1, o)));
+        break;
+      case 'warden':
+        // A whistle, the kind with a pea in it.
+        [0, 0.3].forEach((d) => { for (let i = 0; i < 5; i++) this.osc('square', t + d + i * 0.04, i % 2 ? 2090 : 2250, 0.04, this.env(t + d + i * 0.04, 0.03, 0.04, o)); });
+        break;
+      case 'doused':
+        this.hiss(t, 1.1, 0.26, 4200, o, 0.7, 240);
+        [7, 3, 0].forEach((n, i) => this.osc('triangle', t + i * 0.12, hz(n), 0.35, this.env(t + i * 0.12, 0.13, 0.4, o)));
+        break;
+      case 'saved':
+        [7, 12].forEach((n, i) => this.osc('triangle', t + i * 0.09, hz(n + 5), 0.3, this.env(t + i * 0.09, 0.14, 0.3, o)));
         break;
       case 'moment':
         [0, 0.24].forEach((d) => this.osc('sawtooth', t + d, 220, 0.2, this.env(t + d, 0.13, 0.22, o, 0.02), 233));

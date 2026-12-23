@@ -1,11 +1,12 @@
-import { BOSS_AT, BREED_IDS, BREEDS, CARDS, HAGGIS, oatsFor } from '../sim/data.ts';
-import type { BreedId, CardKey, WeaponKey } from '../sim/data.ts';
+import { BARGAINS, BOSS_AT, BREED_IDS, BREEDS, CARDS, GREAT, HAGGIS, oatsFor, TWISTS } from '../sim/data.ts';
+import type { BargainKey, BreedId, CardKey, PassiveKey } from '../sim/data.ts';
+import type { Daily } from '../sim/daily.ts';
 import { deedFor, DEEDS } from '../sim/deeds.ts';
 import type { Deed, DeedId, unlocked } from '../sim/deeds.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
 import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { PlaceId } from '../sim/terrain.ts';
-import { CAIRN, CRONE_ICON, ICONS, LOCK, portrait, TICK_MARK } from './icons.ts';
+import { BARGAIN_ICONS, CAIRN, CRONE_ICON, ICONS, LOCK, PIECE_ICON, portrait, TICK_MARK } from './icons.ts';
 import { hubUrl, oldUrl } from './hub.ts';
 import { JOBS, KEYS, moveKeys, rebind } from './keys.ts';
 import type { Job, Keys } from './keys.ts';
@@ -13,6 +14,8 @@ import { MiniMap } from './map.ts';
 
 /** What the next run will be. */
 export interface Choice { breed: BreedId; place: PlaceId; dreich: boolean }
+/** The best of today's goes. */
+export interface Today { day: string; won: boolean; time: number; best: number }
 export interface Settings { sound: number; music: number; shake: boolean; calm: boolean; big: boolean; keys: Keys; detail: 'auto' | '0' | '1' | '2'; open: boolean }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] => {
@@ -35,6 +38,29 @@ const oldGame = (cls: string): HTMLAnchorElement | null => {
   return a;
 };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** A hill's name in the middle of a sentence. */
+const mid = (name: string): string => name.replace(/^The /, 'the ');
+const nice = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+export const howItWent = (t: Today): string => (t.won ? `home in ${clock(t.time)}` : `${clock(t.time)}, ${t.best} of 6 cairns`);
+/** What a card is called at its next level, and anything worth knowing before you take it. */
+function face(sim: Sim, k: CardKey): { name: string; level: string; line: string; hint: string; great: boolean } {
+  const c = CARDS[k];
+  const lv = sim.levelOf(k);
+  const great = c.great !== undefined && lv + 1 === GREAT;
+  if (great) return { name: c.great!.name, level: `${c.name}, made great`, line: c.great!.line, hint: '', great };
+  const last = c.weapon && lv + 1 === c.levels.length;
+  const level = lv === 0 ? (c.weapon ? 'New weapon' : 'New') : last ? 'Final level' : `Level ${lv + 1}`;
+  let hint = '';
+  if (c.great) {
+    const have = sim.passive(c.great.with) > 0;
+    const other = CARDS[c.great.with].name;
+    hint = last ? (have ? `Then comes ${c.great.name}` : `Get ${other} to make it great`) : have ? `Goes with your ${other}` : '';
+  } else if (lv === 0) {
+    const [w] = [...sim.weapons.keys()].filter((x) => CARDS[x].great!.with === (k as PassiveKey));
+    if (w) hint = `Makes a full ${CARDS[w].name} great`;
+  }
+  return { name: c.name, level, line: c.levels[lv]!, hint, great };
+}
 const BUS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v12h-2a2.5 2.5 0 0 1-5 0H9.5a2.5 2.5 0 0 1-5 0H3zm2 2v4h4V7zm5.5 0v4h4V7zM16 7v4h3V7z"/></svg>'.replace(/\.500/g, '.5');
 /** Contour rings behind each card's picture. */
 const RINGS = `<svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="#b8672c" stroke-opacity=".45" stroke-width="1.5">${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${100 - 34 - i * 19} ${76 + i * 2}C${100 - 34 - i * 19} ${30 - i * 13} ${100 + 26 + i * 15} ${22 - i * 14} ${100 + 38 + i * 19} ${66 - i * 2}S${70 - i * 13} ${126 + i * 13} ${100 - 34 - i * 19} ${76 + i * 2}Z"/>`).join('')}</svg>`;
@@ -168,8 +194,15 @@ export class Ui {
     if (e.t === 'tumble') this.tell(`t${Math.min(2, ++this.wrong)}`, this.wrong === 1 ? `Wrong way round! Keep the hill on your ${hand}.` : `Hill on your ${hand}. Your short legs are on that side.`, 3.5, true);
     else if (e.t === 'lap' && e.first && left > 0 && !sim.boss) {
       const name = sim.hills[e.hill]!.name;
-      this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Light the other five before ${BOSS[sim.place.boss].it}.` : `${name} is lit. ${left} to go.`, 3.4, true);
-    } else if (e.t === 'fulltilt') this.tell('tilt', 'Full tilt! Run right through them.', 3, true);
+      this.tell(`c${left}`, left === sim.hills.length - 1 ? `${name} is lit! Every fire makes you hit harder. Five to go.` : `${name} is lit. ${left} to go.`, 3.4, true);
+    } else if (e.t === 'warden') this.tell(`w${sim.time | 0}`, this.told.has('warden') ? `They’re after the fire on ${mid(sim.hills[e.hill]!.name)}.` : `Health and Safety! They’re after the fire on ${mid(sim.hills[e.hill]!.name)}. Stop the one in the blue ring.`, this.told.has('warden') ? 3 : 4.8, true), this.told.add('warden');
+    else if (e.t === 'doused') this.tell(`d${sim.time | 0}`, `${sim.hills[e.hill]!.name} is out. Once round lights it again.`, 3.4, true);
+    else if (e.t === 'saved') this.tell(`s${sim.time | 0}`, 'That’s them told. The fire’s safe.', 2.6, true);
+    else if (e.t === 'pie') this.tell('pie', 'Gran’s got a pie out. It’s on the map if you’re needing it.', 4);
+    else if (e.t === 'gran') this.tell(`g${sim.stats.pies}`, sim.stats.pies === 1 ? '“Get that down ye. I’ll see to this lot.”' : '“Another? Ye’re wasting away.”', 3.2, true);
+    else if (e.t === 'piece') this.tell('piece', 'Lucky you had a piece in your pocket.', 3, true);
+    else if (e.t === 'great') this.tell(`gr${e.card}`, `${CARDS[e.card].great!.name}!`, 2.6, true);
+    else if (e.t === 'fulltilt') this.tell('tilt', 'Full tilt! Run right through them.', 3, true);
     else if (e.t === 'allcairns') this.tell('all', 'All six lit. The moor’s with you now.', 5, true);
     else if (e.t === 'arrives') {
       if (sim.place.boss === 'bus') this.tell('bus', 'Here’s the bus. Get a hill between you and it.', 4.5, true);
@@ -179,7 +212,7 @@ export class Ui {
       }
     } else if (e.t === 'busaim') this.tell('aim', 'It’s lining you up. Stand on a slope and jump clear.', 4);
     else if (e.t === 'beached') this.tell('beach', 'It’s stuck! It takes double while its wheels are spinning.', 3.6, true);
-    else if (e.t === 'snuffing' && sim.boss) this.tell('snuff', `She’s putting out ${sim.hills[sim.boss.hill]!.name}. Get round it before she’s done!`, 3.6);
+    else if (e.t === 'snuffing' && sim.boss) this.tell('snuff', `She’s putting out ${mid(sim.hills[sim.boss.hill]!.name)}. Get round it before she’s done!`, 3.6);
     else if (e.t === 'thaw') this.tell('thaw', 'She’s thawing! Give her everything.', 3.4, true);
     else if (e.t === 'slam') this.tell('slam', 'Leap the frost!', 2.4, true);
     else if (e.t === 'hail') this.tell('hail', 'Hail. Keep out of the blue rings.', 3);
@@ -219,12 +252,12 @@ export class Ui {
     this.noteLeft -= dt;
     if (this.noteLeft <= 0) this.set('note', 'class', 'note');
 
-    const kit = [...sim.weapons].map(([k, v]) => k + v).join();
+    const kit = [...sim.weapons].map(([k, v]) => k + v).join() + sim.piece;
     if (kit !== this.kitSeen) {
       this.kitSeen = kit;
       this.p.kit!.innerHTML = [...sim.weapons]
-        .map(([k, v]) => `<div role="img" aria-label="${CARDS[k as WeaponKey].name}, level ${v}">${ICONS[k]}<span>${[1, 2, 3, 4, 5].map((i) => `<u class="${i <= v ? 'on' : ''}"></u>`).join('')}</span></div>`)
-        .join('');
+        .map(([k, v]) => `<div role="img" class="${v >= GREAT ? 'great' : ''}" aria-label="${v >= GREAT ? CARDS[k].great!.name : `${CARDS[k].name}, level ${v}`}">${ICONS[k]}<span>${[1, 2, 3, 4, 5].map((i) => `<u class="${i <= v ? 'on' : ''}"></u>`).join('')}</span></div>`)
+        .join('') + (sim.piece ? `<div class="piece" role="img" aria-label="A piece in your pocket">${PIECE_ICON}</div>` : '');
     }
     sim.lit.forEach((on, i) => this.p.cairns!.children[i]!.classList.toggle('lit', on));
 
@@ -274,6 +307,8 @@ export class Ui {
     if (sim.hill >= 0 && sim.stats.laps === 0) this.tell('hill', `Follow the arrows round. Keep the hill on your ${this.hand}.`, 4.5);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0) this.tell('half', 'Halfway. Once right round lights the cairn.', 3.2);
     if (sim.ground.onIce(sim.x, sim.z) && !sim.airborne) this.tell('ice', 'Ice. You’ll keep your stride, but you’ll not stop.', 3.4);
+    const { stones } = sim.place;
+    if (!sim.stones.used && Math.hypot(sim.x - stones.x, sim.z - stones.z) < 19) this.tell('stones', 'Standing stones. Go once round them and see what they want.', 4);
     let close = 0;
     for (const e of sim.enemies) if (Math.abs(e.x - sim.x) < 3 && Math.abs(e.z - sim.z) < 3) close++;
     this.crowded = close >= 6 && sim.stride < 0.8 ? this.crowded + dt : 0;
@@ -307,7 +342,7 @@ export class Ui {
   }
 
   /** The title is where you pick your haggis and your moor. `focus` keeps the keyboard where it was. */
-  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; before: boolean; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void }, focus = 'run'): void {
+  title(o: { best: number; done: readonly DeedId[]; have: ReturnType<typeof unlocked>; before: boolean; choice: Choice; onChoose: (c: Choice) => void; onRun: () => void; onSettings: () => void; onList: () => void; onToday: (() => void) | null }, focus = 'run'): void {
     this.hud.hidden = true;
     const { choice, have } = o;
     const breed = BREEDS[choice.breed];
@@ -347,6 +382,7 @@ export class Ui {
     if (have.dreich) add(where, 'dreich', `chip${choice.dreich ? ' on' : ''}`, 'Dreich day', () => o.onChoose({ ...choice, dreich: !choice.dreich })).setAttribute('aria-pressed', String(choice.dreich));
     const row = el('div', 'row');
     add(row, 'run', 'btn', 'Run', o.onRun);
+    if (o.onToday) add(row, 'today', 'btn plain', 'Today’s run', o.onToday);
     add(row, 'list', 'btn plain', `Gran’s list ${o.done.length}/${DEEDS.length}`, o.onList);
     add(row, 'settings', 'btn plain', 'Settings', o.onSettings);
     box.append(faces, line, where, row, el('p', 'keys', (this.touch ? 'Drag to run. Tap Leap to jump.' : `${moveKeys(this.keys)} to run. ${this.keys.leap[1]} to leap.`) + (o.best ? ` Your fastest win here: ${clock(o.best)}.` : '')));
@@ -371,29 +407,71 @@ export class Ui {
     this.open(veil, close);
   }
 
-  offer(sim: Sim, onPick: (k: CardKey) => void): void {
+  /** Same for everybody till midnight. */
+  today(d: Daily, best: Today | null, o: { gold: boolean; onRun: () => void; onClose: () => void }): void {
+    const veil = el('div', 'veil');
+    const breed = BREEDS[d.breed];
+    const twist = TWISTS[d.twist];
+    const box = el('div', 'sheet panel today', `<h2>Today’s run</h2><p class="hint">${nice(d.day)}. The same for everybody till midnight.</p>
+      <div class="who">${portrait(d.breed, o.gold)}<p><strong>${breed.name}</strong>${PLACES[d.place].name}</p></div>
+      <p class="twist"><strong>${twist.name}</strong>${twist.line}</p>
+      <p class="hint">${best ? `Your best today: ${howItWent(best)}.` : 'You’ve not been out yet today.'}</p>`);
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Today’s run');
+    const row = el('div', 'row');
+    const go = el('button', 'btn', 'Run');
+    go.onclick = o.onRun;
+    const back = el('button', 'btn plain', 'Not now');
+    back.onclick = o.onClose;
+    row.append(go, back);
+    box.append(row);
+    veil.append(box);
+    this.open(veil, go);
+  }
+
+  bargain(sim: Sim, onPick: (k: BargainKey) => void): void {
+    const veil = el('div', 'veil');
+    const box = el('div', 'offer stones', '<h2>The stones have an offer</h2>');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'A bargain with the standing stones');
+    const cards = el('div', 'cards');
+    for (const k of sim.bargain!) {
+      const b = BARGAINS[k];
+      const card = el('button', 'card', `<div class="pic">${RINGS}${BARGAIN_ICONS[k]}</div><strong>${b.name}</strong><span>${b.get}</span><em>${b.cost}</em>`);
+      card.onclick = () => { if (this.settled) onPick(k); };
+      cards.append(card);
+    }
+    box.append(cards, el('p', '', 'They only ask once.'));
+    veil.append(box);
+    this.open(veil, cards.firstElementChild as HTMLElement);
+  }
+
+  offer(sim: Sim, onPick: (k: CardKey) => void, onSwap: () => void): void {
     const veil = el('div', 'veil');
     const box = el('div', 'offer', `<h2>Level ${sim.level}. Take one.</h2>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Choose an upgrade');
     const cards = el('div', 'cards');
     for (const k of sim.offer!) {
-      const c = CARDS[k];
-      const lv = sim.levelOf(k);
-      const last = c.weapon && lv + 1 === c.levels.length;
-      const b = el('button', `card${c.weapon ? ' weapon' : ''}`, `<div class="pic">${RINGS}${ICONS[k]}</div><strong>${c.name}</strong><em>${lv === 0 ? (c.weapon ? 'New weapon' : 'New') : last ? 'Final level' : `Level ${lv + 1}`}</em><span>${c.levels[lv]}</span>`);
+      const c = face(sim, k);
+      const b = el('button', `card${CARDS[k].weapon ? ' weapon' : ''}${c.great ? ' great' : ''}`, `<div class="pic">${RINGS}${ICONS[k]}</div><strong>${c.name}</strong><em>${c.level}</em><span>${c.line}${c.hint ? `<small>${c.hint}</small>` : ''}</span>`);
       b.onclick = () => { if (this.settled) onPick(k); };
       cards.append(b);
     }
     box.append(cards);
+    if (sim.swaps > 0) {
+      const swap = el('button', 'btn plain swap', 'Swap these');
+      swap.onclick = () => { if (this.settled) onSwap(); };
+      box.append(swap);
+    }
     if (!this.touch) box.append(el('p', '', 'Press 1, 2 or 3, or click.'));
     veil.append(box);
     this.open(veil, cards.firstElementChild as HTMLElement);
   }
 
-  settings(s: Settings, o: { paused: boolean; onChange: (s: Settings) => void; onClose: () => void; onQuit: () => void; onKeys: () => void }): void {
+  settings(s: Settings, o: { paused: boolean; sim: Sim; onChange: (s: Settings) => void; onClose: () => void; onQuit: () => void; onKeys: () => void }): void {
     const veil = el('div', 'veil');
-    const box = el('div', 'sheet panel', `<h2>${o.paused ? 'Paused' : 'Settings'}</h2>
+    const box = el('div', `sheet panel${o.paused ? ' paused' : ''}`, `<h2>${o.paused ? 'Paused' : 'Settings'}</h2>${o.paused ? this.pockets(o.sim) : ''}
       <label>Sounds <input type="range" min="0" max="1" step="0.05" name="sound" value="${s.sound}"></label>
       <label>Music <input type="range" min="0" max="1" step="0.05" name="music" value="${s.music}"></label>
       <label>Screen shake <input type="checkbox" name="shake" ${s.shake ? 'checked' : ''}></label>
@@ -424,6 +502,13 @@ export class Ui {
     box.append(row);
     veil.append(box);
     this.open(veil, close);
+  }
+
+  /** What he is carrying, for a look while paused. */
+  private pockets(sim: Sim): string {
+    const all = [...sim.weapons, ...sim.passives] as [CardKey, number][];
+    const line = ([k, v]: [CardKey, number]): string => `<li class="${v >= GREAT ? 'great' : ''}">${ICONS[k]}<span>${v >= GREAT ? CARDS[k].great!.name : `${CARDS[k].name} ${v}`}</span></li>`;
+    return `<ul class="have" aria-label="What you’re carrying">${all.map(line).join('')}${sim.deal ? `<li>${BARGAIN_ICONS[sim.deal]}<span>${BARGAINS[sim.deal].name}</span></li>` : ''}</ul>`;
   }
 
   /** Pick a job, press a key. */
@@ -481,7 +566,7 @@ export class Ui {
     this.open(veil, close);
   }
 
-  end(sim: Sim, o: { best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; onAgain: () => void; onTitle: () => void }): void {
+  end(sim: Sim, o: { today: { d: Daily; best: Today; better: boolean } | null; best: boolean; earned: readonly Deed[]; done: readonly DeedId[]; onAgain: () => void; onTitle: () => void }): void {
     const won = sim.over === 'won';
     const boss = sim.place.boss;
     const six = sim.hills.length;
@@ -499,7 +584,7 @@ export class Ui {
         <div><dt>Time</dt><dd>${clock(sim.time)}</dd></div><div><dt>Folk seen off</dt><dd>${sim.stats.kills}</dd></div>
         <div><dt>Cairns lit</dt><dd>${sim.stats.best} of ${six}</dd></div><div><dt>Times round</dt><dd>${sim.stats.laps}</dd></div>
         <div><dt>At full tilt</dt><dd>${clock(sim.stats.tilt)}</dd></div><div><dt>Tumbles</dt><dd>${sim.stats.tumbles}</dd></div>
-      </dl><p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
+      </dl>${o.today ? `<p class="tip">${o.today.better ? 'Your best go today.' : `Your best today is still ${howItWent(o.today.best)}.`}</p>` : ''}<p class="tip">${o.best ? 'Your fastest win yet. ' : ''}${tip}</p>${next && !o.earned.length && !o.today ? `<p class="next">On Gran’s list: ${next.d.name.toLowerCase()}.${next.k > 0 ? ` You got ${Math.round(next.k * 100)}% of the way.` : ''}</p>` : ''}</div>`);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Run over');
     const row = el('div', 'row');
@@ -507,7 +592,17 @@ export class Ui {
     again.onclick = () => { if (this.settled) o.onAgain(); };
     const home = el('button', 'btn plain', 'Title');
     home.onclick = () => { if (this.settled) o.onTitle(); };
-    row.append(again, home, bothy('btn plain'));
+    row.append(again, home);
+    if (o.today) {
+      const { d, best } = o.today;
+      const copy = el('button', 'btn plain', 'Copy result');
+      const text = `Wild Haggis, ${nice(d.day)}\n${BREEDS[d.breed].name}, ${PLACES[d.place].name}. ${TWISTS[d.twist].name}.\n${best.won ? `Home in ${clock(best.time)}` : `Lasted ${clock(best.time)}`}, ${best.best} of ${six} cairns lit`;
+      copy.onclick = () => {
+        navigator.clipboard?.writeText(text).then(() => { copy.textContent = 'Copied'; }, () => { copy.textContent = 'Couldn’t copy'; }) ?? (copy.textContent = 'Couldn’t copy');
+      };
+      row.append(copy);
+    }
+    row.append(bothy('btn plain'));
     box.querySelector('.body')!.append(row);
     veil.append(box);
     this.open(veil, again);

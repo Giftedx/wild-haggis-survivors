@@ -36,6 +36,8 @@ export interface Place {
   hills: readonly Hill[];
   loch: { x: number; z: number; r: number };
   croft: { x: number; z: number; angle: number };
+  /** The middle of the standing stones. */
+  stones: { x: number; z: number };
   start: { x: number; z: number };
   obstacles: readonly Obstacle[];
   /** Snow, wind, and a loch frozen hard enough to run on. */
@@ -65,6 +67,7 @@ export const PLACES: Record<PlaceId, Place> = {
     ],
     loch: { x: -21, z: 21, r: 13 },
     croft: { x: -20, z: -48, angle: 0.5 },
+    stones: { x: 62, z: 2 },
     start: { x: 0, z: 5.5 },
     obstacles: [
       ...at('croft', 4.4, [[-20, -48]]),
@@ -92,6 +95,7 @@ export const PLACES: Record<PlaceId, Place> = {
     ],
     loch: { x: 9, z: 21, r: 20 },
     croft: { x: -13, z: -62, angle: 0.35 },
+    stones: { x: -12, z: 66 },
     start: { x: 0, z: 0 },
     obstacles: [
       ...at('croft', 4.4, [[-13, -62]]),

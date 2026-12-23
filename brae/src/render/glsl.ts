@@ -49,7 +49,9 @@ uniform vec4 uHill;      // x, z, radius, on-hill 0..1
 uniform vec4 uLap;       // start angle, swept angle, hint 0..1, fit
 uniform vec4 uWaves[8];  // x, z, r, strength
 uniform vec3 uWaveCol[8];
-uniform vec4 uFires[12]; // x, z, r, strength
+uniform vec4 uStones;    // standing stones: x, z, strength, start angle
+uniform float uTurn;     // how far round them so far
+uniform vec4 uFires[18]; // x, z, r, strength
 uniform vec4 uLane;      // coach lane: x, z, heading, strength
 uniform vec4 uRings[4];  // frost: x, z, r, strength
 uniform vec4 uMarks[12]; // hail to come: x, z, 0..1 how near, radius
@@ -80,7 +82,18 @@ vec3 paint(vec3 w, float slope){
     float d = length(w.xz - uWaves[i].xy) - uWaves[i].z;
     c += uWaveCol[i] * uWaves[i].w * (smoothstep(0.55, 0.0, abs(d)) * 1.6 + smoothstep(-5.0, 0.0, d) * step(d, 0.0) * 0.35);
   }
-  for (int i = 0; i < 12; i++) {
+  if (uStones.z > 0.0) {
+    vec2 q = w.xz - uStones.xy;
+    float rho = length(q), off = abs(rho - 9.2);
+    if (off < 2.0) {
+      float ang = mod((atan(q.y, q.x) - uStones.w) * uSide, 6.28318);
+      float done = step(ang, uTurn);
+      float ch = fract((ang + off*0.1)*2.5 - uTime*0.8);
+      float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
+      c += ${lin(0x9fd8c8)} * uStones.z * (chev*(1.0 - done)*0.6 + done*(smoothstep(0.35, 0.1, off) + smoothstep(1.6, 0.2, off)*0.2)*1.3);
+    }
+  }
+  for (int i = 0; i < 18; i++) {
     if (uFires[i].w <= 0.0) break;
     float d = length(w.xz - uFires[i].xy) / uFires[i].z;
     float flick = 0.8 + 0.2*sin(uTime*13.0 + float(i)*2.0 + w.x*2.0);
@@ -120,7 +133,9 @@ export const shared = {
   uLap: { value: new THREE.Vector4() },
   uWaves: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
   uWaveCol: { value: Array.from({ length: 8 }, () => new THREE.Color()) },
-  uFires: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
+  uStones: { value: new THREE.Vector4() },
+  uTurn: { value: 0 },
+  uFires: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) },
   uLane: { value: new THREE.Vector4() },
   uRings: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uMarks: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },

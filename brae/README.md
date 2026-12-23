@@ -7,7 +7,11 @@ The common haggis has short legs on the right and long legs on the left. Run rou
 - **The Home Moor.** Tourists, midges and coos. The tour bus comes at four minutes, and it gets stuck on steep ground.
 - **The Cauld Corrie.** Snow, gusts that shove you, a frozen loch that keeps your stride and won't let you stop. The Cailleach comes at four minutes and walks from cairn to cairn putting them out. Weapons barely mark her until the blast from a lap thaws her.
 - **The haggis.** Common, Moor Runner (fast, frail, keeps stride on the flat), Iron Belly (slow, tough, a wrecking ball when it tumbles) and Widdershins (runs the other way round).
-- **Gran's list.** Seven things to do. They open the other moor, the other haggis, two weapons and a harder day. Progress is kept in the browser under `brae.*`.
+- **Fires.** Every cairn burning makes him hit 7% harder. From a minute and a half in, Health and Safety send somebody to put one out. Stop them, or light it again.
+- **Great weapons.** A full weapon and the right thing in the other pocket make it great: seven weapons, seven partners. The cards say which go together.
+- **Places to go.** Gran leaves a pie on the step when you need mending. Go once round the standing stones and they offer one bargain a run, for a price.
+- **Today's run.** One haggis, one moor and one odd rule, the same for everybody till midnight where they are. It turns up on the title once something is ticked off Gran's list.
+- **Gran's list.** Nine things to do. They open the other moor, the other haggis, two weapons, a card swap, a piece in your pocket and a harder day. Progress is kept in the browser under `brae.*`.
 
 ## Commands
 
@@ -16,7 +20,7 @@ Run these from this folder.
 - `npm install`, then `npm run dev` to play at `localhost:3001/wild/`
 - `npm test` for the rules
 - `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins`, and `dreich` for a hard day
-- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side
+- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has three parts, `home`, `away` and `detours`: `node scripts/playtest.mjs phone '' detours` runs one of them
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
 - `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
@@ -29,11 +33,13 @@ Run these from this folder.
 - Glow and grading are our own short chain of passes (`src/render/post.ts`), not the Three.js composer.
 - Every shader is built behind the title, the boss's too. If one is built during a run, the game stutters. `npm run speed` counts those.
 - On "auto", `src/ui/pace.ts` steps the picture down when frames run long, and remembers where it settled. On a fixed 30 frames a second it leaves the picture alone.
+- His fur is drawn from the outside in, and with half the layers while you play. From that far up it looks the same.
 - Nothing is drawn while a card choice or the pause screen is up.
 
 ## Layout
 
 - `src/sim/` is the game: hills, legs, crowd, weapons, bosses, Gran's list. It has no graphics in it and runs under plain Node. The same seed and the same input always give the same run.
+- `src/sim/visits.ts` is Gran's door and the standing stones. `src/sim/daily.ts` works out today's run from the date.
 - `src/sim/data.ts` holds every number worth tuning, and the card text.
 - `src/render/` draws it with Three.js. It reads the rules' state and never changes it. All models and textures are made in code.
 - `src/audio/` makes the tunes and every sound with Web Audio.

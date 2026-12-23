@@ -5,6 +5,8 @@ import type { Detail } from './render/view.ts';
 import type { BotKind } from './sim/bots.ts';
 import { circle, pick, think } from './sim/bots.ts';
 import { TICK, WIND } from './sim/data.ts';
+import { daily, dayOf } from './sim/daily.ts';
+import type { Daily } from './sim/daily.ts';
 import { DEEDS, unlocked } from './sim/deeds.ts';
 import type { Deed, DeedId } from './sim/deeds.ts';
 import { Sim } from './sim/sim.ts';
@@ -13,7 +15,7 @@ import { Controls } from './ui/input.ts';
 import { jobsOf, KEYS, mend } from './ui/keys.ts';
 import { Pace, RUNGS } from './ui/pace.ts';
 import { Ui } from './ui/ui.ts';
-import type { Choice, Settings } from './ui/ui.ts';
+import type { Choice, Settings, Today } from './ui/ui.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#moor')!;
 const ui = new Ui(document.querySelector<HTMLElement>('#ui')!);
@@ -48,6 +50,8 @@ async function start(): Promise<void> {
   let state: 'title' | 'play' | 'offer' | 'paused' | 'over' = 'title';
   let done = store.get<DeedId[]>('deeds', []).filter((id) => DEEDS.some((d) => d.id === id));
   let earned: Deed[] = [];
+  /** Set while playing today's run. */
+  let today: Daily | null = null;
   const have = (): ReturnType<typeof unlocked> => unlocked(settings.open ? DEEDS.map((d) => d.id) : done);
   let choice: Choice = { breed: 'classic', place: 'brae', dreich: false, ...store.get<Partial<Choice>>('choice', {}) };
   /** Never start as someone, or somewhere, still to be found. */
@@ -103,15 +107,29 @@ async function start(): Promise<void> {
     apply();
   };
 
+  const bestToday = (day: string): Today | null => {
+    const t = store.get<Today | null>('today', null);
+    return t?.day === day ? t : null;
+  };
+  const openToday = (): void => {
+    const d = daily(dayOf(new Date()));
+    // Show where it is, and have it ready, behind the sheet.
+    sim = new Sim(5, d);
+    view.setRun(sim, have().gold);
+    void view.warmBoss();
+    ui.today(d, bestToday(d.day), { gold: have().gold, onRun: () => run(d), onClose: () => title('today') });
+  };
   const title = (focus?: string): void => {
     state = 'title';
+    today = null;
     controls.live = false;
     allow();
     sim = new Sim(5, choice);
     view.setRun(sim, have().gold);
     if (going) void view.warmBoss();
     ui.title({
-      best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: run,
+      best: store.get(bestKey(), 0), done, have: have(), before, choice, onRun: () => run(),
+      onToday: done.length || settings.open ? openToday : null,
       onSettings: () => open(false),
       onList: () => ui.list(done, () => title('list')),
       onChoose: (c) => {
@@ -132,12 +150,16 @@ async function start(): Promise<void> {
       ui.deed(d);
     }
   };
-  const run = (): void => {
+  const run = (d: Daily | null = null): void => {
     sound.start();
-    sim = new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0, { ...choice, locked: have().locked });
+    today = d;
+    const { locked, swaps, piece } = have();
+    // Today's run gives everybody the same start, whatever is ticked off their list.
+    sim = d ? new Sim(d.seed, { breed: d.breed, place: d.place, twist: d.twist }) : new Sim((Date.now() ^ (Math.random() * 1e9)) >>> 0, { ...choice, locked, swaps, piece });
     owed = hold = 0;
     earned = [];
     view.setRun(sim, have().gold);
+    void view.warmBoss();
     controls.clear();
     controls.live = true;
     ui.begin(sim);
@@ -147,7 +169,7 @@ async function start(): Promise<void> {
     sound.start();
     controls.live = false;
     ui.settings(settings, {
-      paused,
+      paused, sim,
       onChange: (s) => { settings = s; store.set('settings', s); apply(); },
       onClose: () => (paused ? resume() : title('settings')),
       onQuit: () => title(),
@@ -173,10 +195,19 @@ async function start(): Promise<void> {
   const finish = (): void => {
     state = 'over';
     controls.live = false;
-    const best = store.get(bestKey(), 0);
-    const fastest = sim.over === 'won' && (!best || sim.time < best);
+    let day: { d: Daily; best: Today; better: boolean } | null = null;
+    if (today) {
+      const was = bestToday(today.day);
+      const now: Today = { day: today.day, won: sim.over === 'won', time: sim.time, best: sim.stats.best };
+      // A win beats a loss. Then it's the quickest win, or the longest go.
+      const better = !was || (now.won !== was.won ? now.won : now.won ? now.time < was.time : now.time > was.time);
+      if (better) store.set('today', now);
+      day = { d: today, best: better ? now : was, better };
+    }
+    const best = today ? 0 : store.get(bestKey(), 0);
+    const fastest = !today && sim.over === 'won' && (!best || sim.time < best);
     if (fastest) store.set(bestKey(), sim.time);
-    ui.end(sim, { best: fastest && best > 0, earned, done, onAgain: run, onTitle: () => title() });
+    ui.end(sim, { best: fastest && best > 0, earned, done, today: day, onAgain: () => run(today), onTitle: () => title() });
   };
 
   ui.onPause = pause;
@@ -246,7 +277,7 @@ async function start(): Promise<void> {
             if (sim.offer) sim.choose(pick(sim));
             sim.step(circle(sim, 0));
           } else sim.step(autopilot ? think(sim, autopilot) : controls.read());
-          if (sim.offer || sim.over) break;
+          if (sim.offer || sim.bargain || sim.over) break;
         }
         drain();
       }
@@ -255,7 +286,13 @@ async function start(): Promise<void> {
         state = 'offer';
         controls.live = false;
         controls.clear();
-        ui.offer(sim, (k) => { sim.choose(k); if (sim.offer) { state = 'play'; } else resume(); });
+        const show = (): void => ui.offer(sim, (k) => { sim.choose(k); drain(); if (sim.offer) { state = 'play'; } else resume(); }, () => { sim.swap(); show(); });
+        show();
+      } else if (state === 'play' && sim.bargain) {
+        state = 'offer';
+        controls.live = false;
+        controls.clear();
+        ui.bargain(sim, (k) => { sim.strike(k); drain(); if (sim.offer) { state = 'play'; } else resume(); });
       }
       if (state === 'play' && sim.over) {
         drawn = dt;
@@ -283,12 +320,13 @@ async function start(): Promise<void> {
     const skip = (until: number, bot: BotKind): void => {
       while (sim.time < until && !sim.over) {
         if (sim.offer) sim.choose(pick(sim));
+        if (sim.bargain) sim.strike(sim.bargain[0]!);
         sim.step(think(sim, bot));
         sim.events.length = 0;
       }
       view.newRun();
     };
-    Object.assign(window, { brae: { get sim() { return sim; }, get state() { return state; }, view, skip, run, title, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
+    Object.assign(window, { brae: { get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
   }
 }
 

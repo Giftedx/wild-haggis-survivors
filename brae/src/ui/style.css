@@ -33,6 +33,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .kit { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .kit div { width: 42px; border-radius: 8px; background: var(--paper); padding: 3px 5px 4px; box-shadow: 0 2px 6px rgba(20, 10, 20, .4); }
 .kit svg { display: block; width: 32px; height: 32px; }
+.kit .great { background: #ffe6a4; box-shadow: 0 0 0 2px var(--gold), 0 2px 6px rgba(20, 10, 20, .4); }
+.kit .piece { background: rgba(246, 238, 219, .75); }
 .kit span { display: flex; gap: 2px; margin-top: 2px; }
 .kit span u { flex: 1; height: 4px; border-radius: 2px; background: #cdbf9f; }
 .kit span u.on { background: var(--cover); }
@@ -95,6 +97,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .card strong { font: 400 calc(23px * var(--k))/1.15 var(--display); padding: 0 12px; }
 .card em { font-style: normal; font-weight: 600; font-size: calc(15px * var(--k)); color: var(--cover-dark); margin: 4px 12px 8px; }
 .card span { padding: 0 18px; color: #4a3b40; text-wrap: balance; }
+.card small { display: block; margin-top: 7px; font-size: calc(15px * var(--k)); font-weight: 600; color: #7a4a12; }
+.card.great { background: #fff0c2; box-shadow: 0 0 0 4px var(--gold), 0 10px 34px rgba(20, 8, 20, .5); }
+.card.great .pic { background: radial-gradient(#fff3c4, #ffb93c); }
+.stones .card .pic { background: #a9cfc4; }
+.stones .card span { margin: 8px 0 6px; }
+.stones .card em { margin: auto 12px 0; }
+.swap { margin-top: 18px; background: rgba(36, 22, 44, .62); pointer-events: auto; }
 .offer > p { margin-top: 16px; font-size: calc(15px * var(--k)); text-shadow: 0 1px 4px rgba(20, 8, 20, .8); }
 
 .btn { min-height: 52px; padding: 10px 30px; border-radius: 10px; font: 400 22px/1.1 var(--display); background: var(--cover); color: #fff; box-shadow: 0 4px 0 var(--cover-dark); }
@@ -109,6 +118,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 .title h1 { font: 400 clamp(52px, 8vw, 112px)/.86 var(--display); letter-spacing: -.02em; color: #fff6e0; text-shadow: 0 4px 0 rgba(143, 11, 57, .95), 0 10px 34px rgba(30, 10, 30, .6); }
 .title .lead { font-size: calc(clamp(18px, 1.7vw, 22px) * var(--k)); margin: 20px 0 22px; max-width: 26em; text-shadow: 0 1px 6px rgba(30, 10, 30, .9); }
 .title .keys { margin-top: 18px; font-size: calc(16px * var(--k)); text-shadow: 0 1px 6px rgba(30, 10, 30, .9); }
+.title .row { width: max-content; max-width: 88vw; }
 .title .btn { font-size: 26px; padding: 12px 44px; }
 .title .btn.plain { font-size: 18px; padding: 10px 22px; }
 .title .bothy { position: absolute; top: calc(18px + var(--t)); right: calc(18px + var(--r)); background: rgba(36, 22, 44, .62); }
@@ -148,6 +158,17 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 .panel select { font: inherit; min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--ink-2); background: #fffaf0; color: var(--ink); }
 .panel .row { margin-top: 20px; }
 .panel .hint { margin-top: 14px; font-size: calc(16px * var(--k)); color: var(--ink-2); }
+.have { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+.have li { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 5px; border-radius: 8px; background: var(--paper-2); font-size: calc(15px * var(--k)); font-weight: 600; }
+.have .great { background: #ffd978; }
+.have svg { width: 26px; height: 26px; flex: none; }
+.today h2 { margin-bottom: 0; }
+.today .hint { margin: 6px 0 0; grid-column: 1 / -1; }
+.today .who { display: flex; gap: 16px; align-items: center; margin: 14px 0; }
+.today .who svg { width: 84px; height: 84px; flex: none; padding: 6px; border-radius: 12px; background: var(--paper-2); }
+.today .who p, .today .twist { color: var(--ink-2); }
+.today strong { display: block; color: var(--ink); font: 400 calc(22px * var(--k))/1.25 var(--display); }
+.today .twist { padding: 12px 16px; border-radius: 10px; background: #ffe6a4; margin-bottom: 12px; align-self: center; }
 .pair { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-weight: 600; }
 .key { min-width: 112px; min-height: 44px; padding: 6px 14px; border-radius: 8px; background: #fffaf0; font-weight: 600; box-shadow: inset 0 0 0 2px var(--ink-2), 0 3px 0 var(--paper-2); }
 .key.on { background: var(--gold); }
@@ -192,6 +213,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .card strong { padding: 12px 14px 0; font-size: calc(21px * var(--k)); }
   .card em { margin: 1px 14px 3px; }
   .card span { padding: 0 14px 12px; line-height: 1.3; text-wrap: wrap; }
+  .stones .card span { margin: 0; padding: 4px 14px 2px; }
+  .stones .card em { margin: 0; padding: 0 14px 12px; }
   .title { background: linear-gradient(0deg, rgba(36, 22, 44, .9), rgba(36, 22, 44, .45) 48%, transparent 70%); }
   .title .in { top: auto; bottom: calc(26px + var(--b)); transform: none; }
   .title .lead { margin: 12px 0 14px; font-size: calc(17px * var(--k)); }
@@ -207,15 +230,37 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 }
 .touch .stride { bottom: calc(30px + var(--b)); left: calc(20px + var(--l)); transform: none; width: calc(100% - 170px); max-width: 320px; }
 @media (max-height: 720px) and (min-width: 700px) {
+  .paused { width: min(690px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
+  .paused > :is(h2, .row) { grid-column: 1 / -1; }
   .end { width: min(690px, 100%); }
   .end header { padding: 16px 28px 14px; }
   .end .body { padding: 14px 28px 20px; }
   .end dl { grid-template-columns: 1fr 1fr 1fr; gap: 0 22px; }
 }
 @media (max-height: 520px) {
-  .card .pic { height: 78px; margin-bottom: 8px; }
-  .card .pic > svg:last-child { width: 58px; height: 58px; }
-  .card { padding-bottom: 12px; }
+  .card .pic { height: calc(92px - 22px * var(--k)); margin-bottom: 8px; }
+  .card .pic > svg:last-child { width: 48px; height: 48px; }
+  .card { padding-bottom: 10px; }
+  .card strong { font-size: calc(19px * var(--k)); }
+  .card em { margin: 2px 8px 4px; }
+  .card span { padding: 0 10px; font-size: calc(15px * var(--k)); line-height: 1.25; }
+  .card small { margin-top: 3px; font-size: calc(14px * var(--k)); }
+  .offer { position: relative; }
+  .swap { position: absolute; top: -4px; right: 0; margin: 0; min-height: 44px; padding: 6px 16px; }
+  .have { margin-bottom: 4px; }
+  .have li { font-size: calc(14px * var(--k)); padding: 1px 8px 1px 4px; }
+  .have svg { width: 20px; height: 20px; }
+  .paused { padding: 10px 24px 12px !important; }
+  .paused h2 { margin-bottom: 4px !important; font-size: 22px !important; }
+  .paused label { min-height: 44px; }
+  .paused .row { margin-top: 6px; }
+  .paused .btn, .today .btn { min-height: 44px; padding: 6px 20px; }
+  .today h2 { margin-bottom: 0 !important; }
+  .today .who { margin: 8px 0; }
+  .today .who svg { width: 60px; height: 60px; }
+  .today .twist { margin: 8px 0; padding: 8px 14px; font-size: calc(15px * var(--k)); line-height: 1.3; }
+  .today .hint { margin-top: 2px; font-size: calc(15px * var(--k)); }
+  .today .row { margin-top: 10px; }
   .offer h2 { margin-bottom: 10px; font-size: calc(24px * var(--k)); }
   .offer > p { display: none; }
   .title h1 { font-size: 44px; }

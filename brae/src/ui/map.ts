@@ -1,6 +1,7 @@
 /** The wee map in the corner, contours and all, drawn from the same hills you run on. */
 import type { Sim } from '../sim/sim.ts';
 import { terrain, WORLD_R } from '../sim/terrain.ts';
+import { doorstep } from '../sim/visits.ts';
 import type { Place } from '../sim/terrain.ts';
 
 const SIZE = 320;
@@ -99,6 +100,52 @@ export class MiniMap {
       g.stroke();
       g.fill();
     });
+    if (!sim.stones.used) {
+      const x = at(sim.place.stones.x);
+      const y = at(sim.place.stones.z);
+      g.fillStyle = '#1d6f63';
+      g.strokeStyle = '#fff8e6';
+      g.lineWidth = 5;
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * 6.283;
+        g.moveTo(x + Math.cos(a) * 9 + 3.2, y + Math.sin(a) * 9);
+        g.arc(x + Math.cos(a) * 9, y + Math.sin(a) * 9, 3.2, 0, 6.3);
+      }
+      g.stroke();
+      g.fill();
+    }
+    if (sim.pie <= 0) {
+      const d = doorstep(sim.place);
+      const y = at(d.z) + 6;
+      g.fillStyle = '#e0912c';
+      g.strokeStyle = '#2b2028';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(at(d.x) - 13, y);
+      g.arc(at(d.x), y, 11, Math.PI, 0);
+      g.lineTo(at(d.x) + 13, y);
+      g.lineTo(at(d.x) + 8, y + 7);
+      g.lineTo(at(d.x) - 8, y + 7);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    if (sim.warden && !sim.over) {
+      g.fillStyle = '#1779c9';
+      g.strokeStyle = '#fff8e6';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(at(sim.warden.who.x), at(sim.warden.who.z), 8, 0, 7);
+      g.stroke();
+      g.fill();
+      const h = sim.hills[sim.warden.hill]!;
+      g.strokeStyle = '#1779c9';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(at(h.x), at(h.z), 20 + 4 * Math.sin(time * 6), 0, 7);
+      g.stroke();
+    }
     if (sim.boss && !sim.over) {
       g.save();
       g.translate(at(sim.boss.x), at(sim.boss.z));

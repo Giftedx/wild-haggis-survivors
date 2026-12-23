@@ -113,6 +113,12 @@ export class HaggisModel {
     this.parts.add(hat);
   }
 
+  /** From up where you play, half as much fur looks the same. */
+  near(close: boolean): void {
+    const all = this.fur!.geometry.attributes.aShell!.count;
+    this.fur!.count = close ? all : Math.ceil(all / 2);
+  }
+
   setDetail(high: boolean): void {
     const shape = this.fur?.scale.clone();
     if (this.fur) {
@@ -126,7 +132,10 @@ export class HaggisModel {
     const p = geo.attributes.position!;
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * 0.86);
     geo.computeVertexNormals();
-    geo.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(shells).map((_, i) => i / (shells - 1)), 1));
+    // Outermost first, so what it hides is never coloured in. Every second one comes before the rest, so half of them make a whole coat.
+    const order = Array.from({ length: shells }, (_, i) => shells - 1 - i);
+    const from = [...order.filter((i) => (shells - 1 - i) % 2 === 0), ...order.filter((i) => (shells - 1 - i) % 2)];
+    geo.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(from).map((i) => i / (shells - 1)), 1));
     const mat = new THREE.MeshLambertMaterial();
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.coat, { uWind: this.wind, uHot: this.hot, uHurt: this.hurt, uRim: shared.uRim, uTime: shared.uTime });

@@ -2,6 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
+ *   node scripts/playtest.mjs desktop '' detours one part of it: home, away or detours
  * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -12,6 +13,7 @@ import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const only = process.argv[2];
 const dir = process.argv[3];
+const part = process.argv[4];
 if (dir) mkdirSync(dir, { recursive: true });
 
 const server = await preview({ preview: { port: 0 }, logLevel: 'silent' });
@@ -215,6 +217,86 @@ async function away(name, options) {
   finish();
 }
 
+/** Today's run and the places worth a detour. */
+async function detours(name, options) {
+  const { page, check, get, until, shot, finish } = await open(name, options, { 'brae.deeds': ['cairn', 'great', 'stones'] });
+  const fits = (what, spill = false) => page.evaluate(([s, ok]) => {
+    const all = [...document.querySelectorAll(s)];
+    return all.length > 0 && all.every((c) => {
+      const r = c.getBoundingClientRect();
+      return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && (ok || (c.scrollWidth <= c.clientWidth + 1 && c.scrollHeight <= c.clientHeight + 1));
+    });
+  }, [what, spill]);
+  const ready = async () => { while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); } };
+  check('the title fits with everything on it', await fits('.title button, .title h1', true));
+
+  // A hill's worth of trouble, then the stones.
+  await page.click('.title .btn');
+  await until(() => brae.state === 'play' && brae.sim.time > 0.2);
+  await page.evaluate(() => {
+    const s = brae.sim;
+    s.hp = s.maxHp = 1e4;
+    s.lit[3] = true;
+    s.time = 87.9;
+    s.x = s.px = s.place.stones.x + 9.2;
+    s.z = s.pz = s.place.stones.z;
+  });
+  check('somebody comes to put a fire out', await until(() => brae.sim.warden?.hill === 3));
+  await page.evaluate(() => { const { warden, hills } = brae.sim; warden.who.x = hills[3].x + 3; warden.who.z = hills[3].z; });
+  await ready();
+  check('and does, if you let them', await until(() => !brae.sim.lit[3] || brae.state === 'offer'));
+  await ready();
+  await page.evaluate(() => { const { stones, place } = brae.sim; brae.sim.x = place.stones.x + 9.2; brae.sim.z = place.stones.z; stones.near = true; stones.from = stones.last = 0; stones.turn = 7; });
+  check('the stones make an offer', await until(() => document.querySelectorAll('.stones .card').length === 3));
+  await page.waitForTimeout(450);
+  await shot('stones');
+  check('it fits on the screen', await fits('.stones .card'));
+  await page.click('.stones .card');
+  check('taking it goes back to the moor', await until(() => brae.sim.deal && brae.state === 'play'));
+
+  await page.evaluate(() => { const s = brae.sim; s.pie = 0; s.x = s.px = s.place.croft.x + 3; s.z = s.pz = s.place.croft.z + 5.5; });
+  check('Gran has a pie out', await until(() => brae.sim.stats.pies === 1));
+  await ready();
+
+  // A full weapon and the thing that goes with it.
+  await page.evaluate(() => { const s = brae.sim; s.weapons.set('claymore', 5); s.passives.set('shortleg', 1); s.passives.set('kiltpin', 1); s.weapons.set('thistle', 4); s.offer = ['claymore', 'thistle', 'dram']; });
+  check('a great weapon looks like one', await until(() => document.querySelector('.card.great')?.textContent.includes('The Big Birl')));
+  await page.waitForTimeout(450);
+  await shot('great');
+  check('those cards fit too', await fits('.card, .swap'));
+  await page.click('.swap');
+  check('the cards can be swapped once', await until(() => brae.sim.swaps === 0 && !document.querySelector('.swap')));
+  await page.waitForTimeout(450);
+  await page.click('.card.great');
+  await ready();
+  check('and taking it makes it great', await get(() => brae.sim.weapons.get('claymore') === 6));
+  await page.click('.round');
+  await until(() => brae.state === 'paused');
+  await shot('pockets');
+  check('the pause screen fits', await fits('.paused'));
+  check('pausing shows what he has', await get(() => document.querySelectorAll('.have li').length >= 5 && document.querySelector('.have .great').textContent.includes('Big Birl')));
+  await page.click('text=End run');
+
+  // Today's.
+  await page.click('text=Today’s run');
+  await page.waitForTimeout(300);
+  await shot('today');
+  check('today’s run says what it is', await fits('.today'));
+  if (!dir) await page.evaluate(() => brae.view.renderer.setPixelRatio(0.25));
+  await page.click('.today .btn');
+  check('and starts', await until(() => brae.state === 'play' && brae.sim.twist && brae.sim.swaps === 0 && brae.sim.time > 0.2));
+  await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
+  await until(() => brae.state === 'over');
+  await page.waitForTimeout(450);
+  await shot('today-over');
+  check('the result can be copied', await get(() => [...document.querySelectorAll('.end button')].some((b) => b.textContent === 'Copy result')));
+  check('and the whole of it fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  await page.click('text=Title');
+  await page.click('text=Today’s run');
+  check('today’s best is kept', await get(() => document.querySelector('.today').textContent.includes('Your best today')));
+  finish();
+}
+
 async function keys(page) {
   const down = new Set();
   return async (x, z) => {
@@ -251,7 +333,7 @@ const screens = {
   'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
   'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home(name, o), away(name, o)]);
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours].filter((f) => !part || f.name === part).map((f) => f(name, o)));
 await Promise.all(runs);
 await browser.close();
 await server.close();

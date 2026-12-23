@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { circle, pick, playRun, think } from './bots.ts';
 import type { BotKind } from './bots.ts';
 import { bossGap } from './bosses.ts';
-import { BOSS_AT, BREED_IDS, BREEDS, BUS, CAILLEACH, CARDS, CARD_KEYS, PASSIVE_MAX, WEAPON_MAX, WEAPON_SLOTS } from './data.ts';
+import { BOSS_AT, BREED_IDS, BREEDS, BUS, CAILLEACH, CARDS, CARD_KEYS, FIRE_MIGHT, GREAT, PASSIVE_MAX, PIE, STONES, TICK, TWIST_KEYS, WARDEN, WEAPON_MAX, WEAPON_SLOTS } from './data.ts';
+import type { WeaponKey } from './data.ts';
+import { daily, dayOf } from './daily.ts';
 import { Sim } from './sim.ts';
 import type { Input, RunOptions, SimEvent } from './sim.ts';
 import { DEEDS, unlocked } from './deeds.ts';
 import { PLACE_IDS, PLACES, terrain } from './terrain.ts';
+import { doorstep } from './visits.ts';
 
 const HILLS = PLACES.brae.hills;
 
@@ -259,13 +262,206 @@ describe('cards', () => {
       const cards = sim.rollCards();
       if (cards.length === 0) break;
       expect(new Set(cards).size).toBe(cards.length);
-      for (const k of cards) expect(sim.levelOf(k)).toBeLessThan(CARDS[k].levels.length);
+      for (const k of cards) expect(sim.levelOf(k)).toBeLessThan(CARDS[k].weapon && sim.ripe(k as WeaponKey) ? GREAT : CARDS[k].levels.length);
       sim.offer = cards;
       sim.choose(cards[i % cards.length]!);
       sim.offer = null;
       expect(sim.weapons.size).toBeLessThanOrEqual(WEAPON_SLOTS);
     }
     expect(sim.rollCards()).toEqual([]);
+  });
+});
+
+describe('Health and Safety', () => {
+  const sent = (): Sim => {
+    const sim = new Sim(3);
+    sim.lit[1] = true;
+    sim.time = WARDEN.first;
+    sim.step({ x: 0, z: 0, leap: false });
+    return sim;
+  };
+  it('comes for a lit fire and puts it out if left to it', () => {
+    const sim = sent();
+    expect(sim.warden?.hill).toBe(1);
+    let secs = 0;
+    while (sim.warden && secs < 30) {
+      sim.hp = sim.maxHp;
+      sim.offer = null;
+      sim.step({ x: 0, z: 0, leap: false });
+      secs += TICK;
+    }
+    expect(secs).toBeGreaterThan(8);
+    expect(sim.lit[1]).toBe(false);
+  });
+  it('leaves the fire alone if you see to him first', () => {
+    const sim = sent();
+    sim.events.length = 0;
+    sim.hit(sim.warden!.who, 1e6, 0, 0, 'ram');
+    sim.step({ x: 0, z: 0, leap: false });
+    expect(sim.warden).toBeNull();
+    expect(sim.lit[1]).toBe(true);
+    expect(sim.events.some((e) => e.t === 'saved')).toBe(true);
+  });
+  it('stays at home when nothing is lit', () => {
+    const sim = new Sim(3);
+    sim.time = WARDEN.first;
+    sim.step({ x: 0, z: 0, leap: false });
+    expect(sim.warden).toBeNull();
+  });
+  it('makes him stronger for every fire that is burning', () => {
+    const sim = new Sim(3);
+    const before = sim.might;
+    sim.lit[0] = sim.lit[4] = true;
+    expect(sim.might / before).toBeCloseTo(1 + 2 * FIRE_MIGHT);
+  });
+});
+
+describe('great weapons', () => {
+  const full = (k: WeaponKey): Sim => {
+    const sim = new Sim(4);
+    sim.weapons.clear();
+    sim.weapons.set(k, WEAPON_MAX);
+    return sim;
+  };
+  const weapons = CARD_KEYS.filter((k) => CARDS[k].weapon) as WeaponKey[];
+  it('needs the right thing in the other pocket, and is then always offered', () => {
+    for (const k of weapons) {
+      const sim = full(k);
+      expect(sim.rollCards(), k).not.toContain(k);
+      sim.passives.set(CARDS[k].great!.with, 1);
+      for (let i = 0; i < 20; i++) expect(sim.rollCards(), k).toContain(k);
+      sim.offer = [k];
+      sim.choose(k);
+      expect(sim.weapons.get(k)).toBe(GREAT);
+      expect(sim.stats.greats).toBe(1);
+      expect(sim.rollCards()).not.toContain(k);
+    }
+  });
+  it('asks for something different for each weapon', () => {
+    expect(new Set(weapons.map((k) => CARDS[k].great!.with)).size).toBe(weapons.length);
+  });
+  it('hits harder than the one before it', () => {
+    // Each one alone with a crowd that never thins out much, late enough for it to matter.
+    const dealt = (k: WeaponKey, level: number): number => {
+      let sum = 0;
+      for (const seed of [1, 2, 3]) {
+        const sim = new Sim(seed);
+        sim.weapons.clear();
+        sim.weapons.set(k, level);
+        sim.lit.fill(true);
+        sim.time = 100;
+        while (sim.time < 150) {
+          sim.hp = sim.maxHp = 1e6;
+          sim.offer = null;
+          sim.oats = 0;
+          sim.step({ ...think(sim, 'sunwise'), leap: true });
+          sim.events.length = 0;
+        }
+        sum += sim.stats.damage[k] ?? 0;
+      }
+      return sum;
+    };
+    for (const k of weapons) expect(dealt(k, GREAT), k).toBeGreaterThan(dealt(k, WEAPON_MAX));
+  }, 30000);
+});
+
+describe('swapping the cards', () => {
+  it('gives new ones as often as you are allowed', () => {
+    const sim = new Sim(5, { swaps: 1 });
+    sim.offer = ['dram'];
+    sim.swap();
+    expect(sim.offer).toHaveLength(3);
+    const had = sim.offer;
+    sim.swap();
+    expect(sim.offer).toBe(had);
+  });
+});
+
+describe('places to visit', () => {
+  const beside = (sim: Sim): void => {
+    const step = doorstep(sim.place);
+    sim.x = sim.px = step.x;
+    sim.z = sim.pz = step.z;
+  };
+  it('has a pie at Gran’s, then makes you wait for the next', () => {
+    const sim = new Sim(2);
+    sim.pie = 0;
+    sim.hp = 20;
+    beside(sim);
+    const still: Input = { x: 0, z: 0, leap: false };
+    sim.step(still);
+    expect(sim.hp).toBeCloseTo(20 + sim.maxHp * PIE.heals, 0);
+    expect(sim.stats.pies).toBe(1);
+    sim.hp = 20;
+    sim.step(still);
+    expect(sim.stats.pies).toBe(1);
+    expect(sim.pie).toBeGreaterThan(PIE.every - 1);
+  });
+  it('lets every haggis go round the stones for one bargain', () => {
+    for (const place of PLACE_IDS) for (const breed of BREED_IDS) {
+      const sim = new Sim(3, { place, breed });
+      const { stones } = sim.place;
+      sim.x = sim.px = stones.x + STONES.path;
+      sim.z = sim.pz = stones.z;
+      let secs = 0;
+      while (!sim.bargain && secs < 25) {
+        sim.enemies.length = 0;
+        const dx = sim.x - stones.x;
+        const dz = sim.z - stones.z;
+        const d = Math.hypot(dx, dz);
+        const pull = Math.max(-1, Math.min(1, (STONES.path - d) * 0.6));
+        const way = sim.breed.side;
+        sim.step({ x: (-dz / d) * way + (dx / d) * pull, z: (dx / d) * way + (dz / d) * pull, leap: false });
+        sim.offer = null;
+        secs += TICK;
+      }
+      expect(sim.bargain, `${breed} on ${place}`).toHaveLength(3);
+      expect(sim.bargain!.at(-1)).toBe('leave');
+      const [k] = sim.bargain!;
+      sim.strike(k!);
+      expect(sim.deal).toBe(k);
+      expect(sim.stones.used).toBe(true);
+    }
+  });
+  it('leaves you as you were if you walk on', () => {
+    const sim = new Sim(3);
+    sim.bargain = ['stone', 'fey', 'leave'];
+    sim.strike('leave');
+    expect([sim.bargain, sim.deal, sim.maxHp, sim.stats.bargains]).toEqual([null, null, 100, 0]);
+  });
+  it('has nothing in the way of the path round the stones', () => {
+    for (const p of PLACE_IDS) for (const o of PLACES[p].obstacles) {
+      const d = Math.hypot(o.x - PLACES[p].stones.x, o.z - PLACES[p].stones.z);
+      if (d > 7) expect(d, p).toBeGreaterThan(STONES.path + 2);
+    }
+  });
+  it('saves you once with the piece in your pocket', () => {
+    const sim = new Sim(3, { piece: true });
+    sim.hurt(90);
+    expect(sim.hp).toBeCloseTo(45);
+    expect(sim.piece).toBe(false);
+    sim.grace = 0;
+    sim.hurt(90);
+    expect(sim.over).toBe('dead');
+  });
+});
+
+describe('today’s run', () => {
+  it('is the same for everybody all day, and different tomorrow', () => {
+    expect(daily('2026-12-23')).toEqual(daily('2026-12-23'));
+    const month = Array.from({ length: 60 }, (_, i) => daily(dayOf(new Date(2026, 11, 1 + i))));
+    expect(new Set(month.map((d) => d.seed)).size).toBe(60);
+    expect(new Set(month.map((d) => d.twist)).size).toBe(TWIST_KEYS.length);
+    expect(new Set(month.map((d) => d.breed)).size).toBe(BREED_IDS.length);
+    expect(new Set(month.map((d) => d.place)).size).toBe(PLACE_IDS.length);
+  });
+  it('plays through with every twist', () => {
+    for (const twist of TWIST_KEYS) {
+      const sim = new Sim(6, { twist });
+      playRun(sim, 'sunwise', 60);
+      expect(sim.time, twist).toBeGreaterThan(20);
+      expect(Number.isFinite(sim.x + sim.hp), twist).toBe(true);
+    }
   });
 });
 

@@ -1,10 +1,23 @@
 /** The weapons. All of them fire themselves, and the hill gets a say in most of them. */
+import { GREAT } from './data.ts';
+import { beyond } from './sim.ts';
 import type { Sim } from './sim.ts';
+
+/** Where along a blade it bites. */
+const SHORT = [0.55, 1] as const;
+const LONG = [0.35, 0.68, 1] as const;
 
 const by = (level: number, ...values: number[]): number => values[Math.min(values.length, level) - 1]!;
 
-export function claymoreShape(level: number): { blades: number; reach: number } {
-  return { blades: by(level, 1, 1, 2, 2, 3), reach: by(level, 2.7, 3.3, 3.3, 3.3, 4.5) };
+/** `stride` only matters to the great one, which opens out as he gets up to speed. */
+export function claymoreShape(level: number, stride: number): { blades: number; reach: number } {
+  return { blades: by(level, 1, 1, 2, 2, 3), reach: by(level, 2.7, 3.3, 3.3, 3.3, 4.5) * (level >= GREAT ? 1 + 0.5 * stride * stride : 1) };
+}
+
+/** One breath of the Great Pibroch. */
+export function pibroch(sim: Sim): void {
+  sim.waves.push({ x: sim.x, z: sim.z, r: 0.8, max: 13, speed: 24, damage: 34 * sim.might, push: 15, kind: 'pipes' });
+  sim.events.push({ t: 'pipes', x: sim.x, z: sim.z, v: GREAT });
 }
 
 export function stepWeapons(sim: Sim, dt: number): void {
@@ -20,9 +33,9 @@ export function stepWeapons(sim: Sim, dt: number): void {
   if (thistle && ready('thistle', 0.72)) {
     const target = sim.nearest(sim.x, sim.z, 16);
     if (target) {
-      const n = by(thistle, 1, 2, 2, 4, 5);
+      const n = by(thistle, 1, 2, 2, 4, 5, 6);
       const a = Math.atan2(target.z - sim.z, target.x - sim.x);
-      for (let i = 0; i < n; i++) dart(sim, sim.x, sim.z, a + (i - (n - 1) / 2) * 0.16, thistle, thistle >= 5 ? 1 : 0, -1);
+      for (let i = 0; i < n; i++) dart(sim, sim.x, sim.z, a + (i - (n - 1) / 2) * (thistle >= GREAT ? 0.4 : 0.16), thistle, thistle >= 5 ? 1 : 0, -1);
       sim.events.push({ t: 'dart', x: sim.x, z: sim.z, v: n });
     } else sim.wait.thistle = 0.1;
   }
@@ -44,17 +57,17 @@ export function stepWeapons(sim: Sim, dt: number): void {
   }
 
   const caber = sim.weapons.get('caber') ?? 0;
-  if (caber && ready('caber', by(caber, 2.5, 2.5, 1.8, 1.8, 1.7))) {
+  if (caber && ready('caber', by(caber, 2.5, 2.5, 1.8, 1.8, 1.7, 1.35))) {
     const target = sim.nearest(sim.x, sim.z, 17);
     if (target) {
       const a = Math.atan2(target.z - sim.z, target.x - sim.x);
-      const n = caber >= 5 ? 2 : 1;
+      const n = caber === 5 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const b = a + (n === 2 ? (i - 0.5) * 0.5 : 0);
         sim.cabers.push({
           x: sim.x + Math.cos(b), y: sim.y + 1, z: sim.z + Math.sin(b), vx: Math.cos(b) * 11.5, vz: Math.sin(b) * 11.5,
-          life: caber >= 5 ? 2.6 : 1.5, damage: by(caber, 24, 38, 38, 60, 66) * sim.might,
-          half: by(caber, 1.5, 1.8, 1.8, 2.1, 2.3), spin: 0, seen: new Set(), busAt: 0,
+          life: caber >= 5 ? 2.6 : 1.5, damage: by(caber, 24, 38, 38, 60, 66, 200) * sim.might,
+          half: by(caber, 1.5, 1.8, 1.8, 2.1, 2.3, 5), spin: 0, seen: new Set(), busAt: 0,
         });
       }
       sim.events.push({ t: 'caber', x: sim.x, z: sim.z, v: n });
@@ -87,14 +100,14 @@ export function stepWeapons(sim: Sim, dt: number): void {
 
   const clay = sim.weapons.get('claymore') ?? 0;
   if (clay) {
-    const { blades, reach } = claymoreShape(clay);
+    const { blades, reach } = claymoreShape(clay, sim.stride);
     sim.blade += (2.9 + sim.stride * 4.6) * dt;
-    const power = by(clay, 13, 15, 15, 24, 30) * sim.might;
+    const power = by(clay, 13, 15, 15, 24, 30, sim.tilting ? 52 : 34) * sim.might;
     for (let i = 0; i < blades; i++) {
       const a = sim.blade + (i / blades) * Math.PI * 2;
       const c = Math.cos(a);
       const s = Math.sin(a);
-      for (const at of [0.55, 1]) {
+      for (const at of clay >= GREAT ? LONG : SHORT) {
         const x = sim.x + c * reach * at;
         const z = sim.z + s * reach * at;
         sim.near(x, z, 0.75, (e) => {
@@ -115,12 +128,12 @@ export function stepWeapons(sim: Sim, dt: number): void {
     const target = sim.nearest(sim.x, sim.z, 15);
     if (target) {
       const a = Math.atan2(target.z - sim.z, target.x - sim.x);
-      const n = shinty >= 5 ? 2 : 1;
+      const n = shinty >= GREAT ? 2 + sim.lit.filter(Boolean).length : shinty >= 5 ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        const b = a + (n === 2 ? (i - 0.5) * 0.7 : 0);
+        const b = a + (i - (n - 1) / 2) * 0.7;
         sim.balls.push({
           x: sim.x, y: sim.y + 0.5, z: sim.z, vx: Math.cos(b) * 19, vz: Math.sin(b) * 19, life: 1.1,
-          damage: by(shinty, 15, 15, 16, 24, 26) * sim.might, bounces: by(shinty, 3, 5, 5, 7, 14), last: -1,
+          damage: by(shinty, 15, 15, 16, 24, 26) * sim.might, bounces: by(shinty, 3, 5, 5, 7, 14, 9), last: -1,
         });
       }
       sim.events.push({ t: 'skelp', x: sim.x, z: sim.z });
@@ -128,10 +141,19 @@ export function stepWeapons(sim: Sim, dt: number): void {
   }
 
   const collie = sim.weapons.get('collie') ?? 0;
-  while (sim.dogs.length < (collie ? by(collie, 1, 1, 2, 2, 3) : 0)) {
+  while (sim.dogs.length < (collie ? by(collie, 1, 1, 2, 2, 3, 5) : 0)) {
     sim.dogs.push({ x: sim.x - 1, z: sim.z + 1, px: sim.x - 1, pz: sim.z + 1, heading: 0, wait: 0.3 * sim.dogs.length, prey: -1, speed: 0 });
   }
   if (sim.dogs.length) stepDogs(sim, dt, collie);
+
+  // Cask Strength: he leaves a lit fuse of himself across the moor.
+  if (whisky >= GREAT) {
+    sim.scorch -= dt;
+    if (sim.scorch <= 0 && sim.tilting && !sim.airborne) {
+      sim.scorch = 0.2;
+      sim.fires.push({ x: sim.x, z: sim.z, r: 2, life: 2.2, tick: 0.1, damage: 20 * sim.might });
+    }
+  }
 
   // --- things in flight
   for (const b of sim.balls) {
@@ -165,6 +187,7 @@ export function stepWeapons(sim: Sim, dt: number): void {
 
   for (let i = sim.darts.length - 1; i >= 0; i--) {
     const p = sim.darts[i]!;
+    if (p.seek && (sim.ticks + i) % 5 === 0) seek(sim, p);
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     p.y += (g.height(p.x, p.z) + 0.9 - p.y) * Math.min(1, 10 * dt);
@@ -239,14 +262,38 @@ function dart(sim: Sim, x: number, z: number, a: number, level: number, splits: 
   if (sim.darts.length > 160) return;
   sim.darts.push({
     x, y: sim.ground.height(x, z) + 0.9, z, vx: Math.cos(a) * 21, vz: Math.sin(a) * 21, life: damage ? 0.45 : 0.85,
-    damage: damage ?? by(level, 9.5, 9.5, 15, 15, 17) * sim.might, splits, seen,
+    damage: damage ?? by(level, 9.5, 9.5, 15, 15, 17) * sim.might, splits, seen, seek: (sim.weapons.get('thistle') ?? 0) >= GREAT,
   });
+}
+
+/** Thistledown leans towards whoever is close by. */
+function seek(sim: Sim, p: Sim['darts'][number]): void {
+  let best = Infinity;
+  let bx = 0;
+  let bz = 0;
+  sim.near(p.x, p.z, 5.5, (e, d) => {
+    if (d >= best || e.id === p.seen) return;
+    best = d;
+    bx = e.x;
+    bz = e.z;
+  });
+  if (best === Infinity) return;
+  const a = Math.atan2(p.vz, p.vx);
+  let turn = Math.atan2(bz - p.z, bx - p.x) - a;
+  turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  const to = a + Math.max(-0.6, Math.min(0.6, turn));
+  p.vx = Math.cos(to) * 21;
+  p.vz = Math.sin(to) * 21;
 }
 
 /** Out to whoever is nearest you, a nip, and on to the next. Back to heel when it's quiet. */
 function stepDogs(sim: Sim, dt: number, level: number): void {
-  const bite = by(level, 15, 23, 23, 34, 38) * sim.might;
+  const bite = by(level, 19, 29, 29, 43, 50) * sim.might;
   const top = level >= 4 ? 19 : 15.5;
+  if (level >= GREAT) {
+    // Good dogs bring things back.
+    for (const o of sim.oatsOut) if (!o.pulled && o.t > 0.25 && sim.dogs.some((g) => !beyond(o.x - g.x, o.z - g.z, 3.2))) o.pulled = true;
+  }
   sim.dogs.forEach((dog, i) => {
     dog.px = dog.x;
     dog.pz = dog.z;

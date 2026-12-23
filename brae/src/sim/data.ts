@@ -73,7 +73,7 @@ export const BUS = {
 
 /** The auld woman of winter. Not a villain. She just thinks it should be winter. */
 export const CAILLEACH = {
-  hp: 4600,
+  hp: 3600,
   radius: 1.7,
   damage: 20,
   speed: 4.4,
@@ -102,12 +102,16 @@ export type CardKey = WeaponKey | PassiveKey;
 export const WEAPON_SLOTS = 4;
 export const WEAPON_MAX = 5;
 export const PASSIVE_MAX = 3;
+/** One past the top. A weapon gets here with the right thing in the other pocket. */
+export const GREAT = WEAPON_MAX + 1;
 
 export interface CardDef {
   name: string;
   weapon: boolean;
   /** One line per level. The last weapon level changes what the weapon does. */
   levels: readonly string[];
+  /** What it turns into at full strength, and what you have to be carrying. */
+  great?: { name: string; with: PassiveKey; line: string };
 }
 
 export const CARDS: Record<CardKey, CardDef> = {
@@ -121,6 +125,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Two more darts.',
       'Darts burst into more darts when they land.',
     ],
+    great: { name: 'Thistledown', with: 'kiltpin', line: 'The darts turn and go after folk.' },
   },
   pipes: {
     name: 'Bagpipe Blast',
@@ -132,6 +137,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Louder still, and it hurts.',
       'Three blasts to every breath.',
     ],
+    great: { name: 'The Great Pibroch', with: 'lungs', line: 'Every time you land, the whole hill hears it.' },
   },
   caber: {
     name: 'Caber Toss',
@@ -143,6 +149,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Heavier again.',
       'Two cabers, and they roll for ages.',
     ],
+    great: { name: 'The Whole Tree', with: 'boots', line: 'You stop bothering with the sawing.' },
   },
   whisky: {
     name: 'Flaming Dram',
@@ -154,6 +161,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'It burns hotter.',
       'Three bottles at a time.',
     ],
+    great: { name: 'Cask Strength', with: 'dram', line: 'At full tilt, the ground burns behind you.' },
   },
   claymore: {
     name: 'Birling Claymore',
@@ -165,6 +173,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Sharper.',
       'Three blades, and a wide, wide swing.',
     ],
+    great: { name: 'The Big Birl', with: 'shortleg', line: 'Longer, deeper cuts at full tilt.' },
   },
   shinty: {
     name: 'Shinty Ball',
@@ -176,6 +185,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'It hits harder and bounces again.',
       'Two balls at once, and they hardly ever stop.',
     ],
+    great: { name: 'The Whole Team', with: 'sporran', line: 'Two balls, and one more for every cairn you have lit.' },
   },
   collie: {
     name: 'Jess the Collie',
@@ -187,6 +197,7 @@ export const CARDS: Record<CardKey, CardDef> = {
       'Faster paws, sharper teeth.',
       'Three dogs, and a bark that clears a space.',
     ],
+    great: { name: 'The Whole Pack', with: 'oatcakes', line: 'Five dogs, well fed. They bring you oats.' },
   },
   oatcakes: { name: "Gran's Oatcakes", weapon: false, levels: ['+25 health, and a good feed.', '+25 more health.', '+25 more health.'] },
   boots: { name: 'Tackety Boots', weapon: false, levels: ['You can run the wrong way for longer.', 'Longer still.', 'Tumbles hit twice as hard.'] },
@@ -255,3 +266,37 @@ export const BREED_IDS = Object.keys(BREEDS) as BreedId[];
 
 /** A dreich day: more folk, and hardier. */
 export const DREICH = { arrivals: 1.15, toughness: 1.2, sting: 1.15, boss: 1.2 } as const;
+
+/** Gran leaves a pie out. The first is ready at `first` seconds, and another `every` so often after you eat one. */
+export const PIE = { first: 45, every: 70, heals: 0.45, reach: 8, broom: 13 } as const;
+
+/** Every fire burning makes him this much stronger. */
+export const FIRE_MIGHT = 0.07;
+/** Health and Safety: now and then a guide goes to put one of your fires out. */
+export const WARDEN = { first: 88, every: 52, from: 25, douse: 4, reach: 2.6, friends: 5 } as const;
+
+/** Go once round the standing stones and they make you an offer. Once a run. */
+export const STONES = { inner: 4, outer: 13, path: 9.2 } as const;
+export type BargainKey = 'stone' | 'fey' | 'wind' | 'hunt' | 'leave';
+export const BARGAINS: Record<BargainKey, { name: string; get: string; cost: string }> = {
+  stone: { name: 'A Heart of Stone', get: '60 more health, and you’re mended.', cost: 'You run a bit slower.' },
+  fey: { name: 'Fey Blood', get: 'You hit 50% harder.', cost: 'They hit you 25% harder.' },
+  wind: { name: 'Legs Like the Wind', get: 'Stride comes faster and hardly fades.', cost: '15 less health.' },
+  hunt: { name: 'The Wild Hunt', get: 'Oats are worth half again, for good.', cost: 'Twice the folk for a minute.' },
+  leave: { name: 'Walk On', get: 'Nothing gained.', cost: 'Nothing owed.' },
+};
+export const HUNT_TIME = 60;
+
+/** The piece in your pocket: eaten the first time you are nearly done for. */
+export const PIECE = { at: 0.25, heals: 35 } as const;
+
+/** What is odd about today. Only today's run has one. */
+export type TwistKey = 'midges' | 'coos' | 'gale' | 'harvest' | 'loaded';
+export const TWISTS: Record<TwistKey, { name: string; line: string }> = {
+  midges: { name: 'Midge warning', line: 'They’re early, and they’ve brought everybody.' },
+  coos: { name: 'Heavy going', line: 'Three times as many of the big ones.' },
+  gale: { name: 'Gale warning', line: 'Gusts all day long, wherever you are.' },
+  harvest: { name: 'Good harvest', line: 'Oats are worth a third more, and folk have heard.' },
+  loaded: { name: 'Full pockets', line: 'You start with three weapons. Everybody else is hardier for it.' },
+};
+export const TWIST_KEYS = Object.keys(TWISTS) as TwistKey[];

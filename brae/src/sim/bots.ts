@@ -2,7 +2,7 @@
  * Stand-in players for the balance script. None of them is clever: each one is a
  * habit a real player might have, so the gaps between them show what the rules reward.
  */
-import { CARDS } from './data.ts';
+import { CARDS, WEAPON_MAX } from './data.ts';
 import type { CardKey } from './data.ts';
 import type { Input, Sim } from './sim.ts';
 import { WORLD_R } from './terrain.ts';
@@ -78,7 +78,7 @@ export function think(sim: Sim, kind: BotKind): Input {
     const crone = sim.boss?.kind === 'cailleach' ? sim.boss : null;
     sim.hills.forEach((h, i) => {
       const d = Math.hypot(h.x - sim.x, h.z - sim.z) - h.r;
-      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 ? 60 : 0) +
+      const s = Math.max(0, d) + (sim.lit[i] ? 30 : 0) + (sim.heat[i]! > 0 ? 22 : 0) - (i === sim.hill && sim.lapAngle > 0.6 && (crone || sim.heat[i] === 0) ? 60 : 0) +
         (crone ? Math.max(0, Math.hypot(h.x - crone.x, h.z - crone.z) - h.r - 9) * 2 : 0);
       if (s < score) { score = s; best = i; }
     });
@@ -95,6 +95,13 @@ export function think(sim: Sim, kind: BotKind): Input {
       z = (dx / d) * way + (dz / d) * pull;
     }
   }
+  // Anybody would go to Gran's when they are hurt and there is a pie out.
+  const { croft } = sim.place;
+  if (kind === 'sunwise' && sim.pie <= 0 && sim.hp < sim.maxHp * 0.5 && Math.hypot(croft.x - sim.x, croft.z - sim.z) < 45) {
+    const d = Math.hypot(croft.x - sim.x, croft.z - sim.z);
+    x = (croft.x - sim.x) / d;
+    z = (croft.z - sim.z) / d;
+  }
   x += f.x * 1.1;
   z += f.z * 1.1;
   const out = Math.hypot(sim.x, sim.z);
@@ -103,17 +110,23 @@ export function think(sim: Sim, kind: BotKind): Input {
   return { x: x / n, z: z / n, leap: crowded };
 }
 
-/** Bots take a weapon they have, then a new one, then whatever is left. */
+/** Bots take a great weapon, then what would make one, then a weapon they have, then a new one, then whatever is left. */
 export function pick(sim: Sim): CardKey {
   const offer = sim.offer!;
   const rank = (k: CardKey): number =>
     k === 'oatcakes' && sim.hp < sim.maxHp * 0.45 ? 5 : CARDS[k].weapon ? (sim.levelOf(k) > 0 ? 3 : sim.weapons.size < 3 ? 4 : 2) : k === 'dram' || k === 'shortleg' ? 2.5 : 1;
-  return [...offer].sort((a, b) => rank(b) - rank(a))[0]!;
+  const all = (k: CardKey): number => {
+    if (CARDS[k].weapon) return sim.levelOf(k) === WEAPON_MAX ? 9 : rank(k);
+    const makes = [...sim.weapons].some(([w, lv]) => lv >= 3 && CARDS[w].great!.with === k && sim.levelOf(k) === 0);
+    return makes ? Math.max(4.5, rank(k)) : rank(k);
+  };
+  return [...offer].sort((a, b) => all(b) - all(a))[0]!;
 }
 
 export function playRun(sim: Sim, kind: BotKind, limit = 420): void {
   while (!sim.over && sim.time < limit) {
     if (sim.offer) sim.choose(pick(sim));
+    if (sim.bargain) sim.strike(sim.bargain[0]!);
     sim.step(think(sim, kind));
     sim.events.length = 0;
   }
