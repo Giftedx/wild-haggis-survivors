@@ -105,6 +105,9 @@ const config: Phaser.Types.Core.GameConfig = {
     keyboard: true,
     mouse: true,
     touch: true,
+    // Phaser follows one finger unless told otherwise: a dash tap while the
+    // other thumb steers would be dropped. Third is for a resting palm.
+    activePointers: 3,
     gamepad: true,
   },
   // Canvas a11y must run via postBoot: if the document is already interactive,
