@@ -37,6 +37,7 @@ import { GameScene } from './scenes/GameScene';
 import { ActIntermissionScene } from './scenes/ActIntermissionScene';
 import { CairnBoonPickerScene } from './scenes/CairnBoonPickerScene';
 import { installLazyProductionSceneLoader } from './scenes/lazyProductionScenes';
+import { installLivePads } from './utils/livePads';
 import { buildRenderNodesConfig } from './systems/shaders/ShaderRegistry';
 import { registerAllShaders } from './systems/shaders/registerAllShaders';
 import { applyColorblindFilterToCanvas } from './systems/accessibility/applyColorblindFilter';
@@ -48,6 +49,7 @@ import { followViewport } from './ui/followViewport';
 // the config map. See docs/adr/0003-shader-registry-phaser-postfx-pipeline.md.
 registerAllShaders();
 installLazyProductionSceneLoader();
+installLivePads();
 
 /** Dev: ?export=sprites — sprite sheet. ?quickplay[&seed=n] — BootScene jumps into Game (dev build only). */
 
