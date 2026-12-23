@@ -105,7 +105,7 @@ export function thaw(sim: Sim): void {
   const b = sim.boss;
   if (b?.kind !== 'cailleach') return;
   if (b.thaw <= 0) sim.events.push({ t: 'thaw' });
-  b.thaw = CAILLEACH.thawTime;
+  b.thaw = CAILLEACH.thawTime * (sim.pal ? PAIR.thaw : 1);
   b.mode = 'kneel';
   b.t = CAILLEACH.kneelTime;
 }

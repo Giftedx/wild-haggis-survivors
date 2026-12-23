@@ -988,7 +988,7 @@ export class Sim implements Runner {
     const e: Enemy = {
       id: this.nextId++, kind, x, y, z, px: x, py: y, pz: z,
       heading: Math.atan2(this.z - z, this.x - x),
-      hp: def.hp * toughness(this.time) * (1 + LATE.tough * this.beaten) * (this.dreich ? DREICH.toughness : 1) * (this.twist === 'loaded' ? 1.2 : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
+      hp: def.hp * toughness(this.time) * (1 + LATE.tough * this.beaten) * (this.dreich ? DREICH.toughness : 1) * (this.twist === 'loaded' ? 1.2 : 1) * (this.pal ? PAIR.tough : 1), r: def.radius, flash: 0, kx: 0, kz: 0,
       phase: this.rng.range(0, 6.28), mode: 'walk', t: this.rng.range(0, 1.5), ax: 0, az: 0, cut: 0, bump: 0, tag: 0, hurry: 0, pace: def.speed, big: 1,
     };
     this.enemies.push(e);

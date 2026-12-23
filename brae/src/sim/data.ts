@@ -6,11 +6,13 @@ export const BOSS_AT = 240;
 /** Two on the one moor. */
 export const PAIR = {
   /** More health between them than one has, but not twice as much. */
-  hp: 60,
-  /** More folk come to look at two. */
-  folk: 1.45,
+  hp: 40,
+  /** More folk come to look at two, and it takes more to shift them. */
+  folk: 1.6, tough: 1.35,
   /** And whoever is on their way has heard about them. */
-  boss: 1.7,
+  boss: 2.3,
+  /** Twice the fires to thaw her with, so she freezes over again sooner. */
+  thaw: 0.6,
   /** As far apart as one screen can hold, and how much further a step up it looks than a step across. */
   far: 38, deep: 1.25,
   /** Closer than this and nobody has to come from any further away. */
