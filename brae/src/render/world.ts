@@ -404,31 +404,31 @@ function spike(a: number, up: number, from: number, wide: number, long: number, 
 /** Whin: all jags, and yellow with flowers nearly all year. Or juniper, with snow lying on it. */
 function bush(r: number, seed: number, snow: boolean): THREE.BufferGeometry[] {
   const out = [capped(new THREE.IcosahedronGeometry(r * 0.8, 1).scale(1, 0.8, 1).translate(0, r * 0.35, 0), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3)];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 24; i++) {
     const a = i * 2.4 + seed;
     // Evenly all over a dome.
-    const up = Math.asin((i + 0.6) / 30);
-    const s = spike(a, up, r * 0.55, r * 0.15, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)).translate(0, r * 0.35, 0);
+    const up = Math.asin((i + 0.6) / 24);
+    const s = spike(a, up, r * 0.55, r * 0.17, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)).translate(0, r * 0.35, 0);
     out.push(paintedGeometry(s, snow ? (i % 4 ? 0x5c7f78 : 0xf0f5fa) : i % 3 ? 0x4d6a30 : 0x6a8a3c));
     if (snow || i % 5 === 4) continue;
     const d = r * (0.93 + (i % 3) * 0.07);
-    out.push(paintedGeometry(new THREE.OctahedronGeometry(r * (0.13 + (i % 4) * 0.02)).translate(Math.cos(a) * Math.cos(up) * d, r * 0.35 + Math.sin(up) * d, -Math.sin(a) * Math.cos(up) * d), i % 4 ? 0xf0c22e : 0xffdf5a));
+    out.push(paintedGeometry(new THREE.TetrahedronGeometry(r * (0.17 + (i % 4) * 0.02)).translate(Math.cos(a) * Math.cos(up) * d, r * 0.35 + Math.sin(up) * d, -Math.sin(a) * Math.cos(up) * d), i % 4 ? 0xf0c22e : 0xffdf5a));
   }
   return out;
 }
 /** Bracken on the turn: fronds arching out of the one spot. */
 function bracken(r: number, seed: number): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + seed;
     const up = 0.35 + (i % 3) * 0.32;
     const long = r * (1.5 - (i % 3) * 0.2);
     const tone = [0xb9793a, 0x9a5c26, 0xc98f3e, 0x7c7a34][(i + seed) % 4]!;
     out.push(paintedGeometry(spike(a, up, 0, r * 0.06, long, 1), 0x6e4420));
     // Leaves in pairs, shorter all the way up.
-    for (let k = 1; k < 5; k++) for (const side of [-1, 1]) {
-      const at = (long * k) / 5.4;
-      const leaf = new THREE.ConeGeometry(r * 0.1, r * (0.52 - k * 0.085), 3, 1, true).scale(1, 1, 0.35).translate(0, r * (0.26 - k * 0.042), 0).rotateX(Math.PI / 2).rotateY(side > 0 ? 0.5 : Math.PI - 0.5);
+    for (let k = 1; k < 4; k++) for (const side of [-1, 1]) {
+      const at = (long * k) / 4.3;
+      const leaf = new THREE.ConeGeometry(r * 0.13, r * (0.58 - k * 0.11), 3, 1, true).scale(1, 1, 0.35).translate(0, r * (0.29 - k * 0.055), 0).rotateX(Math.PI / 2).rotateY(side > 0 ? 0.5 : Math.PI - 0.5);
       out.push(paintedGeometry(leaf.translate(at, 0, 0).rotateZ(up).rotateY(a), tone));
     }
   }
