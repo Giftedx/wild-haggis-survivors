@@ -2,7 +2,7 @@
  * Plays the built game in a real browser with real keys and touches, and fails if any of it breaks.
  *   npm run build && npm run playtest            every screen (desktop, phone, landscape)
  *   node scripts/playtest.mjs desktop shots/     one screen, and keep the pictures
- *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours, shore, dares or two
+ *   node scripts/playtest.mjs desktop '' detours one part of it: home, away, detours, shore, dares, two or scots
  * The -big screens are the same with larger text.
  * Needs Playwright (the repo root has it). CHROMIUM=/path/to/chrome picks a browser yourself.
  */
@@ -67,7 +67,7 @@ async function home(name, options) {
   await page.click('text=Settings');
   await page.click('[name=open]');
   await page.click('text=Done');
-  check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 6));
+  check('and shut it again', await get(() => document.querySelectorAll('.title .shut').length === 7));
   await page.click('text=Settings');
   await page.keyboard.press('Escape');
   check('Escape closes a sheet', await until(() => !document.querySelector('.sheet'), 3000));
@@ -177,7 +177,7 @@ async function home(name, options) {
 
   // Beating the bus opens the other moor and brings a haggis with it. Both should outlast a reload.
   await page.reload();
-  check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 1 && document.querySelectorAll('.faces .shut').length === 3));
+  check('what you win is still there after a reload', await until(() => document.querySelectorAll('.where .shut').length === 1 && document.querySelectorAll('.faces .shut').length === 4));
   finish();
 }
 
@@ -503,6 +503,38 @@ async function two(name, options) {
   finish();
 }
 
+/** Somebody who had the old game in Scots: this one should start that way, and change over on the spot. */
+async function scots(name, options) {
+  const old = { settingsVersion: 1, localeKey: 'scs' };
+  const { page, check, get, until, shot, finish } = await open(name, options, { whs_game_settings: old });
+  const lang = () => get(() => document.documentElement.lang);
+  check('whoever had Scots in the old game has it here', await lang() === 'sco' && await get(() => document.querySelector('.title .btn').textContent === 'Rin'));
+  await shot('scots-title');
+  await page.click('.title >> text=Settings');
+  await page.selectOption('[name=words]', 'en');
+  check('English changes the open sheet at once', await until(() => document.querySelector('.panel').textContent.includes('Larger text') && document.activeElement.name === 'words', 3000) && await lang() === 'en');
+  await page.selectOption('[name=words]', 'sco');
+  check('and so does Scots', await until(() => document.querySelector('.panel').textContent.includes('Bigger text'), 3000) && await lang() === 'sco');
+  await shot('scots-settings');
+  await page.selectOption('[name=words]', 'en');
+  await until(() => document.documentElement.lang === 'en', 3000);
+  await page.reload();
+  await until(() => window.brae);
+  check('what is chosen here counts for more than the old game', await lang() === 'en');
+  check('and the old game’s settings are left as they were', await get(() => localStorage.getItem('whs_game_settings')) === JSON.stringify(old));
+  await page.click('.title >> text=Settings');
+  await page.selectOption('[name=words]', 'sco');
+  await until(() => document.documentElement.lang === 'sco', 3000);
+  await page.keyboard.press('Escape');
+  await page.click('.title .btn');
+  await until(() => brae.state === 'play' && brae.sim.time > 0.2);
+  await page.evaluate(() => { brae.sim.oats = 999; });
+  check('the cards are in Scots', await until(() => document.querySelector('.offer h2')?.textContent.endsWith('Tak wan.')));
+  await shot('scots-cards');
+  check('and fit', await get(() => [...document.querySelectorAll('.card')].every((c) => { const r = c.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && c.scrollHeight <= c.clientHeight + 1; })));
+  finish();
+}
+
 async function keys(page) {
   const down = new Set();
   return async (x, z) => {
@@ -539,7 +571,7 @@ const screens = {
   'phone-big': { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, big: true },
   'landscape-big': { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true, big: true },
 };
-const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore, dares, two].filter((f) => !part || f.name === part).map((f) => f(name, o)));
+const runs = Object.entries(screens).filter(([name]) => !only || only === name).flatMap(([name, o]) => [home, away, detours, shore, dares, two, scots].filter((f) => !part || f.name === part).map((f) => f(name, o)));
 await Promise.all(runs);
 await browser.close();
 await server.close();

@@ -1,4 +1,6 @@
 /** Which key does what. Each job has one key of the player's choosing, plus a spare or two that work until they are given another job. */
+import { say } from './say.ts';
+
 export type Job = 'up' | 'left' | 'down' | 'right' | 'leap' | 'pause';
 /** The key's place on the board, and what is printed on it. */
 export type Keys = Record<Job, readonly [code: string, label: string]>;
@@ -22,8 +24,8 @@ export const jobsOf = (keys: Keys): Record<string, Job> => ({
 /** Two at the one keyboard: his keys are his, and his pal has the arrows, or WASD if the arrows are taken. */
 export function pairOf(keys: Keys): { mine: Record<string, Job>; pals: Record<string, Job>; mineSay: string; palsSay: string } {
   const mine: Record<string, Job> = Object.fromEntries((Object.keys(JOBS) as Job[]).map((j) => [keys[j][0], j]));
-  const arrows = { move: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }, leap: ['Enter', 'ShiftRight'], say: 'Arrow keys to run, Enter to leap' };
-  const letters = { move: { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' }, leap: ['ShiftLeft', 'KeyQ'], say: 'WASD to run, left Shift to leap' };
+  const arrows = { move: { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right' }, leap: ['Enter', 'ShiftRight'], tell: say('Arrow keys to run, Enter to leap') };
+  const letters = { move: { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' }, leap: ['ShiftLeft', 'KeyQ'], tell: say('WASD to run, left Shift to leap') };
   const free = (s: typeof arrows | typeof letters): boolean => Object.keys(s.move).every((k) => !mine[k]);
   const set = free(arrows) || !free(letters) ? arrows : letters;
   const pals: Record<string, Job> = { ...(set.move as Record<string, Job>), ...Object.fromEntries(set.leap.map((k) => [k, 'leap' as const])) };
@@ -31,7 +33,7 @@ export function pairOf(keys: Keys): { mine: Record<string, Job>; pals: Record<st
   if (set === arrows) mine.ShiftLeft ??= 'leap';
   mine.Escape = 'pause';
   const four = [keys.up, keys.left, keys.down, keys.right].map(([, l]) => l);
-  return { mine, pals, mineSay: `${four.join(four.every((l) => l.length === 1) ? '' : ', ')} to run, ${keys.leap[1]} to leap`, palsSay: set.say };
+  return { mine, pals, mineSay: say('{keys} to run, {leap} to leap', { keys: four.join(four.every((l) => l.length === 1) ? '' : ', '), leap: keys.leap[1] }), palsSay: set.tell };
 }
 
 /** Gives a job a new key. If another job had it, the two swap. Null if the key can't be used. */
@@ -58,5 +60,6 @@ export const moveKeys = (k: Keys): string => {
   const four = [k.up, k.left, k.down, k.right].map(([, l]) => l);
   const jobs = jobsOf(k);
   const arrows = (['up', 'left', 'down', 'right'] as const).every((j) => jobs[`Arrow${j[0]!.toUpperCase()}${j.slice(1)}`] === j);
-  return `${four.join(four.every((l) => l.length === 1) ? '' : ', ')}${arrows ? ' or the arrow keys' : ''}`;
+  const keys = four.join(four.every((l) => l.length === 1) ? '' : ', ');
+  return arrows ? say('{keys} or the arrow keys', { keys }) : keys;
 };

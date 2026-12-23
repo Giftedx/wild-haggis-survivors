@@ -388,6 +388,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .end .row { gap: 9px; }
   .end .btn { padding: 6px 15px; }
   .panel h2 { margin-bottom: 8px; font-size: calc(26px * var(--k)); }
+  .panel label { min-height: 44px; }
+  .panel:not(.paused) .row { margin-top: 10px; }
   .panel:not(.list) { width: min(690px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
   .panel:not(.list) > :is(h2, .row, .hint) { grid-column: 1 / -1; }
 }
