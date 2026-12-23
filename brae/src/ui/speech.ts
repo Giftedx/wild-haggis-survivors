@@ -1,5 +1,6 @@
 /** One speech bubble at a time, over whoever said it. It's only patter: nothing you need to know is ever said here. */
 import type { Sim, SimEvent } from '../sim/sim.ts';
+import { say } from './say.ts';
 import { BOSS_SAYS, CHATTER, FLYING } from './words.ts';
 
 type Spot = { x: number; y: number; z: number };
@@ -30,7 +31,7 @@ export class Speech {
     this.high = high;
     this.left = hold;
     this.quiet = 3.5 + Math.random() * 4;
-    this.el.textContent = text;
+    this.el.textContent = say(text);
     this.half = this.el.offsetWidth / 2 + 8;
     this.el.classList.remove('on');
   }

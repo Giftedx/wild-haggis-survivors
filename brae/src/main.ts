@@ -18,6 +18,8 @@ import { Controls } from './ui/input.ts';
 import { KEYS, mend } from './ui/keys.ts';
 import { Pace, RUNGS } from './ui/pace.ts';
 import { postcard, SHOT } from './ui/postcard.ts';
+import { say, speak } from './ui/say.ts';
+import type { Words } from './ui/say.ts';
 import { Ui } from './ui/ui.ts';
 import type { Choice, Settings, Today } from './ui/ui.ts';
 
@@ -51,12 +53,30 @@ const store = {
 const tidy = (or: Settings, got: unknown): Settings => {
   const s = { ...or, ...(got && typeof got === 'object' ? (got as Partial<Settings>) : {}) };
   const level = (v: unknown, usual: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : usual);
-  return { ...s, sound: level(s.sound, or.sound), music: level(s.music, or.music), detail: ['auto', '0', '1', '2'].includes(s.detail) ? s.detail : 'auto', keys: mend(s.keys) };
+  return { ...s, sound: level(s.sound, or.sound), music: level(s.music, or.music), detail: ['auto', '0', '1', '2'].includes(s.detail) ? s.detail : 'auto', keys: mend(s.keys), words: ['en', 'sco'].includes(s.words) ? s.words : or.words };
+};
+/** The old game had Scots as well. Whoever chose it there should find it here, until they say otherwise. Only ever read. */
+const oldWords = (): Words => {
+  if (fresh) return 'en';
+  try {
+    return (JSON.parse(localStorage.getItem('whs_game_settings') ?? 'null') as { localeKey?: unknown } | null)?.localeKey === 'scs' ? 'sco' : 'en';
+  } catch {
+    return 'en';
+  }
 };
 const readDeeds = (): DeedId[] => {
   const got: unknown = store.get('deeds', []);
   return Array.isArray(got) ? DEEDS.map((d) => d.id).filter((id) => got.includes(id)) : [];
 };
+
+/** What it says under the picture on the postcard. */
+function sayWon(sim: Sim): string {
+  // It is "an" before a vowel in Scots as well.
+  const a = (name: string): string => `a${/^[AEIOU]/.test(name) ? 'n' : ''} ${name}`;
+  const one = a(say(sim.breed.name)).replace('a', 'A');
+  const did = { one, n: sim.stats.kills, time: `${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}` };
+  return sim.pal ? say('{one} and {two} saw off {n} folk and were home by {time}.', { ...did, two: a(say(sim.pal.breed.name)) }) : say('{one} saw off {n} folk and was home by {time}.', did);
+}
 
 /** The same blows, felt through a phone or a gamepad. */
 function feel(e: SimEvent, controls: Controls): void {
@@ -68,7 +88,7 @@ async function start(): Promise<void> {
   const sound = new Sound();
   const controls = new Controls(canvas);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let settings = tidy({ sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false }, store.get('settings', {}));
+  let settings = tidy({ sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false, words: oldWords() }, store.get('settings', {}));
   /** Has the old game been played in this browser? */
   const before = ['whs_meta_save', 'whs_save'].some((k) => { try { return localStorage.getItem(k) !== null; } catch { return false; } });
   let state: 'title' | 'play' | 'offer' | 'paused' | 'over' = 'title';
@@ -99,6 +119,13 @@ async function start(): Promise<void> {
     choice.dreich &&= dreich;
   };
   allow();
+  /** Puts everything that is always there into the right words. The rest follows as it is shown. */
+  const speakUp = async (): Promise<void> => {
+    await speak(settings.words);
+    ui.reword();
+    canvas.setAttribute('aria-label', say('The moor'));
+  };
+  await speakUp();
   let view: View;
   try {
     view = new View(canvas, choice.place, import.meta.env.DEV || TEST);
@@ -236,19 +263,27 @@ async function start(): Promise<void> {
     if (them) ui.ghost(them, !dare, false);
     state = 'play';
   };
-  const open = (paused: boolean): void => {
+  const open = (paused: boolean, focus?: string): void => {
     sound.start();
     controls.live = false;
     ui.settings(settings, {
       paused, sim,
-      onChange: (s) => { settings = s; store.set('settings', s); apply(); },
+      onChange: (s) => {
+        const other = s.words !== settings.words;
+        const { sheet } = ui;
+        settings = s;
+        store.set('settings', s);
+        apply();
+        // Say it all again in the new words, unless the sheet was shut while they were coming.
+        if (other) void speakUp().then(() => { stale = 2; if (ui.sheet === sheet) open(paused, 'words'); });
+      },
       onClose: () => (paused ? resume() : title('settings')),
       onQuit: () => title(),
       onKeys: () => ui.keySheet(settings.keys, {
         onChange: (keys) => { settings = { ...settings, keys }; store.set('settings', settings); apply(); },
         onClose: () => open(paused),
       }),
-    });
+    }, focus);
   };
   const pause = (): void => {
     // Once it's over, let it finish. Stopping here would lose the result.
@@ -316,7 +351,7 @@ async function start(): Promise<void> {
   addEventListener('gamepaddisconnected', pause);
   addEventListener('storage', (e) => {
     if (e.key === 'brae.deeds') done = [...new Set([...readDeeds(), ...done])];
-    if (e.key === 'brae.settings') { settings = tidy(settings, store.get('settings', {})); apply(); }
+    if (e.key === 'brae.settings') { settings = tidy(settings, store.get('settings', {})); apply(); void speakUp(); }
   });
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && ui.back) ui.back();
@@ -428,7 +463,7 @@ async function start(): Promise<void> {
       if (!view.rival && !sim.over) ui.ghost(them, !dare, true);
     }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
-    if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, `${[sim.breed, ...(sim.pal ? [sim.pal.breed] : [])].map((b, i) => `${i ? 'a' : 'A'}${/^[AEIOU]/.test(b.name) ? 'n' : ''} ${b.name}`).join(' and ')} saw off ${sim.stats.kills} folk and ${sim.pal ? 'were' : 'was'} home by ${Math.floor(sim.time / 60)}:${String(Math.floor(sim.time % 60)).padStart(2, '0')}.`);
+    if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, sayWon(sim));
     if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim) ?? signpost(), state === 'play' ? controls.thumbs : [], look);
     sound.tick({ stride: Math.max(sim.stride, sim.pal?.stride ?? 0), crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, reel: sim.over ? 0 : sim.reel.hills.length, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });

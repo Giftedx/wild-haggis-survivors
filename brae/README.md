@@ -28,11 +28,15 @@ Run these from this folder. They need Node 22.18 or later.
 - `npm test` for the rules
 - `npm run balance -- 24` to play 24 runs with each stand-in player and see who wins (about a minute). Add a moor and a haggis to try others: `-- 24 corrie widdershins` or `-- 24 strand drookit`, `dreich` for a hard day, and `pair` for two of them
 - `npm run shake -- 60` to throw a minute of senseless play at the rules and stop at the first thing that makes no sense, with the seed to see it again
-- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has six parts, `home`, `away`, `detours`, `shore`, `dares` and `two`: `node scripts/playtest.mjs phone '' detours` runs one of them
+- `npm run build`, then `npm run playtest` to play the built game in a real browser, on a desktop, a phone and a phone on its side. It has seven parts, `home`, `away`, `detours`, `shore`, `dares`, `two` and `scots`: `node scripts/playtest.mjs phone '' detours` runs one of them
 - `npm run flashes`, after a build, to watch the busiest parts for flashing (about a minute). It is our own check of the WCAG rule, not a certificate
 - `npm run speed`, after a build, for how long it takes to open and what a busy frame costs (about a minute). Do it before and after touching anything in `src/render/`
 - `npm run changeover`, after building this and the old game in the repo root, to see what returning players get when this one takes over `/wild/`, and when it is put back
 - `npm run build:page` for the whole game as one HTML file in `dist-page/`
+
+## English and Scots
+
+Settings has a "Words" choice, and anybody who had the old game in Scots starts in Scots here. English stays in the code: write `say('{name} is lit. {n} to go.', { name, n })`, one whole sentence straight from quotes, and add its Scots to `src/ui/scots.ts`. Text in the data files stays as it is and goes through `say` where it is shown. `npm test` tells you about any line with no Scots, or Scots with no line. The Scots is a file of its own that the page only loads when it is chosen; the offline worker keeps a copy either way.
 
 ## Keeping it quick
 
@@ -58,6 +62,7 @@ Run these from this folder. They need Node 22.18 or later.
 - `src/ui/words.ts` is what folk say. `speech.ts` puts it over their heads, and `postcard.ts` makes the card you get for winning.
 - `src/ui/hub.ts` works out where "Back to the bothy" goes. The link is on the title, pause and result screens.
 - `src/ui/keys.ts` is which key does what.
+- `src/ui/say.ts` puts the words into English or Scots.
 - `src/site/sw.js` keeps the game playable offline and takes over from the old game's worker. It has to stay at `/wild/sw.js`.
 - `vite.config.ts` also gives the site its content security policy: only the game's own files may load.
 - `public/` is the manifest, icons and share picture. The one-file page leaves these out.

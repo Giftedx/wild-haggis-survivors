@@ -7,7 +7,8 @@ import type { Plugin } from 'vite';
 const onePage = (): Plugin => ({
   name: 'one-page',
   enforce: 'post',
-  generateBundle(_, bundle) {
+  // After Vite's own turn: it is still filling in how to fetch the Scots.
+  generateBundle: { order: 'post', handler(_, bundle) {
     const html = bundle['index.html'];
     if (html?.type !== 'asset') return;
     let page = String(html.source);
@@ -23,7 +24,7 @@ const onePage = (): Plugin => ({
       delete bundle[name];
     }
     html.source = page.replace(/<!-- site -->[^]*<!-- \/site -->\n/, '');
-  },
+  } },
 });
 
 /** Writes sw.js with the list of files to keep, named after what is in them. */
@@ -65,7 +66,7 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     chunkSizeWarningLimit: 900,
     outDir: mode === 'page' ? 'dist-page' : 'dist',
-    ...(mode === 'page' ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const } : {}),
+    ...(mode === 'page' ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const, rolldownOptions: { output: { codeSplitting: false } } } : {}),
   },
   plugins: mode === 'page' ? [onePage()] : [strict(), offline()],
 }));

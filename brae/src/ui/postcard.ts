@@ -1,5 +1,6 @@
 /** Something to send your mammy: the picture from the moment you won, made into a card. */
 import type { Sim } from '../sim/sim.ts';
+import { say } from './say.ts';
 
 export const SHOT = [960, 600] as const;
 
@@ -23,13 +24,14 @@ export function postcard(shot: HTMLCanvasElement, sim: Sim, line: string): HTMLC
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#fff6e0';
   g.font = `30px ${face}`;
-  g.fillText('Greetings from', pad + 30, pad + 54);
+  g.fillText(say('Greetings from'), pad + 30, pad + 54);
+  const place = say(sim.place.name);
   let size = 76;
-  do g.font = `${size}px ${face}`; while (g.measureText(sim.place.name).width > w - 250 && (size -= 4) > 30);
+  do g.font = `${size}px ${face}`; while (g.measureText(place).width > w - 250 && (size -= 4) > 30);
   g.fillStyle = '#8f0b39';
-  g.fillText(sim.place.name, pad + 28, pad + 60 + size);
+  g.fillText(place, pad + 28, pad + 60 + size);
   g.fillStyle = '#fff6e0';
-  g.fillText(sim.place.name, pad + 28, pad + 56 + size);
+  g.fillText(place, pad + 28, pad + 56 + size);
   // First class.
   const [sx, sy] = [pad + w - 142, pad + 24];
   g.fillStyle = '#fffaf0';
