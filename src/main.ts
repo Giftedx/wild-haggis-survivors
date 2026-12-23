@@ -2,16 +2,19 @@ import { registerSW } from 'virtual:pwa-register';
 import * as Phaser from 'phaser';
 
 if (import.meta.env.PROD) {
+  /** Do something as soon as it does not interrupt the player. */
+  const once = (ready: () => boolean, act: () => void) => {
+    const timer = window.setInterval(() => {
+      if (!ready()) return;
+      window.clearInterval(timer);
+      act();
+    }, 1000);
+  };
+  // A new version reloads the page, so it is let in at the main menu.
   const startUpdate = registerSW({
     immediate: true,
-    onNeedRefresh() {
-      // The update reloads the page, so it waits for the main menu.
-      const timer = window.setInterval(() => {
-        if (!game.scene.isActive('MainMenu')) return;
-        window.clearInterval(timer);
-        void startUpdate();
-      }, 1000);
-    },
+    onNeedRefresh: () => once(() => game.scene.isActive('MainMenu'), () => void startUpdate()),
+    onNeedReload: () => undefined, // `controllerchange` below does it
     onRegistered(registration) {
       if (!registration) return;
       const ping = () => {
@@ -25,6 +28,14 @@ if (import.meta.env.PROD) {
       window.setInterval(ping, 5 * 60 * 1000);
     },
   });
+  // It can also come in by itself, from another tab for one. The screens of this
+  // version are gone then, so the page reloads when the run is over.
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => once(
+      () => !game.scene.isActive('Game') && !game.scene.isPaused('Game'),
+      () => window.location.reload(),
+    ), { once: true });
+  }
 }
 if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   // Defensive dev cleanup: prevent stale PWA code from masking layout fixes.

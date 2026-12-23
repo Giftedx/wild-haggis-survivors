@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { CURRENT_SAVE_VERSION } from '../src/core/SaveManager';
 
@@ -26,37 +27,52 @@ test.beforeEach(async ({ baseURL }) => {
 });
 test.afterEach(() => { server.closeAllConnections(); server.close(); });
 
-test('a new version waits for the end of the run', async ({ page, baseURL }) => {
+const active = (page: Page) => page.evaluate(() => (window as unknown as Win).game?.scene.scenes
+  .filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key) ?? []);
+const start = (page: Page, key: string) => page.evaluate((k) => {
+  (window as unknown as Win).game!.scene.scenes.find((s) => s.sys.isActive())!.scene.start(k, { seed: 777 });
+}, key);
+const sameLoad = (page: Page) => page.evaluate(() => (window as unknown as Win).__sameLoad === true).catch(() => false);
+
+/** Open the game with its service worker in place, start a run, and deploy a new version. */
+async function runAcrossDeploy(page: Page, baseURL: string | undefined): Promise<void> {
   await page.addInitScript((ver) => {
     localStorage.setItem('whs_meta_save', JSON.stringify({ saveVersion: ver, hasCompletedTutorial: true }));
   }, CURRENT_SAVE_VERSION);
-  const active = () => page.evaluate(() => (window as unknown as Win).game?.scene.scenes
-    .filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key) ?? []);
-  const start = (key: string) => page.evaluate((k) => {
-    (window as unknown as Win).game!.scene.scenes.find((s) => s.sys.isActive())!.scene.start(k, { seed: 777 });
-  }, key);
-
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${new URL(baseURL!).pathname}`;
   await page.goto(url);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await expect.poll(active, { timeout: 60_000 }).toEqual(['MainMenu']);
+  await expect.poll(() => active(page), { timeout: 60_000 }).toEqual(['MainMenu']);
   await page.evaluate(() => { (window as unknown as Win).__sameLoad = true; });
-  const sameLoad = () => page.evaluate(() => (window as unknown as Win).__sameLoad === true).catch(() => false);
-
-  await start('Game');
-  await expect.poll(active, { timeout: 30_000 }).toContain('Game');
+  await start(page, 'Game');
+  await expect.poll(() => active(page), { timeout: 30_000 }).toContain('Game');
   deploys++;
   await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
   await page.waitForTimeout(6000);
-  expect(await sameLoad()).toBe(true);
-  expect(await active()).toContain('Game');
+  expect(await sameLoad(page)).toBe(true);
+  expect(await active(page)).toContain('Game');
+}
 
+test('a new version waits for the end of the run', async ({ page, baseURL }) => {
+  await runAcrossDeploy(page, baseURL);
   // Screens of the old version still open, and the menu lets the new one in.
-  await start('Deeds');
-  await expect.poll(active, { timeout: 15_000 }).toEqual(['Deeds']);
-  expect(await sameLoad()).toBe(true);
-  await start('MainMenu');
-  await expect.poll(sameLoad, { timeout: 20_000 }).toBe(false);
-  await expect.poll(active, { timeout: 60_000 }).toEqual(['MainMenu']);
+  await start(page, 'Deeds');
+  await expect.poll(() => active(page), { timeout: 15_000 }).toEqual(['Deeds']);
+  expect(await sameLoad(page)).toBe(true);
+  await start(page, 'MainMenu');
+  await expect.poll(() => sameLoad(page), { timeout: 20_000 }).toBe(false);
+  await expect.poll(() => active(page), { timeout: 60_000 }).toEqual(['MainMenu']);
+});
+
+test('a new version let in by another tab leaves the run alone too', async ({ page, baseURL }) => {
+  await runAcrossDeploy(page, baseURL);
+  await page.evaluate(async () => {
+    (await navigator.serviceWorker.ready).waiting!.postMessage({ type: 'SKIP_WAITING' });
+  });
+  await page.waitForTimeout(3000);
+  expect(await sameLoad(page)).toBe(true);
+  await start(page, 'GameOver');
+  await expect.poll(() => sameLoad(page), { timeout: 20_000 }).toBe(false);
+  await expect.poll(() => active(page), { timeout: 60_000 }).toEqual(['MainMenu']);
 });
