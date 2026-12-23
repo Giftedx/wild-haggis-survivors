@@ -42,6 +42,7 @@ import { registerAllShaders } from './systems/shaders/registerAllShaders';
 import { applyColorblindFilterToCanvas } from './systems/accessibility/applyColorblindFilter';
 import { getSettingsManager } from './core/SettingsManager';
 import { installLazyToolSceneLoader } from './tools/lazyToolScenes';
+import { followViewport } from './ui/followViewport';
 
 // Register custom render-node shaders before the Phaser.Game constructor reads
 // the config map. See docs/adr/0003-shader-registry-phaser-postfx-pipeline.md.
@@ -138,6 +139,7 @@ if (typeof window !== 'undefined') {
 }
 
 const game = new Phaser.Game(config);
+followViewport(game);
 
 type WhsBrowserWindow = Window & {
   game?: Phaser.Game;

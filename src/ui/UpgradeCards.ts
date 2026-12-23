@@ -15,6 +15,7 @@ import { createDomFocusLayer, type DomFocusLayer } from './domFocusLayer';
 import { buildUpgradeCardsDomFocusActions } from './upgradeCardsDomFocusActions';
 import { bindHubMenuKeyboardNav } from './hubMenuKeyboardNav';
 import { GamepadMenuNav, type GamepadMenuEntry } from '../utils/GamepadMenuNav';
+import { onViewportResize } from './onViewportResize';
 
 const FRAME_KEY_BY_RARITY: Record<string, string> = {
   common: 'ui_card_frame_common',
@@ -65,6 +66,7 @@ export class UpgradeCardsUI {
    */
   private domFocusLayer: DomFocusLayer | null = null;
   private gamepadNav: GamepadMenuNav | null = null;
+  private stopWatchingSize?: () => void;
   private hubKeyboardUnbind?: () => void;
   /** Card centre positions for legendary trail + DOM parity (set each `show()`). */
   private lastPickCenters: Array<{ x: number; y: number }> = [];
@@ -119,6 +121,7 @@ export class UpgradeCardsUI {
   ): void {
     this.hide();
     if (cards.length === 0) return;
+    this.stopWatchingSize = onViewportResize(this.scene, () => this.show(cards, level, opts));
 
     // Refresh comfort settings at each open — players can toggle uiScale or
     // high-contrast mid-run from the pause menu.
@@ -648,6 +651,7 @@ export class UpgradeCardsUI {
   }
 
   hide(): void {
+    this.stopWatchingSize?.();
     this.uninstallUpgradeDomFocusLayer();
     for (const h of this.pendingHandles) h.cancel();
     this.pendingHandles = [];

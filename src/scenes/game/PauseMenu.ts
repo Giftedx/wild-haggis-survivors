@@ -32,6 +32,7 @@ import {
 import { resolveToggleTextColor } from '../toggleTextPalette';
 import { createGameButton, resolveTierBorder, type ButtonTier } from '../../ui/gameButton';
 import { textStyle } from '../../ui/typography';
+import { onViewportResize } from '../../ui/onViewportResize';
 import { fitWidth, flowRows, installMenuScroll, isTightLayout, showInMenu, type MenuScroll } from '../../ui/smallScreen';
 import { audio } from '../../systems/AudioSystem';
 import { filterHaggisName } from '../../utils/filterHaggisName';
@@ -132,6 +133,8 @@ export class PauseMenu {
   private prevPausePadForward = false;
   private prevPausePadConfirm = false;
 
+  private stopWatchingSize?: () => void;
+
   constructor(private readonly scene: GameScene, private readonly hooks: PauseMenuHooks) {}
 
   isOpen(): boolean {
@@ -139,6 +142,10 @@ export class PauseMenu {
   }
 
   open(): void {
+    this.stopWatchingSize = onViewportResize(this.scene, () => {
+      this.close();
+      this.open();
+    });
     let refreshPauseDomActions: () => void = () => {};
     this.pauseFocusEntries = [];
     this.focusedPauseIndex = -1;
@@ -766,6 +773,7 @@ export class PauseMenu {
   }
 
   close(): void {
+    this.stopWatchingSize?.();
     this.menuScroll?.destroy();
     this.menuScroll = null;
     this.uninstallPauseKeyboardShortcuts();

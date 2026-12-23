@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { createGameButton } from './gameButton';
+import { onViewportResize } from './onViewportResize';
 
 export interface CulturalContentSplashOptions {
   /** Fires once when the player dismisses the splash. */
@@ -183,6 +184,15 @@ export function showCulturalContentSplash(
       scene.input.keyboard?.off('keydown', onKey);
       dismissed = true;
     }
+  });
+
+  onViewportResize(scene, () => {
+    if (dismissed) return;
+    dismissed = true;
+    scene.events.off('update', tickPad);
+    scene.input.keyboard?.off('keydown', onKey);
+    for (const go of cleanup) go.destroy();
+    showCulturalContentSplash(scene, opts);
   });
 
   return handle;

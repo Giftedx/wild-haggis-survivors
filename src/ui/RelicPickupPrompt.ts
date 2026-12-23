@@ -21,6 +21,7 @@ import { COLORS, COLORS_CSS } from '../config';
 import { t } from '../core/i18n';
 import { textStyle } from './typography';
 import type { RelicDef } from '../data/relics';
+import { onViewportResize } from './onViewportResize';
 
 /**
  * Resolve an i18n key to a display string with a pretty-printed
@@ -333,9 +334,16 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
   escKey?.once('down', () => doReject());
 
   let closed = false;
+  let rebuilt: RelicPickupPromptHandle | null = null;
+  const stopWatchingSize = onViewportResize(scene, () => {
+    close();
+    rebuilt = openRelicPickupPrompt(opts);
+  });
   function close(): void {
+    rebuilt?.close();
     if (closed) return;
     closed = true;
+    stopWatchingSize();
     escKey?.removeAllListeners();
     for (const o of objects) {
       if (o) o.destroy();

@@ -20,6 +20,7 @@ import {
 } from './nodePromptNav';
 import { createDomFocusLayer, type DomFocusLayer } from './domFocusLayer';
 import { buildNodePromptDomFocusActions } from './nodePromptDomFocus';
+import { onViewportResize } from './onViewportResize';
 
 export interface NodePromptOption {
   readonly key: string;
@@ -68,6 +69,7 @@ export class NodePromptUI {
   private prevPadConfirm = false;
   private prevPadCancel = false;
   private open = false;
+  private stopWatchingSize?: () => void;
   /**
    * T407 — DOM-visible focus mirror. Visually hidden 1×1 clipped div
    * exposing the same option list + Leave button as native `<button>`
@@ -187,6 +189,10 @@ export class NodePromptUI {
     this.installKeyboard(opts);
     this.installGamepad(opts);
     this.installDomFocusLayer(opts);
+    this.stopWatchingSize = onViewportResize(this.scene, () => {
+      this.close();
+      this.show(opts);
+    });
   }
 
   private buildButton(
@@ -424,6 +430,7 @@ export class NodePromptUI {
 
   close(): void {
     this.open = false;
+    this.stopWatchingSize?.();
     const keyboard = this.scene.input.keyboard;
     if (keyboard) {
       for (const { event, handler } of this.keyboardHandlers) {
