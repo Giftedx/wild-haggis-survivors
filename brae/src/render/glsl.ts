@@ -101,6 +101,9 @@ float growsAt(vec2 p){
 }
 `;
 
+/** How many of each can be painted: more than two of them ever have at once. */
+export const FIRES = 40;
+export const WAVES = 12;
 /** Light painted onto the ground: your contour, the lap so far, blasts and fire. Each list is packed from the front, so the first gap ends it. */
 export const PAINT = /* glsl */ `
 uniform vec4 uPlay[2];   // x, y, z, stride. The second is his pal, when there is one
@@ -108,11 +111,11 @@ uniform vec4 uHill[2];   // x, z, radius, on-hill 0..1
 uniform vec4 uLap[2];    // start angle, swept angle, hint 0..1, fit
 uniform vec2 uSide;      // +1 runs sunwise, -1 the other way
 uniform float uPair;     // 1 when there are two of them
-uniform vec4 uWaves[8];  // x, z, r, strength
-uniform vec3 uWaveCol[8];
+uniform vec4 uWaves[${WAVES}];  // x, z, r, strength
+uniform vec3 uWaveCol[${WAVES}];
 uniform vec4 uStones;    // standing stones: x, z, strength, start angle
 uniform float uTurn;     // how far round them so far
-uniform vec4 uFires[18]; // x, z, r, strength
+uniform vec4 uFires[${FIRES}]; // x, z, r, strength
 uniform vec4 uLane;      // coach lane: x, z, heading, strength
 uniform vec4 uRings[4];  // frost: x, z, r, strength
 uniform vec4 uMarks[12]; // hail to come: x, z, 0..1 how near, radius
@@ -153,7 +156,7 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
 vec3 paint(vec3 w, float slope){
   vec3 c = runner(w, slope, uPlay[0], uHill[0], uLap[0], uSide.x, ${lin(0xffbc4a)}, ${lin(0xffe8b4)});
   if (uPair > 0.0) c += runner(w, slope, uPlay[1], uHill[1], uLap[1], uSide.y, ${lin(0x58c8ff)}, ${lin(0xc4ecff)});
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < ${WAVES}; i++) {
     if (uWaves[i].w <= 0.0) break;
     float d = length(w.xz - uWaves[i].xy) - uWaves[i].z;
     c += uWaveCol[i] * uWaves[i].w * (smoothstep(0.55, 0.0, abs(d)) * 1.6 + smoothstep(-5.0, 0.0, d) * step(d, 0.0) * 0.35);
@@ -169,9 +172,11 @@ vec3 paint(vec3 w, float slope){
       c += ${lin(0x9fd8c8)} * uStones.z * (chev*(1.0 - done)*0.6 + done*(smoothstep(0.35, 0.1, off) + smoothstep(1.6, 0.2, off)*0.2)*1.3);
     }
   }
-  for (int i = 0; i < 18; i++) {
+  for (int i = 0; i < ${FIRES}; i++) {
     if (uFires[i].w <= 0.0) break;
     float d = length(w.xz - uFires[i].xy) / uFires[i].z;
+    // Too far off to light this bit.
+    if (d > 3.2) continue;
     float flick = 0.8 + 0.2*sin(uTime*13.0 + float(i)*2.0 + w.x*2.0);
     c += (${lin(0xff7a1e)} * smoothstep(1.05, 0.55, d) * 1.5 + ${lin(0xff5a10)} * exp(-d*d*0.7) * 0.5) * uFires[i].w * flick;
   }
@@ -211,11 +216,11 @@ export const shared = {
   uHill: { value: two() },
   uLap: { value: two() },
   uPair: { value: 0 },
-  uWaves: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
-  uWaveCol: { value: Array.from({ length: 8 }, () => new THREE.Color()) },
+  uWaves: { value: Array.from({ length: WAVES }, () => new THREE.Vector4()) },
+  uWaveCol: { value: Array.from({ length: WAVES }, () => new THREE.Color()) },
   uStones: { value: new THREE.Vector4() },
   uTurn: { value: 0 },
-  uFires: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) },
+  uFires: { value: Array.from({ length: FIRES }, () => new THREE.Vector4()) },
   uLane: { value: new THREE.Vector4() },
   uRings: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
   uMarks: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },

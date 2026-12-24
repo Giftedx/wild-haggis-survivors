@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { FIRES, WAVES } from '../render/glsl.ts';
 import { circle, playRun, think } from './bots.ts';
 import { bossGap, newBoss } from './bosses.ts';
-import { BREEDS, HAGGIS, PAIR } from './data.ts';
+import { BREEDS, GREAT, HAGGIS, PAIR } from './data.ts';
 import { senseless } from './rough.ts';
 import { Sim } from './sim.ts';
 import type { Input, SimEvent } from './sim.ts';
@@ -31,6 +32,24 @@ function go(sim: Sim, secs: number, mine: (s: Sim) => Input, pals: (s: Sim) => I
 }
 
 describe('two of them', () => {
+  it('never have more fires or rings of theirs going than can be drawn', () => {
+    const sim = two();
+    sim.weapons.set('whisky', GREAT);
+    let most = 0;
+    let rings = 0;
+    for (let i = 0; i < 40 * 60; i++) {
+      sim.hp = sim.maxHp;
+      if (sim.offer) sim.choose(sim.offer[0]!);
+      sim.step(circle(sim, 0), sim.asPal(() => circle(sim, 0)));
+      sim.events.length = 0;
+      most = Math.max(most, sim.fires.length);
+      rings = Math.max(rings, sim.waves.length);
+    }
+    // One haggis never has this many.
+    expect(most).toBeGreaterThan(20);
+    expect(most).toBeLessThanOrEqual(FIRES);
+    expect(rings).toBeLessThanOrEqual(WAVES);
+  });
   it('always have their short legs on opposite sides', () => {
     for (const breed of ['classic', 'widdershins', 'runner', 'belly', 'drookit'] as const) {
       const sim = new Sim(1, { pair: true, breed });
