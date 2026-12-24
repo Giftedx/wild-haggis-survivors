@@ -38,6 +38,7 @@ import {
 } from '../ui/chronicleAggregates';
 import { paginationState } from '../ui/pagination';
 import { createPaginationNav, type PaginationNavHandle } from '../ui/gamePagination';
+import { fitWidth, installMenuScroll, isTightLayout, NARROW_SCREEN_PX } from '../ui/smallScreen';
 import { resolveRerunLinkPalette } from './gameOverLinkPalette';
 import { resolveChronicleRowVictoryStyle } from './chronicleRowVictoryStyle';
 import {
@@ -45,8 +46,8 @@ import {
   formatSporranPicksForChronicle,
 } from './chronicleSporranPips';
 import { addSceneFadeIn, addAmberHeaderWash, addSceneBackdrop } from './sceneFade';
-import { createBackButton } from './createBackButton';
-import { sceneHeaderTextStyle, sceneSubtitleTextStyle } from './sceneHeaderStyle';
+import { createBackButtonWithLabel } from './createBackButton';
+import { addPageHeader } from './pageHeader';
 import {
   computeRelicHistogram,
   formatRelicHistogramRow,
@@ -85,30 +86,14 @@ const CHRONICLE_SECTION_HEADER_TEXT = {
  * the gameplay gold/unlock save — same source as AchievementManager.
  */
 export class ChronicleScene extends Phaser.Scene {
-  // Layout constants — tuned so the full scene fits inside the 600px game
-  // height without the runs panel or pagination escaping off-screen.
-  // ROWS_PER_PAGE dropped 5→4 to make room for the larger milestones
-  // panel (which now hosts 7+ optional sections: codex, moor road,
-  // ironmoor, stones, echoes, post-bell, hearth beats, curses).
+  // Every part of the page takes the room that its words need, and the next
+  // part goes below it. A page that is taller than the screen scrolls.
   private readonly ROWS_PER_PAGE = 4;
-  /** Base row stride at uiScale 1.0 — 13px main + 10px sub text stack
-   *  comfortably inside 30px. Multiplied by uiScale in create() so
-   *  uiScale 1.4 rows (18px+14px) don't overlap neighbours. */
-  private readonly BASE_ROW_STRIDE = 30;
-  private readonly MILESTONES_PANEL_HEIGHT = 178;
-  /** Below milestones + codex block — keep clearance above pagination + BACK. */
-  private readonly RUNS_HEADER_Y = 398;
-  /** Runtime-computed row layout — populated in create() from uiScale so
-   *  accessibility scaling grows the rows + panel together instead of
-   *  letting scaled badges/text overlap neighbour rows. */
-  private ROW_STRIDE = 30;
+  /** Top of the box of runs, set by create(). */
   private ROWS_START_Y = 418;
-  private ROWS_PANEL_HEIGHT = 138;
-  private ROWS_PANEL_CENTER_Y = 481;
-  private PAGINATION_Y = 564;
-  /** Runtime pagination Y — clamped in create() so short viewports keep
-   *  the pagination row clear of the back button at `height - 18`. */
-  private paginationY = 564;
+  private rowsPanel: Phaser.GameObjects.Rectangle | null = null;
+  /** It only grows, so that the page arrows stay put on a page with shorter rows. */
+  private rowsPanelH = 0;
   private page = 0;
   private runRowObjects: Phaser.GameObjects.GameObject[] = [];
   private history: RunHistoryEntry[] = [];
@@ -119,6 +104,7 @@ export class ChronicleScene extends Phaser.Scene {
   private chronicleEscHandler?: () => void;
   private chronicleAlmanacNavRect: Phaser.GameObjects.Rectangle | null = null;
   private chronicleBackRect: Phaser.GameObjects.Rectangle | null = null;
+  private chronicleBackLabel: Phaser.GameObjects.Text | null = null;
   private chronicleRowNavHits: Array<{
     rect: Phaser.GameObjects.Rectangle;
     label: string;
@@ -137,18 +123,9 @@ export class ChronicleScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     const { uiScale, highContrastUi } = getSettingsManager().load();
-    // Scale row stride + panel dims with uiScale so 1.4x text doesn't
-    // overlap neighbour rows. Stays readonly-equivalent — set once per
-    // create() before any layout consumer reads them.
-    const scaleClamp = Math.max(1, uiScale);
-    this.ROW_STRIDE = Math.round(this.BASE_ROW_STRIDE * scaleClamp);
-    // Push the RECENT RUNS header lower on mobile so it clears the
-    // taller single-column lifetime + milestones stack (audit 09f).
-    const computedRunsHeaderY = width < 600 ? this.RUNS_HEADER_Y + 110 : this.RUNS_HEADER_Y;
-    this.ROWS_START_Y = computedRunsHeaderY + 20;
-    this.ROWS_PANEL_HEIGHT = this.ROWS_PER_PAGE * this.ROW_STRIDE + 18;
-    this.ROWS_PANEL_CENTER_Y = this.ROWS_START_Y + this.ROWS_PANEL_HEIGHT / 2 - 6;
-    this.PAGINATION_Y = this.ROWS_PANEL_CENTER_Y + this.ROWS_PANEL_HEIGHT / 2 + 14;
+    const k = Math.max(1, uiScale);
+    this.rowsPanelH = 0;
+    this.chronicleBackRect = null;
     const save = loadSave();
     const metaSave = new SaveManager().load();
     // Newest-first for display; source list is newest-last.
@@ -165,20 +142,18 @@ export class ChronicleScene extends Phaser.Scene {
     addSceneFadeIn(this);
 
     // ── Header ──
-    this.add
-      .text(width / 2, 36, t('ui.chronicle.title'),
-        sceneHeaderTextStyle(highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD))
-      .setOrigin(0.5)
-      .setScale(uiScale);
-
-    this.add
-      .text(width / 2, 70, t(moodSubtitleKey(mood)),
-        sceneSubtitleTextStyle(moodColor(mood), width))
-      .setOrigin(0.5)
-      .setScale(uiScale);
+    const tight = isTightLayout(width, height, uiScale);
+    const headerBottom = addPageHeader(this, {
+      title: t('ui.chronicle.title'),
+      titleColor: highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD,
+      subtitle: t(moodSubtitleKey(mood)),
+      subtitleColor: moodColor(mood),
+      width, uiScale, tight,
+    });
 
     // ── Cross-link: Highland Almanac ──
-    // Top-right corner — subtle italic link. The Chronicle's Cull Codex
+    // Top-right corner, or its own line when the title needs that room —
+    // subtle italic link. The Chronicle's Cull Codex
     // section is a subset of what the Almanac surfaces (full beasties +
     // weys + finds + banter), so players who want depth get a one-click
     // jump across.
@@ -186,14 +161,15 @@ export class ChronicleScene extends Phaser.Scene {
       audio.playClick();
       this.scene.start('Almanac', returnTargetData(this.returnTo));
     };
+    const linkBeside = width >= 840 * k;
     const almanacLink = this.add
-      .text(width - 40, 36, t('ui.chronicle.view_almanac'), {
+      .text(linkBeside ? width - 40 : width / 2, linkBeside ? 36 : headerBottom + 18 * k, t('ui.chronicle.view_almanac'), {
         fontFamily: 'monospace',
         fontSize: '13px',
         color: COLORS_CSS.TEXT_SUBTITLE,
         fontStyle: 'italic',
       })
-      .setOrigin(1, 0.5)
+      .setOrigin(linkBeside ? 1 : 0.5, 0.5)
       .setScale(uiScale)
       .setInteractive({ useHandCursor: true });
     almanacLink.on('pointerover', () => almanacLink.setColor(COLORS_CSS.WHISKY_GOLD));
@@ -207,15 +183,15 @@ export class ChronicleScene extends Phaser.Scene {
     this.chronicleAlmanacNavRect.on('pointerdown', goAlmanac);
 
     // ── Lifetime panel ──
-    const lifetimePanelY = 118;
-    // Stats grid drops from 3 cols × 3 rows (desktop) to 1 col × 9 rows
-    // (mobile) so adjacent labels don't render on top of each other.
-    // Panel height grows in step so the milestones panel below has clean
-    // separation from the bottom row.
-    const isMobileChronicle = width < 600;
-    const lifetimePanelH = isMobileChronicle ? 188 : 94;
+    // 3 columns × 3 rows, or one column on a phone, so that adjacent labels
+    // do not run into each other.
+    const cols = width < NARROW_SCREEN_PX ? 1 : 3;
+    const rowStride = (cols === 1 ? 18 : 22) * k;
+    const lifetimeTop = linkBeside ? (tight ? headerBottom + 14 : 109) : headerBottom + 36 * k;
+    const lifetimePanelY = lifetimeTop + 11 * k;
+    const lifetimePanelH = 46 * k + rowStride * (9 / cols - 1);
     this.add
-      .rectangle(width / 2, lifetimePanelY + lifetimePanelH / 2 - 9, width - 40, lifetimePanelH, 0x11182a, 0.7)
+      .rectangle(width / 2, lifetimeTop + lifetimePanelH / 2, width - 40, lifetimePanelH, 0x11182a, 0.7)
       .setStrokeStyle(1, 0x2d3e62, 0.8);
     this.add
       .text(width / 2, lifetimePanelY, t('ui.chronicle.lifetime_heading'), {
@@ -228,10 +204,6 @@ export class ChronicleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScale(uiScale);
 
-    // 3 columns × 3 rows on desktop; 1 column × 9 rows on mobile so
-    // adjacent labels don't collide ("Total culls: 0 Gold banked: 0"
-    // smear from audit 09f).
-    const cols = width < 600 ? 1 : 3;
     const statCellWidth = (width - 120) / cols;
     const statStartX = 60 + statCellWidth / 2;
     const cells: { label: string; value: string }[] = [
@@ -245,16 +217,11 @@ export class ChronicleScene extends Phaser.Scene {
       { label: t('ui.chronicle.stat_best_kills'), value: `${totals.bestKills}` },
       { label: t('ui.chronicle.stat_best_combo'), value: `${totals.bestCombo}x` },
     ];
-    // Single-column mobile layout grows the lifetime panel to fit nine
-    // rows; the panel rectangle drawn above is 94 px tall, fine for
-    // 3 rows but cuts off 6 of 9 rows on mobile. Push subsequent panel
-    // anchors below with a per-viewport offset.
-    const rowStride = cols === 1 ? 18 : 22;
     for (let i = 0; i < cells.length; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       const cx = statStartX + col * statCellWidth;
-      const cy = lifetimePanelY + 24 + row * rowStride;
+      const cy = lifetimePanelY + 22 * k + row * rowStride;
       this.add
         .text(cx, cy, `${cells[i].label}: `, {
           fontFamily: 'monospace', fontSize: '11px', color: COLORS_CSS.TEXT_SUBTITLE,
@@ -270,11 +237,10 @@ export class ChronicleScene extends Phaser.Scene {
     }
 
     // ── Milestones panel ──
-    // Pushed down on mobile because the lifetime panel grows ~94 px taller
-    // when stats grid drops to single column.
-    const milestonesPanelY = isMobileChronicle ? 326 : 232;
-    this.add
-      .rectangle(width / 2, milestonesPanelY + 65, width - 40, this.MILESTONES_PANEL_HEIGHT, 0x12192b, 0.7)
+    const milestonesTop = lifetimeTop + lifetimePanelH + 6;
+    const milestonesPanelY = milestonesTop + 14 * k;
+    const milestonesPanel = this.add
+      .rectangle(width / 2, milestonesTop, width - 40, 1, 0x12192b, 0.7)
       .setStrokeStyle(1, 0x283a5f, 0.8);
     this.add
       .text(width / 2, milestonesPanelY, t('ui.chronicle.milestones_heading'), CHRONICLE_SECTION_HEADER_TEXT)
@@ -330,12 +296,12 @@ export class ChronicleScene extends Phaser.Scene {
 
     const milestoneLines = this.buildMilestoneLines(milestones) + codexSection + moorRoadSection + ironmoorSection + stonesSection + echoesSection + postBellSection + hearthSection + curseSection + relicHistogramSection;
     // Optional sections grow over a player's lifetime — tighten font +
-    // line spacing once content gets dense so the panel still fits.
+    // line spacing once content gets dense so the page stays short.
     // The threshold is generous (~12 lines) so casual saves keep the
     // larger, friendlier 12px size.
     const density = resolveChronicleMilestonesDensityStyle(milestoneLines.split('\n').length);
-    this.add
-      .text(width / 2, milestonesPanelY + 22, milestoneLines, {
+    const milestoneText = this.add
+      .text(width / 2, milestonesPanelY + 14 * k, milestoneLines, {
         fontFamily: 'monospace',
         fontSize: density.fontSize,
         color: COLORS_CSS.TEXT_PRIMARY,
@@ -346,10 +312,13 @@ export class ChronicleScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScale(uiScale);
 
+    const milestonesBottom = Math.ceil(milestoneText.getBounds().bottom) + 10;
+    milestonesPanel
+      .setSize(width - 40, milestonesBottom - milestonesTop)
+      .setY((milestonesTop + milestonesBottom) / 2);
+
     // ── Run list header ──
-    // Mirror the mobile shift used in create() so the header label sits
-    // just above the panel rectangle even on narrow viewports.
-    const runsHeaderY = width < 600 ? this.RUNS_HEADER_Y + 110 : this.RUNS_HEADER_Y;
+    const runsHeaderY = milestonesBottom + 16 * k;
     this.add
       .text(40, runsHeaderY, t('ui.chronicle.runs_heading'), CHRONICLE_SECTION_HEADER_TEXT)
       .setOrigin(0, 0.5)
@@ -363,29 +332,24 @@ export class ChronicleScene extends Phaser.Scene {
         .setScale(uiScale);
     }
 
-    // ── Run list rows (paginated) ──
-    this.add
-      .rectangle(width / 2, this.ROWS_PANEL_CENTER_Y, width - 40, this.ROWS_PANEL_HEIGHT, 0x0f1828, 0.7)
+    // ── Run list rows (paginated) ── renderRunsPage() sizes the box to its rows
+    this.ROWS_START_Y = runsHeaderY + 14 * k;
+    this.rowsPanel = this.add
+      .rectangle(width / 2, this.ROWS_START_Y, width - 40, 1, 0x0f1828, 0.7)
       .setStrokeStyle(1, 0x243552, 0.8);
 
-    // Clamp pagination Y above the back button — short viewports (e.g.
-    // 480px tall on a mobile landscape window) otherwise push pagination
-    // arrows straight into the back row. 36px breathing room keeps the
-    // arrow glyphs legible over the back chrome.
-    const backY = height - 18;
-    this.paginationY = Math.min(this.PAGINATION_Y, backY - 36);
-
-    const backBtn = createBackButton(this, {
-      x: width / 2, y: backY, width: 180, height: 30,
+    // ── Back ── renderRunsPage() puts it below the page arrows
+    const { rect: backBtn, label: backLabel } = createBackButtonWithLabel(this, {
+      x: width / 2, y: height - 26, width: 180, height: 30,
       label: t('ui.chronicle.back'), fontSize: '14px', uiScale,
     });
-    backBtn.setDepth(90);
     const goBack = () => {
       audio.playClick();
       this.scene.start(this.returnTo);
     };
     backBtn.on('pointerdown', goBack);
     this.chronicleBackRect = backBtn;
+    this.chronicleBackLabel = backLabel;
 
     this.renderRunsPage(this.ROWS_START_Y, width, uiScale);
 
@@ -450,26 +414,21 @@ export class ChronicleScene extends Phaser.Scene {
   }
 
   private renderRunsPage(startY: number, width: number, uiScale: number): void {
+    const k = Math.max(1, uiScale);
     this.chronicleRowNavHits = [];
     for (const o of this.runRowObjects) o.destroy();
     this.runRowObjects = [];
 
     if (this.history.length === 0) {
-      // P1.9 — clamp empty-state Y above the bottom BACK button row.
-      // Pre-fix: at startY + 120 on mobile (664-height viewport) the
-      // copy "Nothin logged yet. Go bag the first tale." landed at
-      // y=648 right where the BACK button sits, splitting the sentence
-      // around the button visually.
-      const { height } = this.scale;
-      const emptyY = Math.min(startY + 120, height - 80);
       const empty = this.add
-        .text(width / 2, emptyY, t('ui.chronicle.runs_empty'), {
+        .text(width / 2, startY + 50 * k, t('ui.chronicle.runs_empty'), {
           fontFamily: 'monospace', fontSize: '14px', color: COLORS_CSS.TEXT_MUTED, fontStyle: 'italic',
           align: 'center', wordWrap: { width: (width - 80) / Math.max(1, uiScale) },
         })
         .setOrigin(0.5)
         .setScale(uiScale);
       this.runRowObjects.push(empty);
+      this.finishRunsPage(startY, 100 * k, false);
       if (this.chronicleBackRect?.active) {
         this.rebuildChronicleT407Nav(width, uiScale);
       }
@@ -479,11 +438,17 @@ export class ChronicleScene extends Phaser.Scene {
     const pagination = paginationState(this.history.length, this.ROWS_PER_PAGE, this.page);
     const slice = this.history.slice(pagination.startIndex, pagination.endIndex);
 
-    slice.forEach((entry, i) => {
-      const y = startY + 16 + i * this.ROW_STRIDE;
+    // Beside the badge there is room for the run's words on a wide screen. On a
+    // narrow one they go below it, over the whole width.
+    const beside = width >= 760 * k;
+    const wordsX = beside ? 40 + 110 * k : 40 + 36 * k;
+    let rowTop = startY + 8;
+    slice.forEach((entry) => {
+      // The middle of the line that holds the badge and what is on the right.
+      const y = rowTop + (beside ? 18 : 14) * k;
       const isVictory = entry.isVictory;
       const rowBg = this.add
-        .rectangle(width / 2, y, width - 60, this.ROW_STRIDE - 4, isVictory ? 0x3a2e12 : 0x161e2e, 0.85)
+        .rectangle(width / 2, y, width - 60, 1, isVictory ? 0x3a2e12 : 0x161e2e, 0.85)
         .setStrokeStyle(1, isVictory ? 0xb48a2a : 0x2a3550, 0.7);
       this.runRowObjects.push(rowBg);
 
@@ -491,7 +456,7 @@ export class ChronicleScene extends Phaser.Scene {
       const variant = getVariantByKey(entry.variantKey);
       if (this.textures.exists(variant.textureKey)) {
         const sprite = this.add
-          .sprite(50, y, variant.textureKey)
+          .sprite(40 + 12 * k, y, variant.textureKey)
           .setScale(0.95 * uiScale)
           .setDepth(1);
         this.runRowObjects.push(sprite);
@@ -500,7 +465,7 @@ export class ChronicleScene extends Phaser.Scene {
       // Outcome badge + row colour bundle.
       const rowStyle = resolveChronicleRowVictoryStyle(isVictory);
       const badge = this.add
-        .text(88, y, rowStyle.badgeLabel, {
+        .text(40 + (beside ? 48 : 36) * k, y, rowStyle.badgeLabel, {
           fontFamily: 'monospace', fontSize: '11px',
           color: rowStyle.badgeColor,
           fontStyle: 'bold',
@@ -518,85 +483,153 @@ export class ChronicleScene extends Phaser.Scene {
         level: entry.level,
         variant: t(variant.nameKey),
       });
-      const main = this.add
-        .text(150, y - 8, mainLine, {
-          fontFamily: 'monospace', fontSize: '13px',
-          color: rowStyle.mainColor,
-          fontStyle: rowStyle.mainFontStyle,
-        })
-        .setOrigin(0, 0.5)
-        .setScale(uiScale);
-      this.runRowObjects.push(main);
+      // The right side is filled from the right: each part takes the room that
+      // it needs and the next goes to its left. `least` keeps a column straight.
+      let right = width - 40;
+      const nextLeft = (part: { displayWidth: number }, least = 0): void => {
+        right -= Math.max(part.displayWidth, least * k) + 10 * k;
+      };
 
-      // Weapon chips (first 4 keys) + bosses + combo [+ route trail].
-      const subLine = formatChronicleRunSubLine(entry);
-      const sub = this.add
-        .text(150, y + 8, subLine, {
-          fontFamily: 'monospace', fontSize: '10px',
-          color: COLORS_CSS.TEXT_MUTED,
-          wordWrap: { width: (width - 310) / Math.max(1, uiScale) },
-        })
-        .setOrigin(0, 0.5)
-        .setScale(uiScale);
-      this.runRowObjects.push(sub);
-
-      // Right side: relative timestamp
+      // Relative timestamp
       const rel = this.add
-        .text(width - 40, y, formatRelativeTime(entry.timestamp), {
+        .text(right, y, formatRelativeTime(entry.timestamp), {
           fontFamily: 'monospace', fontSize: '11px', color: COLORS_CSS.TEXT_DIM, fontStyle: 'italic',
         })
         .setOrigin(1, 0.5)
         .setScale(uiScale);
       this.runRowObjects.push(rel);
+      nextLeft(rel, 48);
 
-      // E1 M1 — seasonal event badge. Rendered when the run landed
-      // inside a real-world event window (Burns Night for now).
-      // Slot further left than the ironmoor chip so the two don't
-      // overlap on a cursed-ironmoor-during-Burns-Night row.
-      if (entry.seasonalEvent) {
-        const key = `seasonalEvent.${entry.seasonalEvent}.badge_suffix`;
-        const resolved = t(key);
-        // Only render when the key resolves to a real string (hides
-        // gracefully if a future event was removed from the i18n tree
-        // but is still stamped on an old history entry).
-        if (resolved && resolved !== key) {
-          const seasonalBadge = this.add
-            .text(width - 250, y, resolved, {
-              fontFamily: 'monospace', fontSize: '10px',
-              color: COLORS_CSS.WHISKY_GOLD, fontStyle: 'italic',
-            })
-            .setOrigin(1, 0.5)
-            .setScale(uiScale);
-          this.runRowObjects.push(seasonalBadge);
-        }
+      const curseDef = getCurseByKey(entry.curseKey);
+
+      // Rerun-this-seed button — only shows on rows with a persisted
+      // runSeed (V8+). Left-of-timestamp, hover-brightens + shows a
+      // small tooltip with the seed code so players know what they're
+      // rerunning before they click.
+      if (typeof entry.runSeed === 'number') {
+        const seedCode = encodeSeed(entry.runSeed);
+        const tooltipCurseLabel = curseDef ? t(curseDef.nameKey) : null;
+        const tooltipText = formatRerunTooltip(seedCode, tooltipCurseLabel);
+        const rerunPalette = resolveRerunLinkPalette();
+        const rerun = this.add
+          .text(right, y, '↻', {
+            fontFamily: 'monospace', fontSize: '18px', color: rerunPalette.idle, fontStyle: 'bold',
+          })
+          .setOrigin(1, 0.5)
+          .setScale(uiScale)
+          .setInteractive({ useHandCursor: true });
+        let tooltip: Phaser.GameObjects.Text | null = null;
+        const showTooltip = () => {
+          rerun.setColor(rerunPalette.hover);
+          if (tooltip) return;
+          tooltip = this.add.text(rerun.x - rerun.displayWidth - 6, y, tooltipText, {
+            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
+            backgroundColor: '#0f1828', padding: { x: 6, y: 4 },
+          }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
+          this.runRowObjects.push(tooltip);
+        };
+        const hideTooltip = () => {
+          rerun.setColor(rerunPalette.idle);
+          if (tooltip) {
+            tooltip.destroy();
+            tooltip = null;
+          }
+        };
+        rerun.on('pointerover', showTooltip);
+        rerun.on('pointerout', hideTooltip);
+        rerun.on('pointerdown', () => {
+          hideTooltip();
+          this.rerunSeed(entry.runSeed!, entry.variantKey, entry.curseKey);
+        });
+        this.runRowObjects.push(rerun);
+        nextLeft(rerun);
       }
 
-      // W66 Ironmoor badge — short "⚔" chip on the right side of the
-      // row. Coexists with the curse chip (different x-slots: ironmoor
-      // sits further left at width-180, curse at width-92), so a cursed
-      // ironmoor row shows both badges side-by-side.
+      // T1 replay — watch this entry's recorded run. Only appears when
+      // the entry carries a valid blob (record mode was on for the
+      // original run). Placed left of the rerun glyph so the two live
+      // together as a "revisit this run" cluster.
+      if (entry.replay && isReplayBlobAny(entry.replay)) {
+        const replay = entry.replay;
+        const rerunPalette = resolveRerunLinkPalette();
+        // v2 blobs carry curse + routes + composed-stats metadata so
+        // playback reproduces the recorded run's outcome; v1 is
+        // seed-only best-effort. Surface the difference in glyph +
+        // tooltip so users know which is which at a glance.
+        const isHd = replay.version === 2;
+        const glyphKey = isHd ? 'ui.replay.chronicle_watch_glyph_hd' : 'ui.replay.chronicle_watch_glyph';
+        const tooltipKey = isHd ? 'ui.replay.chronicle_watch_tooltip_hd' : 'ui.replay.chronicle_watch_tooltip';
+        const watch = this.add
+          .text(right, y, t(glyphKey), {
+            fontFamily: 'monospace', fontSize: '14px', color: rerunPalette.idle, fontStyle: 'bold',
+          })
+          .setOrigin(1, 0.5)
+          .setScale(uiScale)
+          .setInteractive({ useHandCursor: true });
+        let watchTip: Phaser.GameObjects.Text | null = null;
+        const showWatchTip = () => {
+          watch.setColor(rerunPalette.hover);
+          if (watchTip) return;
+          watchTip = this.add.text(watch.x - watch.displayWidth - 6, y, t(tooltipKey), {
+            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
+            backgroundColor: '#0f1828', padding: { x: 6, y: 4 },
+          }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
+          this.runRowObjects.push(watchTip);
+        };
+        const hideWatchTip = () => {
+          watch.setColor(rerunPalette.idle);
+          if (watchTip) {
+            watchTip.destroy();
+            watchTip = null;
+          }
+        };
+        watch.on('pointerover', showWatchTip);
+        watch.on('pointerout', hideWatchTip);
+        watch.on('pointerdown', () => {
+          hideWatchTip();
+          this.watchReplay(replay);
+        });
+        this.runRowObjects.push(watch);
+        nextLeft(watch);
+      }
+
+      // W66 Ironmoor badge — short "⚔" chip. A cursed ironmoor row shows
+      // this and the curse chip side by side.
       if (entry.ironmoor) {
         const imBadge = this.add
-          .text(width - 180, y, '⚔', {
+          .text(right, y, '⚔', {
             fontFamily: 'monospace', fontSize: '13px', color: COLORS_CSS.CURSE_MAUVE, fontStyle: 'bold',
           })
           .setOrigin(1, 0.5)
           .setScale(uiScale);
         this.runRowObjects.push(imBadge);
+        nextLeft(imBadge);
+      }
+
+      // Curse badge — for rows that bore a curse. Rose-pink tint matches
+      // the CurseScene accent.
+      if (curseDef) {
+        const badge = this.add
+          .text(right, y, t('ui.chronicle.run_curse_chip', { curse: t(curseDef.nameKey) }), {
+            fontFamily: 'monospace', fontSize: '10px', color: COLORS_CSS.CURSE_MAUVE_BRIGHT, fontStyle: 'bold',
+          })
+          .setOrigin(1, 0.5)
+          .setScale(uiScale);
+        this.runRowObjects.push(badge);
+        nextLeft(badge);
       }
 
       // S1 Phase 2 follow-up — sporran picks pip strip. Three small
       // kind-coloured circles (curse purple / boon green / quirk amber)
-      // immediately left of the curse-chip slot, rendered only when the
-      // run went through SporranScene. Removed card ids fall back to faded
+      // to the left of the curse chip, rendered only when the run went through SporranScene. Removed card ids fall back to faded
       // old-charm copy instead of leaking raw ids into the Chronicle.
       // Hover any pip -> compact picked card names + effects.
       const sporranSummary = formatSporranPicksForChronicle(entry.sporranPicks, t);
       const sporranPips = buildSporranPipsForChronicle(entry.sporranPicks);
       if (sporranPips.length > 0 && sporranSummary) {
-        const stripCx = width - 270;
         const pipR = 4;
-        const pipGap = 11;
+        const pipGap = 11 * k;
+        const stripCx = right - pipR * k - (sporranPips.length - 1) * pipGap;
         const tooltipText = sporranSummary.tooltipText;
         const tooltipWrapW = Math.max(160, Math.min(320, width - 100)) / Math.max(1, uiScale);
         let pipTooltip: Phaser.GameObjects.Text | null = null;
@@ -628,108 +661,59 @@ export class ChronicleScene extends Phaser.Scene {
           dot.on('pointerout', hidePipTooltip);
           this.runRowObjects.push(dot);
         });
+        right = stripCx - 14 * k;
       }
 
-      // Curse badge — sits just left of the timestamp for rows that bore a
-      // curse. Stays compact (~70px) so it never crowds the variant/weapon
-      // line. Rose-pink tint matches the CurseScene accent.
-      const curseDef = getCurseByKey(entry.curseKey);
-      if (curseDef) {
-        const badge = this.add
-          .text(width - 92, y, t('ui.chronicle.run_curse_chip', { curse: t(curseDef.nameKey) }), {
-            fontFamily: 'monospace', fontSize: '10px', color: COLORS_CSS.CURSE_MAUVE_BRIGHT, fontStyle: 'bold',
-          })
-          .setOrigin(1, 0.5)
-          .setScale(uiScale);
-        this.runRowObjects.push(badge);
+      // E1 M1 — seasonal event badge. Rendered when the run landed
+      // inside a real-world event window (Burns Night for now).
+      if (entry.seasonalEvent) {
+        const key = `seasonalEvent.${entry.seasonalEvent}.badge_suffix`;
+        const resolved = t(key);
+        // Only render when the key resolves to a real string (hides
+        // gracefully if a future event was removed from the i18n tree
+        // but is still stamped on an old history entry).
+        if (resolved && resolved !== key) {
+          const seasonalBadge = this.add
+            .text(right, y, resolved, {
+              fontFamily: 'monospace', fontSize: '10px',
+              color: COLORS_CSS.WHISKY_GOLD, fontStyle: 'italic',
+            })
+            .setOrigin(1, 0.5)
+            .setScale(uiScale);
+          this.runRowObjects.push(seasonalBadge);
+          nextLeft(seasonalBadge);
+        }
       }
 
-      // Rerun-this-seed button — only shows on rows with a persisted
-      // runSeed (V8+). Left-of-timestamp, hover-brightens + shows a
-      // small tooltip with the seed code so players know what they're
-      // rerunning before they click.
-      if (typeof entry.runSeed === 'number') {
-        const seedCode = encodeSeed(entry.runSeed);
-        const tooltipCurseLabel = curseDef ? t(curseDef.nameKey) : null;
-        const tooltipText = formatRerunTooltip(seedCode, tooltipCurseLabel);
-        const rerunPalette = resolveRerunLinkPalette();
-        const rerun = this.add
-          .text(width - 160, y, '↻', {
-            fontFamily: 'monospace', fontSize: '18px', color: rerunPalette.idle, fontStyle: 'bold',
-          })
-          .setOrigin(1, 0.5)
-          .setScale(uiScale)
-          .setInteractive({ useHandCursor: true });
-        let tooltip: Phaser.GameObjects.Text | null = null;
-        const showTooltip = () => {
-          rerun.setColor(rerunPalette.hover);
-          if (tooltip) return;
-          tooltip = this.add.text(width - 170, y, tooltipText, {
-            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
-          }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
-          this.runRowObjects.push(tooltip);
-        };
-        const hideTooltip = () => {
-          rerun.setColor(rerunPalette.idle);
-          if (tooltip) {
-            tooltip.destroy();
-            tooltip = null;
-          }
-        };
-        rerun.on('pointerover', showTooltip);
-        rerun.on('pointerout', hideTooltip);
-        rerun.on('pointerdown', () => {
-          hideTooltip();
-          this.rerunSeed(entry.runSeed!, entry.variantKey, entry.curseKey);
-        });
-        this.runRowObjects.push(rerun);
-      }
+      // The run's own words. The main line shrinks to one line on a wide
+      // screen, and wraps on a narrow one.
+      const wordsW = (beside ? right : width - 40) - wordsX;
+      const main = this.add
+        .text(wordsX, rowTop + (beside ? 3 : 28 * k), mainLine, {
+          fontFamily: 'monospace', fontSize: '13px',
+          color: rowStyle.mainColor,
+          fontStyle: rowStyle.mainFontStyle,
+          ...(beside ? {} : { wordWrap: { width: wordsW / k } }),
+        })
+        .setOrigin(0, 0)
+        .setScale(uiScale);
+      if (beside) fitWidth(main, wordsW);
+      this.runRowObjects.push(main);
 
-      // T1 replay — watch this entry's recorded run. Only appears when
-      // the entry carries a valid blob (record mode was on for the
-      // original run). Placed left of the rerun glyph so the two live
-      // together as a "revisit this run" cluster.
-      if (entry.replay && isReplayBlobAny(entry.replay)) {
-        const replay = entry.replay;
-        const rerunPalette = resolveRerunLinkPalette();
-        // v2 blobs carry curse + routes + composed-stats metadata so
-        // playback reproduces the recorded run's outcome; v1 is
-        // seed-only best-effort. Surface the difference in glyph +
-        // tooltip so users know which is which at a glance.
-        const isHd = replay.version === 2;
-        const glyphKey = isHd ? 'ui.replay.chronicle_watch_glyph_hd' : 'ui.replay.chronicle_watch_glyph';
-        const tooltipKey = isHd ? 'ui.replay.chronicle_watch_tooltip_hd' : 'ui.replay.chronicle_watch_tooltip';
-        const watch = this.add
-          .text(width - 195, y, t(glyphKey), {
-            fontFamily: 'monospace', fontSize: '14px', color: rerunPalette.idle, fontStyle: 'bold',
-          })
-          .setOrigin(1, 0.5)
-          .setScale(uiScale)
-          .setInteractive({ useHandCursor: true });
-        let watchTip: Phaser.GameObjects.Text | null = null;
-        const showWatchTip = () => {
-          watch.setColor(rerunPalette.hover);
-          if (watchTip) return;
-          watchTip = this.add.text(width - 205, y, t(tooltipKey), {
-            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
-          }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
-          this.runRowObjects.push(watchTip);
-        };
-        const hideWatchTip = () => {
-          watch.setColor(rerunPalette.idle);
-          if (watchTip) {
-            watchTip.destroy();
-            watchTip = null;
-          }
-        };
-        watch.on('pointerover', showWatchTip);
-        watch.on('pointerout', hideWatchTip);
-        watch.on('pointerdown', () => {
-          hideWatchTip();
-          this.watchReplay(replay);
-        });
-        this.runRowObjects.push(watch);
-      }
+      // Weapon chips (first 4 keys) + bosses + combo [+ route trail].
+      const sub = this.add
+        .text(wordsX, main.y + main.displayHeight + 1, formatChronicleRunSubLine(entry), {
+          fontFamily: 'monospace', fontSize: '10px',
+          color: COLORS_CSS.TEXT_MUTED,
+          wordWrap: { width: wordsW / k },
+        })
+        .setOrigin(0, 0)
+        .setScale(uiScale);
+      this.runRowObjects.push(sub);
+
+      const rowBottom = Math.max(y + 14 * k, sub.y + sub.displayHeight + 3);
+      rowBg.setSize(width - 60, rowBottom - rowTop).setY((rowTop + rowBottom) / 2);
+      rowTop = rowBottom + 5;
 
       this.chronicleRowNavHits.push({
         rect: rowBg,
@@ -738,11 +722,12 @@ export class ChronicleScene extends Phaser.Scene {
       });
     });
 
+    const paginationY = this.finishRunsPage(startY, rowTop + 3 - startY, pagination.pageVisible);
     this.paginationNav.destroy();
     this.paginationNav = createPaginationNav(
       this,
       width / 2,
-      this.paginationY,
+      paginationY,
       this.history.length,
       this.ROWS_PER_PAGE,
       this.page,
@@ -756,6 +741,24 @@ export class ChronicleScene extends Phaser.Scene {
     if (this.chronicleBackRect?.active) {
       this.rebuildChronicleT407Nav(width, uiScale);
     }
+  }
+
+  /**
+   * Sizes the box to its rows, and puts BACK below it and the page arrows: at
+   * the bottom of the screen, or lower when the page is longer than that.
+   * Returns where the page arrows go.
+   */
+  private finishRunsPage(startY: number, rowsH: number, hasArrows: boolean): number {
+    const { width, height } = this.scale;
+    this.rowsPanelH = Math.max(this.rowsPanelH, Math.ceil(rowsH));
+    const bottom = startY + this.rowsPanelH;
+    this.rowsPanel?.setSize(width - 40, this.rowsPanelH).setY(startY + this.rowsPanelH / 2);
+    const paginationY = bottom + 24;
+    const backY = Math.max(height - 26, (hasArrows ? paginationY + 16 : bottom) + 28);
+    this.chronicleBackRect?.setY(backY);
+    this.chronicleBackLabel?.setY(backY);
+    installMenuScroll(this, { contentBottom: backY + 26 });
+    return paginationY;
   }
 
   /**

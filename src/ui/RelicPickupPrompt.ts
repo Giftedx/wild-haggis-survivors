@@ -265,7 +265,7 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
 
     const effect = scene.add
       .text(
-        cardX, cardTop + (compactCards ? 82 : 108),
+        cardX, Math.max(cardTop + (compactCards ? 78 : 108), name.y + name.height + 4),
         resolveLocalisedOrPretty(def.effectKey, ''),
         textStyle('label', { color: COLORS_CSS.COOL_GREY, align: 'center',
           fontSize: compactCards ? '11px' : '13px', wordWrap: { width: cardW - 16 } }),

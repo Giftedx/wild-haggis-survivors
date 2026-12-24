@@ -20,7 +20,8 @@ import {
 import { countUniqueRouteKeys } from '../ui/chronicleAggregates';
 import { createBackButton } from './createBackButton';
 import { addSceneFadeIn, addAmberHeaderWash, addSceneBackdrop } from './sceneFade';
-import { sceneHeaderTextStyle, sceneSubtitleTextStyle } from './sceneHeaderStyle';
+import { addPageHeader } from './pageHeader';
+import { fitWidth, installMenuScroll, isTightLayout } from '../ui/smallScreen';
 import { stopAmbientWindOnShutdown } from './stopAmbientWindOnShutdown';
 import {
   resolveSceneReturnTarget,
@@ -46,6 +47,9 @@ import { buildDeedsDomFocusActions } from './deedsDomFocusActions';
  * the row-overlap collision the un-paginated 10-row layout produced.
  */
 const DEEDS_CARDS_PER_PAGE = 12;
+/** Space beside the cards, and between two of them. */
+const CARD_MARGIN = 24;
+const CARD_GAP = 14;
 
 export class DeedsScene extends Phaser.Scene {
   private saveManager = new SaveManager();
@@ -69,7 +73,7 @@ export class DeedsScene extends Phaser.Scene {
   private deedsLayoutUiScale = 1;
   private deedsLayoutWidth = 800;
   private deedsLayoutHeight = 600;
-  private deedsLayoutIsMobile = false;
+  private deedsGridTop = 104;
   private deedsCounterEarned = 0;
   private deedsCounterTotal = 0;
 
@@ -121,28 +125,25 @@ export class DeedsScene extends Phaser.Scene {
     addSceneFadeIn(this);
 
     // ── Header ──
-    this.add
-      .text(width / 2, 36, t('ui.deeds.title'),
-        sceneHeaderTextStyle(highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD))
-      .setOrigin(0.5)
-      .setScale(uiScale);
-
+    const tight = isTightLayout(width, height, uiScale);
     const subStyle = resolveDeedsSubtitleStyle(summary.earned, summary.total);
-    this.add
-      .text(width / 2, 70, t(subStyle.key, { earned: summary.earned, total: summary.total }),
-        sceneSubtitleTextStyle(subStyle.color, width))
-      .setOrigin(0.5)
-      .setScale(uiScale);
+    const headerBottom = addPageHeader(this, {
+      title: t('ui.deeds.title'),
+      titleColor: highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD,
+      subtitle: t(subStyle.key, { earned: summary.earned, total: summary.total }),
+      subtitleColor: subStyle.color,
+      width, uiScale, tight,
+    });
 
     const isMobileDeeds = width < 600;
 
     // Counter chip (top-right on desktop, under subtitle on mobile)
     const counterX = isMobileDeeds ? width / 2 : width - 70;
-    const counterY = isMobileDeeds ? 96 : 36;
+    const counterY = isMobileDeeds ? headerBottom + 21 : 36;
     this.add
       .rectangle(counterX, counterY, 120, 26, 0x11182a, 0.85)
       .setStrokeStyle(1, 0x355079, 1);
-    this.add
+    const counter = this.add
       .text(counterX, counterY, t('ui.deeds.counter', { earned: summary.earned, total: summary.total }), {
         fontFamily: 'monospace',
         fontSize: '12px',
@@ -151,6 +152,7 @@ export class DeedsScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setScale(uiScale);
+    fitWidth(counter, 112);
 
     // ── Deed grid (paginated) ──
     // Pre-pagination the 28-deed list packed 10 rows into the gridHeight,
@@ -168,12 +170,20 @@ export class DeedsScene extends Phaser.Scene {
     this.deedsCols = cols;
     this.deedsLayoutUiScale = uiScale;
     this.deedsLayoutWidth = width;
-    this.deedsLayoutHeight = height;
-    this.deedsLayoutIsMobile = isMobileDeeds;
+    // Every card gets room for its words. When the screen is too short for
+    // that, the page is taller than the screen and scrolls.
+    this.deedsGridTop = isMobileDeeds ? headerBottom + 44 : tight ? headerBottom + 16 : 104;
+    const colWidth = (width - CARD_MARGIN * 2 - CARD_GAP * (cols - 1)) / cols;
+    const cardMinH = (colWidth < 340 * Math.max(1, uiScale) ? 116 : 98) * Math.max(1, uiScale);
+    const rowsPerPage = Math.ceil(cardsPerPage / cols);
+    this.deedsLayoutHeight = Math.max(
+      height,
+      Math.ceil(this.deedsGridTop + rowsPerPage * (cardMinH + CARD_GAP) - CARD_GAP + 96),
+    );
 
     // ── Back button (persistent across page turns; not in `pageElements`) ──
     const backBtn = createBackButton(this, {
-      x: width / 2, y: height - 32, width: 200, height: 38,
+      x: width / 2, y: this.deedsLayoutHeight - 32, width: 200, height: 38,
       label: t('ui.deeds.back'), fontSize: '15px', uiScale,
     });
     this.deedsBackRect = backBtn;
@@ -201,6 +211,7 @@ export class DeedsScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-RIGHT', this.deedsKeyRight);
 
     this.renderDeedsPage();
+    installMenuScroll(this, { contentBottom: this.deedsLayoutHeight });
     this.hubKeyboardUnbind = bindHubMenuKeyboardNav(this, () => this.gamepadNav);
 
     this.events.once('shutdown', () => {
@@ -237,17 +248,17 @@ export class DeedsScene extends Phaser.Scene {
     const page = this.currentPage;
     const { deedsLayoutWidth: width, deedsLayoutHeight: height, deedsLayoutUiScale: uiScale } = this;
     const { deedsCardsPerPage: cardsPerPage, deedsTotalPages: totalPages, deedsCols: cols } = this;
-    const isMobileDeeds = this.deedsLayoutIsMobile;
 
     const start = page * cardsPerPage;
     const slice = this.deedsAll.slice(start, start + cardsPerPage);
-    const rows = Math.max(1, Math.ceil(slice.length / cols));
+    // The last page has fewer rows. Its cards keep the height of the others.
+    const rows = Math.ceil(cardsPerPage / cols);
 
-    const gridTop = isMobileDeeds ? 126 : 104;
+    const gridTop = this.deedsGridTop;
     const gridBottom = height - 96;
     const gridHeight = gridBottom - gridTop;
-    const horizontalMargin = 24;
-    const gutter = 14;
+    const horizontalMargin = CARD_MARGIN;
+    const gutter = CARD_GAP;
     const colWidth = (width - horizontalMargin * 2 - gutter * (cols - 1)) / cols;
     const rowHeight = (gridHeight - gutter * (rows - 1)) / rows;
 
@@ -454,18 +465,16 @@ export class DeedsScene extends Phaser.Scene {
       .setScale(uiScale));
 
     const titleColor = palette.titleColor;
-    // Reserve space for the top-right status tag — "IN PROGRESS" at 9px
-    // monospace scales to ~91px wide at uiScale 1.4, so the old `w - 120`
-    // cap let long titles collide with the status chip. `w - 170` keeps
-    // title right-edge clear at every uiScale. X offset from icon scales
-    // so the title reading edge tracks the scaled icon glyph.
+    // Reserve space for the icon and for the status tag at the top right. Both
+    // scale with the text, so the space is counted before the scale. X offset
+    // from icon scales so the title reading edge tracks the scaled icon glyph.
     track(this.add
       .text(iconX + Math.round(22 * uiScale), iconY - Math.round(10 * uiScale), t(def.titleKey), {
         fontFamily: 'monospace',
         fontSize: '13px',
         color: titleColor,
         fontStyle: 'bold',
-        wordWrap: { width: Math.max(50, (w - 170) / Math.max(1, uiScale)) },
+        wordWrap: { width: Math.max(50, w / Math.max(1, uiScale) - 142) },
       })
       .setOrigin(0, 0.5)
       .setScale(uiScale));
@@ -520,10 +529,10 @@ export class DeedsScene extends Phaser.Scene {
       .setScale(uiScale));
 
     // Progress bar (bottom) — threshold deeds only. Bottom-edge offset
-    // scales so the scaled progress label sitting 12px below the bar
-    // doesn't spill past the card floor at 1.4x.
+    // scales so the scaled progress label sitting 11px below the bar stays
+    // clear of the card floor.
     if (!deed.isBinary) {
-      const barY = cy + h / 2 - Math.round(18 * uiScale);
+      const barY = cy + h / 2 - Math.round(25 * uiScale);
       const barMargin = 14;
       const barWidth = w - barMargin * 2;
       const barX = cx - barWidth / 2;
@@ -539,7 +548,7 @@ export class DeedsScene extends Phaser.Scene {
       // Numeric label — offset from bar scales so scaled 10px label
       // clears the bar fill without crushing against the card edge.
       track(this.add
-        .text(cx, barY + Math.round(12 * uiScale), formatDeedProgressLabel(deed), {
+        .text(cx, barY + Math.round(11 * uiScale), formatDeedProgressLabel(deed), {
           fontFamily: 'monospace',
           fontSize: '10px',
           color: barStyle.labelColor,

@@ -5,6 +5,7 @@ import { globalEventBus } from '../core/GlobalEventBus';
 import { SaveManager } from '../core/SaveManager';
 import { t } from '../core/i18n';
 import { getCameraViewport } from '../ui/cameraViewport';
+import { noteStyle, placeNote } from '../ui/hudSpots';
 import type { EliteAffixId } from '../data/eliteAffixes';
 import {
   TUTORIAL_TIP_CEILIDH_CHAIN,
@@ -220,21 +221,20 @@ export class TutorialSystem {
     const traitName = t(`ui.elite_affix.${affixId}.name`);
     const msg = t('tutorial.elite_affix_first', { name: traitName });
 
-    const { x, y, width } = this.getUiViewport();
-    const bannerY = y + 110;
-    const wrapW = Math.max(160, Math.min(420, width - 48));
+    const view = this.getUiViewport();
+    const { fontPx, wrap } = noteStyle(view, 14);
 
     this.eliteAffixBanner = this.scene.add
-      .text(x + width / 2, bannerY, msg, {
+      .text(view.x + view.width / 2, view.y, msg, {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: `${fontPx}px`,
         color: '#e8d4ff',
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
         backgroundColor: '#1a1020cc',
         padding: { x: 12, y: 8 },
-        wordWrap: { width: wrapW },
+        wordWrap: { width: wrap },
         align: 'center',
       })
       .setOrigin(0.5, 0)
@@ -242,6 +242,7 @@ export class TutorialSystem {
       .setDepth(92)
       .setAlpha(0)
       .setVisible(!this.ambientBannersHidden);
+    placeNote(this.scene, this.eliteAffixBanner, view);
 
     this.scene.tweens.add({
       targets: this.eliteAffixBanner,
@@ -279,21 +280,20 @@ export class TutorialSystem {
     this.metaSave.update((cur) => ({ ...cur, hasSeenMoorMomentTip: true }));
 
     const msg = t('tutorial.moor_moment_first');
-    const { x, y, width } = this.getUiViewport();
-    const bannerY = y + 142;
-    const wrapW = Math.max(160, Math.min(420, width - 48));
+    const view = this.getUiViewport();
+    const { fontPx, wrap } = noteStyle(view, 14);
 
     this.moorMomentBanner = this.scene.add
-      .text(x + width / 2, bannerY, msg, {
+      .text(view.x + view.width / 2, view.y, msg, {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: `${fontPx}px`,
         color: '#f0d4a8',
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
         backgroundColor: '#2a1a08cc',
         padding: { x: 12, y: 8 },
-        wordWrap: { width: wrapW },
+        wordWrap: { width: wrap },
         align: 'center',
       })
       .setOrigin(0.5, 0)
@@ -301,6 +301,7 @@ export class TutorialSystem {
       .setDepth(92)
       .setAlpha(0)
       .setVisible(!this.ambientBannersHidden);
+    placeNote(this.scene, this.moorMomentBanner, view);
 
     this.scene.tweens.add({
       targets: this.moorMomentBanner,
@@ -342,7 +343,6 @@ export class TutorialSystem {
     this.metaSave.update((cur) => ({ ...cur, hasSeenCeilidhChainTip: true }));
     this.showOneShotTip(t('tutorial.ceilidh_chain_first'), {
       ...TUTORIAL_TIP_CEILIDH_CHAIN,
-      topOffset: 174,
     });
   }
 
@@ -352,7 +352,6 @@ export class TutorialSystem {
     this.metaSave.update((cur) => ({ ...cur, hasSeenStandingStonesTip: true }));
     this.showOneShotTip(t('tutorial.standing_stones_first'), {
       ...TUTORIAL_TIP_STANDING_STONES,
-      topOffset: 174,
     });
   }
 
@@ -362,27 +361,26 @@ export class TutorialSystem {
     this.metaSave.update((cur) => ({ ...cur, hasSeenAncestralEchoTip: true }));
     this.showOneShotTip(t('tutorial.ancestral_echo_first'), {
       ...TUTORIAL_TIP_ANCESTRAL_ECHO,
-      topOffset: 174,
     });
   }
 
   private showOneShotTip(
     msg: string,
-    opts: { textColor: string; bgColor: string; topOffset: number },
+    opts: { textColor: string; bgColor: string },
   ): void {
-    const { x, y, width } = this.getUiViewport();
-    const wrapW = Math.max(160, Math.min(420, width - 48));
+    const view = this.getUiViewport();
+    const { fontPx, wrap } = noteStyle(view, 14);
     const banner = this.scene.add
-      .text(x + width / 2, y + opts.topOffset, msg, {
+      .text(view.x + view.width / 2, view.y, msg, {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: `${fontPx}px`,
         color: opts.textColor,
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
         backgroundColor: opts.bgColor,
         padding: { x: 12, y: 8 },
-        wordWrap: { width: wrapW },
+        wordWrap: { width: wrap },
         align: 'center',
       })
       .setOrigin(0.5, 0)
@@ -390,6 +388,7 @@ export class TutorialSystem {
       .setDepth(92)
       .setAlpha(0)
       .setVisible(!this.ambientBannersHidden);
+    placeNote(this.scene, banner, view);
     this.oneShotBanners.push(banner);
     this.scene.tweens.add({ targets: banner, alpha: 1, duration: 400, ease: 'Power2' });
 
@@ -442,25 +441,24 @@ export class TutorialSystem {
     const marker = driftPracticeMarkerFor(player.x, player.y, 1);
     this.driftPracticeMarkerPos = marker;
 
-    const { x, y, width } = this.getUiViewport();
-    const bannerY = y + 80;
-    const wrapW = Math.max(160, Math.min(420, width - 48));
+    const view = this.getUiViewport();
+    const { fontPx, wrap } = noteStyle(view, 14);
 
     // Banner — viewport-anchored, named so the e2e smoke can find it.
     this.driftBanner = this.scene.add.text(
-      x + width / 2,
-      bannerY,
+      view.x + view.width / 2,
+      view.y,
       t('tutorial.drift_practice'),
       {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: `${fontPx}px`,
         color: '#ffe8a0',
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
         backgroundColor: '#1a1020cc',
         padding: { x: 12, y: 8 },
-        wordWrap: { width: wrapW },
+        wordWrap: { width: wrap },
         align: 'center',
       },
     )
@@ -470,6 +468,7 @@ export class TutorialSystem {
       .setDepth(85)
       .setAlpha(0)
       .setVisible(!this.ambientBannersHidden);
+    placeNote(this.scene, this.driftBanner, view);
     this.scene.tweens.add({
       targets: this.driftBanner, alpha: 1, duration: 400, ease: 'Power2',
     });

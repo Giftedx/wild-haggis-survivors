@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { COLORS_CSS } from '../config';
 import {
+  createGameButton,
   resolveButtonStyle,
   resolveTierBorder,
   setGameButtonDisabled,
@@ -94,6 +96,30 @@ describe('resolveTierBorder (HC non-colour cue)', () => {
       expect(r).toBeGreaterThan(g);
       expect(g).toBeGreaterThan(bl);
     }
+  });
+});
+
+describe('createGameButton', () => {
+  const edgeOf = (textColorOverride?: string): number => {
+    let edge = -1;
+    const part: Record<string, unknown> = {};
+    const chain = new Proxy(part, { get: (_t, key) => (key === 'text' ? '' : () => chain) });
+    const scene = {
+      add: {
+        rectangle: () => chain,
+        text: (_x: number, _y: number, _t: string, style: { strokeThickness: number }) => {
+          edge = style.strokeThickness;
+          return chain;
+        },
+      },
+    };
+    createGameButton(scene as never, { x: 0, y: 0, width: 120, height: 34, label: 'GOLD SHOP', tier: 'secondary', textColorOverride });
+    return edge;
+  };
+
+  it('gives light words a dark edge, and black words none', () => {
+    expect(edgeOf()).toBeGreaterThan(0);
+    expect(edgeOf(COLORS_CSS.BLACK)).toBe(0);
   });
 });
 

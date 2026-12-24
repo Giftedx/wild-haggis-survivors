@@ -7,6 +7,7 @@ type StoredCanvas = { width: number; height: number; pixels: Uint8ClampedArray }
 
 function makeFakeTextureManager() {
   const stored = new Map<string, StoredCanvas>();
+  const setFilter = vi.fn();
   const exists = vi.fn((key: string) => stored.has(key));
   const addCanvas = vi.fn((key: string, canvas: { width: number; height: number; pixels?: Uint8ClampedArray }) => {
     stored.set(key, {
@@ -14,9 +15,10 @@ function makeFakeTextureManager() {
       height: canvas.height,
       pixels: canvas.pixels ?? new Uint8ClampedArray(canvas.width * canvas.height * 4),
     });
+    return { setFilter };
   });
   const remove = vi.fn((key: string) => { stored.delete(key); });
-  return { stored, exists, addCanvas, remove };
+  return { stored, exists, addCanvas, remove, setFilter };
 }
 
 function makeFakeCanvasFactory() {
@@ -41,6 +43,12 @@ describe('uploadNoiseTexture', () => {
     expect(key).toBe(NOISE_TEXTURE_KEY);
     expect(canvas.width).toBe(32);
     expect(canvas.height).toBe(32);
+  });
+
+  it('asks for smooth drawing, or the fog is a grid of squares', () => {
+    const textures = makeFakeTextureManager();
+    uploadNoiseTexture(textures, { size: 16, seed: 1, canvasFactory: makeFakeCanvasFactory() });
+    expect(textures.setFilter).toHaveBeenCalledWith(0); // Phaser.Textures.FilterMode.LINEAR
   });
 
   it('is idempotent — re-uploads replace the prior entry without throwing', () => {

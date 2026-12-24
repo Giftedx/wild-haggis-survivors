@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CROFT_DRAW_ORDER, layoutCroft } from './CroftComposition';
+import { CROFT_ACTION_BOARD_MARGIN, CROFT_ACTION_BOARD_W, CROFT_DRAW_ORDER, layoutCroft } from './CroftComposition';
 
 describe('CroftComposition', () => {
   describe('layoutCroft', () => {
@@ -70,6 +70,13 @@ describe('CroftComposition', () => {
         expect(p.y).toBeLessThanOrEqual(600);
       }
     });
+  });
+
+  it('keeps the photos clear of the board with the buttons', () => {
+    for (const width of [1024, 1107, 1280, 1366, 1440, 1920]) {
+      const { photoWall } = layoutCroft({ uiScale: 1, width, height: 768 });
+      expect(photoWall.x + photoWall.w).toBeLessThan(width - CROFT_ACTION_BOARD_MARGIN - CROFT_ACTION_BOARD_W);
+    }
   });
 
   describe('CROFT_DRAW_ORDER', () => {

@@ -83,7 +83,7 @@ describe('Minimap', () => {
     const uiHeight = scene.cameras.main.height / scene.cameras.main.zoom;
     const uiLeft = (scene.cameras.main.width - uiWidth) / 2;
     const uiTop = (scene.cameras.main.height - uiHeight) / 2;
-    const bottomPad = 12;
+    const bottomPad = 24; // clear of the XP bar
     const expectedX = uiLeft + uiWidth - margin - size / 2;
     const expectedY = uiTop + uiHeight - bottomPad - size / 2;
 
@@ -117,7 +117,7 @@ describe('Minimap', () => {
     const uiHeight = scene.cameras.main.height / scene.cameras.main.zoom;
     const uiLeft = (scene.cameras.main.width - uiWidth) / 2;
     const uiTop = (scene.cameras.main.height - uiHeight) / 2;
-    const bottomPad = 12;
+    const bottomPad = 24; // clear of the XP bar
     const expectedX = uiLeft + uiWidth - margin - size / 2;
     const expectedY = uiTop + uiHeight - bottomPad - size / 2;
 
@@ -186,7 +186,7 @@ describe('Minimap', () => {
     for (let i = 0; i < 3; i++) minimap.update(100, 100, enemyGroup);
     expect(painted).toHaveLength(2);
     expect(painted[0]).toMatch(/^#[0-9a-f]{6} 0,0$/);
-    expect(made[0]).toMatchObject({ x: 1366 - 12 - 150, y: 768 - 12 - 150, gone: false });
+    expect(made[0]).toMatchObject({ x: 1366 - 12 - 150, y: 768 - 24 - 150, gone: false });
 
     minimap.setBiomeManager(biomes);
     expect(painted).toHaveLength(4);

@@ -37,12 +37,14 @@ export interface ComboDisplayState {
 export function resolveComboDisplay(
   comboCount: number,
   comboTimerMs: number,
+  /** The bonus on a line of its own, for a narrow screen. */
+  stacked = false,
 ): ComboDisplayState {
   if (comboCount < COMBO_VISIBLE_THRESHOLD || comboTimerMs <= 0) {
     return { visible: false, color: COMBO_COLOR_HIDDEN, text: '', scale: 1.0 };
   }
   const bonusPct = comboDamageBonusPct(comboCount);
-  const bonusText = bonusPct > 0 ? t('ui.hud.combo_bonus', { pct: bonusPct }) : '';
+  const bonusText = bonusPct > 0 ? t(stacked ? 'ui.hud.combo_bonus_stacked' : 'ui.hud.combo_bonus', { pct: bonusPct }) : '';
   const text = t('ui.hud.combo', { count: comboCount, bonus: bonusText });
   let color: string;
   let scale = 1.0;

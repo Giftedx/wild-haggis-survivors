@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HUD } from './HUD';
+import { readHudSpots, showRoadMap } from './hudSpots';
 import { BALANCE } from '../core/BalanceConfig';
 import { t } from '../core/i18n';
 import { formatClockTime } from '../utils/formatClockTime';
@@ -49,7 +50,10 @@ class MockObject {
   setStrokeStyle() { return this; }
   setFillStyle() { return this; }
   setDisplaySize(w: number, h: number) { this.width = w; this.height = h; return this; }
-  setScale() { return this; }
+  public scale = 1;
+  setScale(s: number) { this.scale = s; return this; }
+  setAlign() { return this; }
+  setSize(w: number, h: number) { this.width = w; this.height = h; return this; }
   on() { return this; }
   setTexture() { return this; }
   setColor(color: string) { (this as any).color = color; return this; }
@@ -92,6 +96,7 @@ function createScene(): any {
         setScrollFactor() { return this; },
         setDepth() { return this; },
         setPosition() { return this; },
+        setScale() { return this; },
         clear() { return this; },
         fillStyle() { return this; },
         fillEllipse() { return this; },
@@ -104,7 +109,9 @@ function createScene(): any {
     },
     tweens: {
       add: () => ({}),
+      killTweensOf: () => {},
     },
+    time: { now: 0 },
   };
 }
 
@@ -155,6 +162,79 @@ describe('HUD', () => {
       const rowRight = hud.dashPrefixText.x + 122; // as measured in the game
       if (besideClock) expect(rowRight, `${width} wide`).toBeLessThan(width / 2 - 38);
     }
+  });
+
+  // The camera of a run has zoom 1.3, so the corner of the screen is not at 0, 0.
+  // The chips used to be drawn there: off the screen on a computer, half off it on a phone.
+  it.each([
+    ['laptop', 1440, 900], ['phone upright', 390, 844], ['small phone', 320, 568], ['phone sideways', 844, 390],
+  ])('keeps every small part on the screen: %s', (_name, width, height) => {
+    const scene = createScene();
+    scene.cameras.main = { width, height, zoom: 1.3, scrollX: 0, scrollY: 0 };
+    const hud = new HUD(scene);
+    hud.setCompanion('SHEEPDOG');
+    hud.setSelkieForm('seal', 'SEAL');
+    hud.setAct(2);
+    hud.setIronmoor(true);
+    hud.setDaily(true, 'ABC');
+    hud.setReplayMode(true);
+    hud.setBeithirRace(true, 0.5, 'RACE');
+    hud.update(100, 100, 2, 0.4, 10, 1, 2, 1, 1, 1, [], [], 0, 'heavy_legs');
+    hud.updateBossBar({ name: 'Gordon', hpFraction: 0.5 });
+
+    const left = (width - width / 1.3) / 2;
+    const top = (height - height / 1.3) / 2;
+    const parts = [
+      'stanceChipBg', 'parryChipBg', 'companionChipBg', 'selkieFormChipBg', 'whiskyBarBg', 'beithirRaceBarBg',
+      'bossBarBg', 'actChipText', 'ironmoorChipText', 'dailyChipText', 'curseChipText', 'replayChipText',
+    ];
+    for (const part of [...parts.map((key) => [key, (hud as any)[key]] as const),
+      ...(hud as any).gripPipDots.map((dot: MockObject, i: number) => [`grip pip ${i}`, dot] as const)]) {
+      const [key, { x, y }] = part;
+      expect(x, key).toBeGreaterThanOrEqual(left);
+      expect(x, key).toBeLessThanOrEqual(width - left);
+      expect(y, key).toBeGreaterThanOrEqual(top);
+      expect(y, key).toBeLessThanOrEqual(height - top);
+    }
+  });
+
+  it('gives the road map a place under the pause button, and then needs no act chip', () => {
+    const scene = createScene();
+    const hud = new HUD(scene);
+    const step = () => hud.update(100, 100, 2, 0.4, 10, 1, 2);
+    hud.setAct(2);
+    step();
+    expect((hud as any).actChipText.visible).toBe(true);
+    const draw = vi.fn(() => 28);
+    showRoadMap(scene, draw);
+    step();
+    step();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(draw).toHaveBeenCalledWith({ right: 1280 - 12, top: expect.any(Number), uiScale: 1, compact: false });
+    expect((hud as any).actChipText.visible).toBe(false);
+    showRoadMap(scene, null);
+    step();
+    expect((hud as any).actChipText.visible).toBe(true);
+  });
+
+  it('tells the streak words and the notes to stay under what it shows', () => {
+    const scene = createScene();
+    const hud = new HUD(scene);
+    const view = { x: 0, y: 0, width: 1280, height: 720 };
+    hud.update(100, 100, 2, 0.4, 10, 1, 2);
+    const before = readHudSpots(scene, view);
+    hud.setAct(2);
+    hud.setIronmoor(true);
+    hud.updateBossBar({ name: 'Gordon', hpFraction: 1 });
+    const during = readHudSpots(scene, view);
+    const bossBarBottom = (hud as any).bossBarBg.y + 11;
+    expect(during.streak.y - 15).toBeGreaterThan(bossBarBottom);
+    expect(during.notesTop).toBeGreaterThan(during.streak.y + 15);
+    hud.updateBossBar(null);
+    hud.setIronmoor(false);
+    hud.setAct(1);
+    hud.update(100, 100, 2, 0.4, 10, 1, 2);
+    expect(readHudSpots(scene, view)).toEqual(before);
   });
 
   it('Drift Mastery pips stay hidden until the first bank, then surface for the rest of the run', () => {

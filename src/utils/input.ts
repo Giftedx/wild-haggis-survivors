@@ -3,6 +3,8 @@ import { SubscriptionBag } from './SubscriptionBag';
 import type { IInput } from './iInput';
 import { clampVectorLength, gamepadStickToMove, mergeMoveVectors, clampJoystickOrigin, type ViewportSafeInsets } from './inputMath';
 import { resolveTouchControlLayout, dashZoneHintPulseAlpha } from '../ui/dashZoneAffordance';
+import { getCameraViewport } from '../ui/cameraViewport';
+import { dashLabelSpot } from '../ui/hudSpots';
 import { t } from '../core/i18n';
 import { InputMapper } from '../input/InputMapper';
 import { isGamepadActionPressed } from '../input/gamepadAction';
@@ -411,6 +413,7 @@ export class InputManager implements IInput {
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(191);
+    const { uiScale } = getSettingsManager().load();
     this.dashZoneHintActive = true;
     this.dashZoneHintStartMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     // Subscribe to scene `update` so the pulse animates in lockstep with
@@ -428,7 +431,10 @@ export class InputManager implements IInput {
       const a = dashZoneHintPulseAlpha(elapsed);
       // Over the real thumb zone, not off the edge.
       this.drawAt(this.dashZoneBand, bounds.centreX, bounds.centreY);
-      this.drawAt(this.dashZoneLabel, bounds.centreX, bounds.centreY);
+      const view = getCameraViewport(scene);
+      this.dashZoneLabel.setScale(1 / view.zoom);
+      const spot = dashLabelSpot(view, uiScale, this.dashZoneLabel.displayWidth);
+      this.dashZoneLabel.setPosition(spot.x, spot.y);
       this.dashZoneBand.setAlpha(a);
       this.dashZoneLabel.setAlpha(a * 2.4);
     };

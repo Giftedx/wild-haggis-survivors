@@ -2,12 +2,22 @@ import * as Phaser from 'phaser';
 import { COLORS_CSS } from '../../config';
 import { t } from '../../core/i18n';
 import { audio } from '../../systems/AudioSystem';
+import { fitWidth, pinToScreen } from '../../ui/smallScreen';
 import { textStyle } from '../../ui/typography';
 import { type WeyEntryVM, weysDiscoverySummary } from './buildWeysEntries';
 import { buildWeyDetail } from './buildWeyDetail';
 
 const GRID_COLS = 2;
 const GRID_ROWS = 3; // 6 routes (3 picker A, 3 picker B). Each col is one slot.
+/** Room for the progress line above the grid. */
+const HEAD_H = 40;
+const FOOT_H = 8;
+
+/** The height at which every route has a cell that its banner and name fit in. */
+export function weysBookHeight(uiScale: number): number {
+  return (HEAD_H + FOOT_H + GRID_ROWS * 84) * Math.max(1, uiScale);
+}
+
 const CELL_BG_PICKED = 0x1a2236;
 const CELL_BG_UNPICKED = 0x0e1524;
 const SLOT_A_BANNER = 0xb86b2a; // warm dust — fork / brae feel
@@ -31,6 +41,8 @@ export interface WeysBookViewport {
 export interface WeysBookOpts {
   readonly expandedKey: string | null;
   readonly onToggle: (key: string) => void;
+  /** Where an opened entry goes, on the screen. The page itself may be scrolled. */
+  readonly overlay?: WeysBookViewport;
 }
 
 /**
@@ -65,8 +77,9 @@ export function renderWeysBook(
     .setScale(uiScale);
   objects.push(progress);
 
-  const gridTop = vy + 40;
-  const gridHeight = Math.max(1, vh - 48);
+  const k = Math.max(1, uiScale);
+  const gridTop = vy + HEAD_H * k;
+  const gridHeight = Math.max(1, vh - (HEAD_H + FOOT_H) * k);
   const cellW = vw / GRID_COLS;
   const cellH = gridHeight / GRID_ROWS;
 
@@ -80,7 +93,9 @@ export function renderWeysBook(
   if (opts.expandedKey !== null) {
     const expanded = entries.find((e) => e.key === opts.expandedKey);
     if (expanded) {
-      renderExpandedOverlay(scene, viewport, expanded, uiScale, opts.onToggle, objects);
+      pinToScreen(scene, () => {
+        renderExpandedOverlay(scene, opts.overlay ?? viewport, expanded, uiScale, opts.onToggle, objects);
+      });
     }
   }
 
@@ -204,7 +219,7 @@ function renderExpandedOverlay(
       }))
     .setOrigin(0.5, 0)
     .setScale(uiScale);
-  sink.push(title);
+  sink.push(fitWidth(title, panelW - 72));
 
   // Chips row — pick-count + first-picked.
   const chipsY = panelCy - panelH / 2 + 70;
@@ -217,7 +232,7 @@ function renderExpandedOverlay(
         textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE, align: 'center' }))
       .setOrigin(0.5, 0)
       .setScale(uiScale);
-    sink.push(chips);
+    sink.push(fitWidth(chips, panelW - 24));
   }
 
   const descRaw = t(detail.descKey);

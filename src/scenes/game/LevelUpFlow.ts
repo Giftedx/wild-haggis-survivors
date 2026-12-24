@@ -150,12 +150,15 @@ export class LevelUpFlow {
     const banner = scene.add.text(x + width / 2, y + 140, t('ui.game.level_banner', { level: newLevel }), {
       fontFamily: 'monospace', fontSize: '36px', color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'bold', stroke: '#000', strokeThickness: 5,
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(199).setAlpha(0).setScale(0.5);
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(199).setAlpha(0);
+    // At its biggest (1.3) the banner still fits the screen.
+    const fit = Math.min(1, (width - 24) / (banner.width * 1.3)) || 1;
+    banner.setScale(0.5 * fit);
     scene.tweens.add({
-      targets: banner, alpha: 1, scale: 1.1, duration: 300, ease: 'Back.easeOut',
+      targets: banner, alpha: 1, scale: 1.1 * fit, duration: 300, ease: 'Back.easeOut',
       onComplete: () => {
         scene.tweens.add({
-          targets: banner, alpha: 0, scale: 1.3, duration: 400, delay: 200,
+          targets: banner, alpha: 0, scale: 1.3 * fit, duration: 400, delay: 200,
           onComplete: () => banner.destroy(),
         });
       },

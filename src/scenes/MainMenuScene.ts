@@ -120,7 +120,8 @@ export class MainMenuScene extends Phaser.Scene {
       const heather = this.add
         .image(hx, hy, 'deco_heather')
         .setDepth(-8)
-        .setAlpha(heatherRng.realInRange(0.28, 0.55))
+        // Fainter on a phone, where the foot lines lie over it.
+        .setAlpha(heatherRng.realInRange(0.28, 0.55) * (width < 500 ? 0.45 : 1))
         .setScale(heatherRng.realInRange(0.6, 1.1))
         .setFlipX(heatherRng.frac() > 0.5);
       // Very subtle breeze sway, reduced-particles OFF only
@@ -624,7 +625,15 @@ export class MainMenuScene extends Phaser.Scene {
       [customSeedTxt],
       rerunLink ? [rerunLink] : [],
     ];
-    const menuBottom = tight ? stackRows(menuRows, 8) : 0;
+    if (!tight && rerunLink && rerunLink.getBounds().bottom > uiBottom - 80) {
+      // A short window: the two text links share one line.
+      const lineW = customSeedTxt.displayWidth + 28 + rerunLink.displayWidth;
+      customSeedTxt.setX(bx - (lineW - customSeedTxt.displayWidth) / 2);
+      rerunLink.setPosition(bx + (lineW - rerunLink.displayWidth) / 2, customSeedY);
+    }
+    const menuBottom = tight
+      ? stackRows(menuRows, 8)
+      : Math.max(...menuRows.flat().map((o) => o.getBounds().bottom));
 
     // === Link to the new game ===
     // Only once this game has moved out of /wild/ (see basePath.ts).
@@ -790,7 +799,8 @@ export class MainMenuScene extends Phaser.Scene {
       creditVer.setStroke(footerPalette.creditStroke.color, footerPalette.creditStroke.thickness);
     }
 
-    if (tight) {
+    const footerTopNow = Math.min(uiBottom, ...footerRows.map(([line]) => line!.getBounds().top));
+    if (tight || menuBottom + 4 > footerTopNow) {
       // On a wide screen the credits sit beside the other footer lines. On a
       // phone those wrap, so the credits go under them.
       if (vp.width < NARROW_SCREEN_PX || uiScale > 1) footerRows.push([creditBuilt], [creditVer]);

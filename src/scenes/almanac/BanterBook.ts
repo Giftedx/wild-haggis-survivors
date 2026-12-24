@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { COLORS_CSS } from '../../config';
 import { t } from '../../core/i18n';
 import { audio } from '../../systems/AudioSystem';
+import { fitWidth, pinToScreen } from '../../ui/smallScreen';
 import { textStyle } from '../../ui/typography';
 import { type BanterPoolEntryVM, banterDiscoverySummary } from './buildBanterEntries';
 import { buildBanterDetail } from './buildBanterDetail';
@@ -52,9 +53,20 @@ export interface BanterBookOpts {
    * limits since this is a user-initiated reveal, not a game event.
    */
   readonly onHearAgain?: (key: string) => void;
+  /** Where an opened entry goes, on the screen. The page itself may be scrolled. */
+  readonly overlay?: BanterBookViewport;
 }
 
 const RARE_MARKER = '✨ ';
+
+/** Room for the progress line and the legend above the list. */
+const HEAD_H = 46;
+const FOOT_H = 8;
+
+/** The height at which every pool has a row that its name fits in. */
+export function banterBookHeight(count: number, uiScale: number): number {
+  return (HEAD_H + FOOT_H + Math.max(1, count) * 27) * Math.max(1, uiScale);
+}
 
 /**
  * C1 M4 — Banter book renderer.
@@ -93,7 +105,7 @@ export function renderBanterBook(
   // sits below the progress count.
   if (entries.some((e) => e.rare)) {
     const legend = scene.add
-      .text(vx + vw / 2, vy + 28, t('ui.almanac.banter_rare_legend'),
+      .text(vx + vw / 2, vy + 29 * Math.max(1, uiScale), t('ui.almanac.banter_rare_legend'),
         textStyle('label', { fontSize: '11px', color: COLORS_CSS.TEXT_MUTED }))
       .setOrigin(0.5, 0)
       .setScale(uiScale);
@@ -101,17 +113,17 @@ export function renderBanterBook(
     objects.push(legend);
   }
 
-  const listTop = vy + 40;
-  const listHeight = Math.max(1, vh - 48);
+  const k = Math.max(1, uiScale);
+  const listTop = vy + HEAD_H * k;
+  const listHeight = Math.max(1, vh - (HEAD_H + FOOT_H) * k);
   // Fit every pool into the list — height adapts to pool count.
   const rowCount = Math.max(1, entries.length);
-  const rowH = Math.min(38, listHeight / rowCount);
+  const rowH = Math.min(38 * k, listHeight / rowCount);
   const rowGap = 4;
   const rowInnerW = vw - 16;
 
   entries.forEach((entry, i) => {
     const rowY = listTop + rowH / 2 + i * rowH;
-    if (rowY + rowH / 2 > vy + vh) return; // clip if oversized viewport packs too many pools
 
     const row = scene.add
       .rectangle(vx + vw / 2, rowY, rowInnerW, rowH - rowGap,
@@ -145,7 +157,6 @@ export function renderBanterBook(
       .text(pillX + 16, rowY, labelText,
         textStyle('label', {
           color: entry.heardLines > 0 ? COLORS_CSS.TEXT_PRIMARY : COLORS_CSS.TEXT_DIM,
-          wordWrap: { width: Math.max(60, (rowInnerW - 160) / Math.max(1, uiScale)) },
         }))
       .setOrigin(0, 0.5)
       .setScale(uiScale);
@@ -160,15 +171,19 @@ export function renderBanterBook(
       .setOrigin(1, 0.5)
       .setScale(uiScale);
     objects.push(chip);
+    // The row has room for one line, so a long name gets smaller.
+    fitWidth(label, chip.x - chip.displayWidth - 10 - label.x);
   });
 
   if (opts.expandedKey !== null) {
     const expanded = entries.find((e) => e.key === opts.expandedKey);
     if (expanded) {
-      renderExpandedOverlay(
-        scene, viewport, expanded, uiScale,
-        opts.onToggle, opts.onHearAgain ?? null, objects,
-      );
+      pinToScreen(scene, () => {
+        renderExpandedOverlay(
+          scene, opts.overlay ?? viewport, expanded, uiScale,
+          opts.onToggle, opts.onHearAgain ?? null, objects,
+        );
+      });
     }
   }
 
@@ -231,7 +246,7 @@ function renderExpandedOverlay(
       textStyle('heading', { color: COLORS_CSS.WHISKY_GOLD }))
     .setOrigin(0.5, 0)
     .setScale(uiScale);
-  sink.push(title);
+  sink.push(fitWidth(title, panelW - 72));
 
   // Progress chip under the title — `X of Y heard`.
   const progressChip = scene.add

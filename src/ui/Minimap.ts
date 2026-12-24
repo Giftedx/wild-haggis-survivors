@@ -6,6 +6,7 @@ import { BIOMES } from '../data/biomes';
 import type { BiomeManager } from '../systems/BiomeManager';
 import { fillSmallCircle } from '../utils/smallCircle';
 import { getCameraViewport } from './cameraViewport';
+import { minimapBox } from './hudSpots';
 import {
   resolveMinimapPalette,
   resolveMinimapEdgeWarn,
@@ -45,8 +46,9 @@ export class Minimap {
   private scene: Phaser.Scene;
   private gfx: Phaser.GameObjects.Graphics;
   private bg: Phaser.GameObjects.Rectangle;
-  private readonly SIZE: number;
-  private readonly MARGIN = 12;
+  /** Side of the map. Smaller on a phone, and set again when it is turned. */
+  private SIZE: number;
+  private readonly uiScale: number;
   private readonly DEPTH = 48; // just below HUD
   /**
    * Phase B Biomes — a picture of the biome tints at low alpha, one dot for
@@ -73,13 +75,13 @@ export class Minimap {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     const { uiScale, highContrastUi } = getSettingsManager().load();
+    this.uiScale = uiScale;
     // 150px baseline scaled by uiScale (so a player on uiScale 1.4 gets
     // a 210px minimap, and uiScale 0.8 gets 120px).
-    this.SIZE = Math.round(150 * uiScale);
-
-    const { x: left, y: top, width, height } = this.getUiViewport();
-    const x = Math.max(left + this.SIZE / 2, Math.min(left + width - this.SIZE / 2, left + width - this.MARGIN - this.SIZE / 2));
-    const y = Math.max(top + this.SIZE / 2, Math.min(top + height - this.SIZE / 2, top + height - this.MARGIN - this.SIZE / 2));
+    const box = minimapBox(this.getUiViewport(), uiScale);
+    this.SIZE = box.size;
+    const x = box.x + box.size / 2;
+    const y = box.y + box.size / 2;
 
     // Darker background + stronger border so the minimap stays readable
     // over bright terrain (grass, heather, lava).
@@ -113,10 +115,13 @@ export class Minimap {
   ): void {
     this.gfx.clear();
 
-    const { x: left, y: top, width, height } = this.getUiViewport();
-    const mapX = Math.max(left, Math.min(left + width - this.SIZE, left + width - this.MARGIN - this.SIZE));
-    const mapY = Math.max(top, Math.min(top + height - this.SIZE, top + height - this.MARGIN - this.SIZE));
-    this.bg.setPosition(mapX + this.SIZE / 2, mapY + this.SIZE / 2);
+    const { x: mapX, y: mapY, size } = minimapBox(this.getUiViewport(), this.uiScale);
+    if (size !== this.SIZE) {
+      this.SIZE = size;
+      this.bg.setSize(size, size);
+      this.regions?.setDisplaySize(size, size);
+    }
+    this.bg.setPosition(mapX + size / 2, mapY + size / 2);
     this.regions?.setPosition(mapX, mapY);
     const scaleX = this.SIZE / GAME.WORLD_WIDTH;
     const scaleY = this.SIZE / GAME.WORLD_HEIGHT;

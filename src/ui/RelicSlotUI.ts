@@ -7,7 +7,7 @@
  * drawn by a shared Graphics object that redraws only when the held
  * set changes — hovering doesn't force redraws.
  *
- * Positioned top-right below the minimap. Respects `uiScale`.
+ * Positioned over the minimap (beside it on a low screen). Respects `uiScale`.
  * Destroys on scene restart via the standard reset pass.
  */
 import * as Phaser from 'phaser';
@@ -15,6 +15,7 @@ import type { RelicDef } from '../data/relics';
 import { COLORS, COLORS_CSS } from '../config';
 import { getSettingsManager } from '../core/SettingsManager';
 import { getCameraViewport } from './cameraViewport';
+import { relicSlotRow } from './hudSpots';
 import { textStyle } from './typography';
 import { t } from '../core/i18n';
 
@@ -25,8 +26,6 @@ export interface RelicSlotUIHooks {
 
 const SLOT_COUNT = 3;
 const SLOT_SIZE_PX = 34;
-const SLOT_GAP_PX = 6;
-const MARGIN_PX = 12;
 const DEPTH = 49;
 const TOOLTIP_DEPTH = 100;
 
@@ -100,19 +99,11 @@ export class RelicSlotUI {
 
   private redraw(): void {
     this.gfx.clear();
-    const vp = getCameraViewport(this.scene);
-    const scale = Math.max(0.7, this.uiScale);
-    const size = Math.round(SLOT_SIZE_PX * scale);
-    const gap = Math.round(SLOT_GAP_PX * scale);
-    const margin = Math.round(MARGIN_PX * scale);
-
-    const totalW = SLOT_COUNT * size + (SLOT_COUNT - 1) * gap;
-    const startX = vp.x + vp.width - margin - totalW;
-    const minimapBlock = Math.round(150 * scale) + margin * 2;
-    const y = vp.y + margin + minimapBlock;
+    const row = relicSlotRow(getCameraViewport(this.scene), this.uiScale, SLOT_COUNT);
+    const { y, size } = row;
 
     for (let i = 0; i < SLOT_COUNT; i++) {
-      const x = startX + i * (size + gap);
+      const x = row.x + i * row.stride;
       const view = this.slotViews[i];
       view.bg.setPosition(x, y);
       view.bg.setSize(size, size);

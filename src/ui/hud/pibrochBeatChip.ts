@@ -97,6 +97,16 @@ export function buildPibrochBeatChip(ctx: HudWidgetContext): PibrochBeatChipRefs
  * render — the chip stays presentation-only and never reads from
  * `SettingsManager` directly so unit tests can drive it deterministically.
  */
+/** Moves the whole chip, with its top left corner at (x, y). */
+export function placePibrochBeatChip(refs: PibrochBeatChipRefs, x: number, y: number, scale: number): void {
+  const midY = y + (PIBROCH_CHIP_H / 2) * scale;
+  refs.bg.setPosition(x, y).setScale(scale);
+  refs.reducedLabel.setPosition(x + (PIBROCH_CHIP_W / 2) * scale, midY).setScale(scale);
+  refs.pips.forEach((pip, i) => {
+    pip.setPosition(x + (6 + (i * (PIBROCH_CHIP_W - 12)) / 3) * scale, midY).setScale(scale);
+  });
+}
+
 export function applyPibrochBeatChipState(
   refs: PibrochBeatChipRefs,
   state: {

@@ -2,14 +2,13 @@
  * NodeMapUI — thin Phaser adapter for the Moor Road node-map HUD widget.
  *
  * Geometry + palette live in `nodeMapUiLayout.ts` (unit-tested); this
- * class just translates a layout into Phaser draw calls. Corner-anchored
- * top-right, scales with the live `uiScale` setting, hides when no map
- * is set (between acts).
+ * class just translates a layout into Phaser draw calls. The HUD gives it a
+ * place in its right column (see `hudSpots`). It hides when no map is set
+ * (between acts).
  */
 
 import * as Phaser from 'phaser';
 import { COLORS } from '../config';
-import { getSettingsManager } from '../core/SettingsManager';
 import { t } from '../core/i18n';
 import type { NodeMapState } from '../systems/NodeMapSystem';
 import {
@@ -20,9 +19,8 @@ import {
   computeNodeMapBarLayout,
   nodeMapProgressPosition,
 } from './nodeMapUiLayout';
+import { showRoadMap, type RoadMapPlace } from './hudSpots';
 
-const MARGIN_X = 14;
-const MARGIN_Y = 14;
 const DEPTH = 48;
 
 export class NodeMapUI {
@@ -30,6 +28,7 @@ export class NodeMapUI {
   private readonly bg: Phaser.GameObjects.Rectangle;
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
+  private shown: { map: NodeMapState; currentIndex: number; visited: number } | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -61,29 +60,38 @@ export class NodeMapUI {
   }
 
   /**
-   * Redraw the widget. Pass `null` to hide (between acts / during boss).
+   * What to show. Pass `null` to hide (between acts / during boss). It comes
+   * each frame, so the same road again does nothing.
    */
   update(map: NodeMapState | null, currentIndex: number): void {
     if (!map || map.nodes.length === 0) {
+      if (!this.shown) return;
+      this.shown = null;
+      showRoadMap(this.scene, null);
       this.setVisible(false);
       return;
     }
+    let visited = 0;
+    for (const done of map.visited) if (done) visited++;
+    const { shown } = this;
+    if (shown && shown.map === map && shown.currentIndex === currentIndex && shown.visited === visited) return;
+    this.shown = { map, currentIndex, visited };
+    // The HUD says where, so that the bar is on the screen and clear of the pause button.
+    showRoadMap(this.scene, (place) => this.draw(map, currentIndex, place));
+  }
 
-    const { uiScale } = getSettingsManager().load();
-    const width = this.scene.scale.width;
-    const anchorX = width - MARGIN_X;
-    const anchorY = MARGIN_Y;
-
+  private draw(map: NodeMapState, currentIndex: number, place: RoadMapPlace): number {
+    const { uiScale } = place;
     const layout = computeNodeMapBarLayout(map, currentIndex, {
-      anchorX,
-      anchorY,
+      anchorX: place.right,
+      anchorY: place.top,
       uiScale,
-      expanded: true,
+      expanded: !place.compact,
     });
 
     this.bg
       .setPosition(layout.bgX, layout.bgY)
-      .setDisplaySize(layout.bgW, layout.bgH)
+      .setSize(layout.bgW, layout.bgH)
       .setVisible(true);
 
     const progress = nodeMapProgressPosition(currentIndex, map.nodes.length);
@@ -112,6 +120,7 @@ export class NodeMapUI {
       this.gfx.lineStyle(icon.current ? 2 : 1, strokeColor, strokeAlpha);
       this.gfx.strokeRect(icon.cx - icon.size / 2, icon.cy - icon.size / 2, icon.size, icon.size);
     }
+    return layout.bgH;
   }
 
   setVisible(visible: boolean): void {
@@ -121,6 +130,7 @@ export class NodeMapUI {
   }
 
   destroy(): void {
+    if (this.shown) showRoadMap(this.scene, null);
     this.bg.destroy();
     this.gfx.destroy();
     this.label.destroy();

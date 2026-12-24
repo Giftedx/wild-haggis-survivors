@@ -17,7 +17,8 @@ import type { ISceneContext } from '../core/ISceneContext';
 import { BALANCE } from '../core/BalanceConfig';
 import { fillCirclePool } from './fillCirclePool';
 import { damageNumberStyle } from './damageNumberStyle';
-import { decideEnqueue, toastWrapWidth, toastY } from './toastLayout';
+import { decideEnqueue } from './toastLayout';
+import { noteStyle, placeNote, readHudSpots } from '../ui/hudSpots';
 import { resolveComboDisplay } from './comboDisplay';
 import { resolveComboMilestoneVfx } from './comboMilestoneVfx';
 import {
@@ -105,6 +106,9 @@ export class JuiceSystem {
   private flashRect: Phaser.GameObjects.Rectangle;
   private layoutWidth = 0;
   private comboWrap = 0;
+  private comboFontPx = 0;
+  private comboStacked = false;
+  private comboGrowth = 1;
   private layoutHeight = 0;
 
   // Hit-freeze throttling (engine mutations handled by TimeManager)
@@ -424,7 +428,7 @@ export class JuiceSystem {
 
       // Pulse effect — milestones override with their own scale; default is subtle
       const milestoneVfx = resolveComboMilestoneVfx(this.comboCount);
-      const baseScale = resolveComboDisplay(this.comboCount, this.comboTimer).scale;
+      const baseScale = this.comboScale(resolveComboDisplay(this.comboCount, this.comboTimer).scale);
       if (milestoneVfx) {
         this.scene.tweens.add({
           targets: this.comboText,
@@ -654,17 +658,18 @@ export class JuiceSystem {
 
   /** Render a toast immediately. Caller is responsible for the queue gate. */
   private spawnToastNow(message: string, color: string): void {
-    const { x, y, width } = this.getUiViewport();
+    const view = this.getUiViewport();
+    const { x, y, width } = view;
     this.activeToasts++;
 
-    const wrapW = toastWrapWidth(width);
+    const { fontPx, wrap } = noteStyle(view, 16);
     const toast = this.scene.add.text(x + width + 10, y, message, {
-      fontFamily: 'monospace', fontSize: scaledFontSize(16), color,
+      fontFamily: 'monospace', fontSize: scaledFontSize(fontPx), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
       backgroundColor: '#1a1a2ecc', padding: { x: 10, y: 5 },
-      wordWrap: { width: wrapW },
+      wordWrap: { width: wrap },
     }).setScrollFactor(0).setDepth(85).setOrigin(1, 0);
-    toast.setY(toastY(y, toast.height, this.liveToasts));
+    placeNote(this.scene, toast, view);
     this.liveToasts.push(toast);
 
     // Slide in
@@ -852,16 +857,22 @@ export class JuiceSystem {
   }
 
   private syncComboText(): void {
-    const state = resolveComboDisplay(this.comboCount, this.comboTimer);
-    if (!state.visible) {
+    const state = resolveComboDisplay(this.comboCount, this.comboTimer, this.comboStacked);
+    // A kill can land in the frame that opens the level-up screen.
+    if (!state.visible || this.isModalActive()) {
       this.comboText.setVisible(false);
       setTextColor(this.comboText, state.color);
       return;
     }
     this.comboText.setText(state.text);
     this.comboText.setVisible(true);
-    this.comboText.setScale(state.scale);
+    this.comboText.setScale(this.comboScale(state.scale));
     setTextColor(this.comboText, state.color);
+  }
+
+  /** The words grow with the streak, but less on a phone, where they share the row. */
+  private comboScale(scale: number): number {
+    return 1 + (scale - 1) * this.comboGrowth;
   }
 
   /** Heavy screen shake for boss events. Amplitude scales with motionScale. */
@@ -1047,7 +1058,8 @@ export class JuiceSystem {
   }
 
   private refreshFixedLayout(): void {
-    const { x, y, width, height, zoom } = this.getUiViewport();
+    const view = this.getUiViewport();
+    const { x, y, width, height } = view;
     const sizeChanged = width !== this.layoutWidth || height !== this.layoutHeight;
     this.layoutWidth = width;
     this.layoutHeight = height;
@@ -1055,14 +1067,25 @@ export class JuiceSystem {
     this.flashRect.setPosition(x + width / 2, y + height / 2);
     this.flashRect.width = width;
     this.flashRect.height = height;
-    this.comboText.setPosition(x + width / 2, y + Math.max(height * 0.2, 128 / Math.max(0.001, zoom)));
+    const { streak } = readHudSpots(this.scene, view);
+    this.comboStacked = streak.stacked;
+    this.comboGrowth = streak.growth;
+    this.comboText.setOrigin(streak.origin, streak.origin === 1 ? 0 : 0.5);
+    this.comboText.setPosition(streak.x, streak.y);
     // P1.8 — clamp combo text to viewport width (was clipping both edges
     // of "63x streak · +30% wallop" on 390-px iPhones). Wrap kicks in on
     // mobile, the line keeps growing on desktop.
     // Only on a new width: Phaser writes a text again each time its style is set.
     const wrap = Math.max(220, width - 24);
-    if (wrap !== this.comboWrap) this.comboText.setStyle({ wordWrap: { width: wrap } });
+    if (wrap !== this.comboWrap || streak.fontPx !== this.comboFontPx) {
+      this.comboText.setStyle({
+        wordWrap: { width: wrap },
+        fontSize: `${streak.fontPx}px`,
+        align: streak.stacked ? 'right' : 'center',
+      });
+    }
     this.comboWrap = wrap;
+    this.comboFontPx = streak.fontPx;
     this.vignette.setPosition(x, y);
     if (sizeChanged) this.drawVignette();
   }
