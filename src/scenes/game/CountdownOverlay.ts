@@ -51,10 +51,13 @@ export function showCountdown(
       stroke: '#000',
       strokeThickness: 6,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(1000).setScale(0.5).setAlpha(0);
+    // The words swell to 1.5 times their size, and a phone is narrower than that.
+    const fit = Math.min(1, (width - 16) / (text.width * 1.5));
+    text.setScale(0.5 * fit);
 
     scene.tweens.add({
       targets: text,
-      scale: isFinal ? 1.2 : 1,
+      scale: (isFinal ? 1.2 : 1) * fit,
       alpha: 1,
       duration: 200,
       ease: 'Back.easeOut',
@@ -62,7 +65,7 @@ export function showCountdown(
         scene.tweens.add({
           targets: text,
           alpha: 0,
-          scale: 1.5,
+          scale: 1.5 * fit,
           duration: isFinal ? 400 : 250,
           delay: isFinal ? 300 : 200,
           onComplete: () => {

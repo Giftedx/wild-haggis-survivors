@@ -69,6 +69,8 @@ const countLeaps = (page) => page.evaluate(() => {
   sim.events.push = function (...e) { for (const x of e) if (x.t === 'leap') window.leaps++; return push.apply(this, e); };
 });
 const leaps = (page) => page.evaluate(() => window.leaps);
+/** The game reads a gamepad once a picture, and without a graphics card one can take a third of a second. */
+const twoPictures = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
 /** A gamepad that isn't there. `pad.buttons[0].pressed = true` presses A. */
 const plugIn = (page) => page.evaluate(() => {
   window.pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -157,11 +159,12 @@ await check('the A that shuts the pause sheet does not leap as well', async (pag
   await button(page, 0, true);
   await page.waitForFunction(() => brae.state === 'play');
   await page.waitForTimeout(400);
+  await twoPictures(page);
   const early = await leaps(page);
   await button(page, 0, false);
-  await page.waitForTimeout(200);
+  await twoPictures(page);
   await button(page, 0, true);
-  await page.waitForTimeout(300);
+  await twoPictures(page);
   return early === 0 && await leaps(page) === 1;
 });
 await check('a key can be changed after a click somewhere else on the sheet', async (page) => {

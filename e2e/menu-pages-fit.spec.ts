@@ -36,7 +36,7 @@ async function open(page: Page, key: string, settings: object = {}): Promise<voi
 }
 
 const SIZES = [[1366, 640, 1], [1280, 720, 1], [390, 760, 1], [390, 760, 1.4], [1366, 640, 1.4]] as const;
-for (const key of ['Settings', 'SettingsInput', 'Shop', 'MetaShop']) {
+for (const key of ['Settings', 'SettingsInput', 'Shop', 'MetaShop', 'Chronicle', 'Deeds', 'Almanac', 'Curse']) {
   for (const [width, height, uiScale] of SIZES) {
     test(`${key} at ${width} x ${height}, text x${uiScale}: nothing overlaps, is cut off or is out of reach`, async ({ page }) => {
       await page.setViewportSize({ width, height });
@@ -53,12 +53,15 @@ for (const key of ['Settings', 'SettingsInput', 'Shop', 'MetaShop']) {
           .filter((o) => (o.type === 'Text' && o.text.trim() !== '') || (o.type === 'Rectangle' && o.input?.enabled))
           .map((o) => ({ type: o.type, name: o.type === 'Text' ? o.text.slice(0, 30) : 'control', box: o.getBounds() }));
         const at = (b: Box) => `${Math.round(b.left)},${Math.round(b.top)}`;
+        const holds = (out: Box, b: Box) => out.left <= b.left && out.right >= b.right && out.top <= b.top && out.bottom >= b.bottom;
         const problems: string[] = [];
         parts.forEach((a, i) => {
           if (a.box.left < -1 || a.box.right > w + 1) problems.push(`off the side: ${a.name} ${at(a.box)}`);
           if (a.box.bottom - scrollY > h - (bar?.displayHeight ?? 0) + 1) problems.push(`out of reach: ${a.name} ${at(a.box)}`);
           for (const b of parts.slice(i + 1)) {
             if (a.type !== b.type) continue;
+            // A curse tile is a control with its own button in it.
+            if (a.type === 'Rectangle' && holds(a.box, b.box)) continue;
             const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
             const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
             if (across > 4 && down > 4) problems.push(`overlap: ${a.name} ${at(a.box)} / ${b.name} ${at(b.box)}`);

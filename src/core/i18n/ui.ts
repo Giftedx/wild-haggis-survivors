@@ -1134,6 +1134,7 @@ export const ui = {
   hud: {
     combo: '{count}× streak{bonus}',
     combo_bonus: ' · +{pct}% wallop',
+    combo_bonus_stacked: '\n+{pct}% wallop',
     level_fmt: 'Lv {level}',
     wave_objective: 'Wave {wave}  •  {goal}',
     /** H1 speedrun split toast fired on boss kills when the timer is on. */
@@ -1150,6 +1151,7 @@ export const ui = {
     /** P1.8 — compact mobile single-line variant. Used below 600 px so
      *  the right-aligned readout stays one line clear of the dash row. */
     kills_enemies_compact: 'K:{kills} · E:{count}{suffix}',
+    kills_enemies_stacked: 'K:{kills}\nE:{count}{suffix}',
     enemies_capped_suffix: ' MAX!',
     dash_label: 'Dash ',
     dash_ready: 'ready',

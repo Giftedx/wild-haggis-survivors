@@ -65,6 +65,47 @@ export function actIntermissionCardStartX(
   return (viewportWidth - totalW) / 2 + cardW / 2;
 }
 
+export interface ActIntermissionCardGrid {
+  cardW: number;
+  cardH: number;
+  gap: number;
+  /** One above the other, not side by side. */
+  stacked: boolean;
+  /** Middle of the first card. */
+  startX: number;
+  startY: number;
+}
+
+/** Side by side while each card is wide enough for its words, else one above the other. */
+export function actIntermissionCardGrid(
+  width: number,
+  height: number,
+  cardCount: number,
+  uiScale: number,
+): ActIntermissionCardGrid {
+  const sideBySideW = Math.floor((width - 64) / cardCount - 24);
+  if (sideBySideW < 150 * Math.max(1, uiScale) && height > width) {
+    const gap = 12;
+    const cardW = Math.min(440, width - 24);
+    const header = 120 * uiScale;
+    const cardH = Math.floor(Math.min(124 * uiScale, (height - header - 12 - gap * cardCount) / cardCount));
+    const total = cardH * cardCount + gap * (cardCount - 1);
+    const top = Math.max(header, (height - total) / 2);
+    return { cardW, cardH, gap, stacked: true, startX: width / 2, startY: top + cardH / 2 };
+  }
+  const cardW = Math.min(240, Math.max(100, sideBySideW));
+  const gap = Math.min(32, Math.max(8, Math.floor((width - cardCount * cardW) / (cardCount + 1))));
+  return {
+    cardW,
+    // 0.95 leaves little empty room below the two-line description.
+    cardH: Math.round(cardW * 0.95),
+    gap,
+    stacked: false,
+    startX: actIntermissionCardStartX(width, cardCount, cardW, gap),
+    startY: height / 2 + Math.round(40 * uiScale),
+  };
+}
+
 /**
  * Map a keyboard keydown `e.key` value to the route index the
  * ActIntermissionScene should select. Supports `1`, `2`, `3` shortcut

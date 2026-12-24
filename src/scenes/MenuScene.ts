@@ -139,7 +139,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const title = this.add
-      .text(width / 2, 146, t('ui.menu.title'),
+      .text(width / 2, 141, t('ui.menu.title'),
         textStyle('display', { color: COLORS_CSS.WHISKY_GOLD, align: 'center' }),
       )
       .setOrigin(0.5)
@@ -150,7 +150,7 @@ export class MenuScene extends Phaser.Scene {
     this.tweens.add({
       targets: title,
       alpha: 1,
-      y: { from: 150, to: 146 },
+      y: { from: 145, to: 141 },
       duration: 700,
       ease: 'Power2',
     });

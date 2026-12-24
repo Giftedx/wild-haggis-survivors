@@ -23,6 +23,10 @@
  * front-and-centre, and a returning haggis pal beside the bookshelf.
  */
 
+/** The board with the action buttons, at the right edge of a wide screen. */
+export const CROFT_ACTION_BOARD_W = 188;
+export const CROFT_ACTION_BOARD_MARGIN = 10;
+
 export interface CroftLayoutInput {
   uiScale: number;
   width: number;
@@ -164,7 +168,7 @@ export function layoutCroft(input: CroftLayoutInput): CroftLayout {
     photoWall: {
       x: width * 0.655,
       y: height * 0.205,
-      w: width * 0.17,
+      w: Math.min(width * 0.17, width * 0.345 - CROFT_ACTION_BOARD_W - CROFT_ACTION_BOARD_MARGIN - 12),
       h: height * 0.255,
     },
     // Drove silhouettes along the window sill on the left wall.

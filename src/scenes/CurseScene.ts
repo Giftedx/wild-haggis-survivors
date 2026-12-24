@@ -156,7 +156,7 @@ export class CurseScene extends Phaser.Scene {
     // curse. Surfaced here as a quiet secondary-tier link so first-run
     // players see the existing curse flow first, with the deck as an
     // adjacent option rather than a competing modal.
-    const sporranLinkY = height - 70;
+    const sporranLinkY = height - 80;
     const { rect: sporranBtn, label: sporranLabel } = createGameButton(this, {
       x: width / 2, y: sporranLinkY, width: Math.min(280, (width - 24) / uiScale), height: 36,
       label: t('sporran.draw_link'), tier: 'secondary', fontSize: '15px', uiScale,
@@ -171,7 +171,7 @@ export class CurseScene extends Phaser.Scene {
     // Sub-line under the link explaining what the deck does. Quiet,
     // hearth-warm — this is an *option*, not a CTA.
     const sporranDesc = this.add
-      .text(width / 2, sporranLinkY + Math.round(24 * uiScale), t('sporran.draw_link_desc'),
+      .text(width / 2, sporranLinkY + Math.round(27 * uiScale), t('sporran.draw_link_desc'),
         textStyle('small', {
           color: COLORS_CSS.COOL_GREY,
           align: 'center',

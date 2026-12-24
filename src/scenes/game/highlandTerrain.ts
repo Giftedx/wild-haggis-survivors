@@ -11,6 +11,7 @@
 import * as Phaser from 'phaser';
 import { GAME, COLORS } from '../../config';
 import { TWEEN_INFINITE_BREATHE } from '../../utils/tweenPresets';
+import { StillDrawing } from '../../utils/viewCull';
 
 export function createHighlandTerrain(scene: Phaser.Scene): void {
   // Parallax sky layer — scrolls at 10% of camera speed
@@ -43,7 +44,7 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
   // Depth stack:
   //  -10 sky, -5 mountains, -4 terrain graphics, -3 deco sprites,
   //  -2 entity shadows, 0+ entities & projectiles, HUD at 50+
-  const gfx = scene.add.graphics().setDepth(-4);
+  const gfx = new StillDrawing(scene.add.graphics().setDepth(-4));
   const W = GAME.WORLD_WIDTH;
   const H = GAME.WORLD_HEIGHT;
 

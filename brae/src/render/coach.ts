@@ -7,7 +7,8 @@ function side(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;
-  const g = c.getContext('2d')!;
+  // Working on the graphics card makes the page wait for it to start up.
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#f5f0e2';
   g.fillRect(0, 0, 1024, 256);
   g.fillStyle = '#b3123f';

@@ -4,7 +4,9 @@ import { getSettingsManager } from '../core/SettingsManager';
 import { Enemy } from '../entities/Enemy';
 import { BIOMES } from '../data/biomes';
 import type { BiomeManager } from '../systems/BiomeManager';
+import { fillSmallCircle } from '../utils/smallCircle';
 import { getCameraViewport } from './cameraViewport';
+import { minimapBox } from './hudSpots';
 import {
   resolveMinimapPalette,
   resolveMinimapEdgeWarn,
@@ -25,6 +27,8 @@ import {
   MINIMAP_WARN_STROKE,
 } from './minimapPalette';
 
+const REGIONS_KEY = 'minimap_regions';
+
 /**
  * Minimap — small corner radar showing player position, enemy clusters,
  * boss markers, and world bounds. Helps spatial awareness.
@@ -42,15 +46,17 @@ export class Minimap {
   private scene: Phaser.Scene;
   private gfx: Phaser.GameObjects.Graphics;
   private bg: Phaser.GameObjects.Rectangle;
-  private readonly SIZE: number;
-  private readonly MARGIN = 12;
+  /** Side of the map. Smaller on a phone, and set again when it is turned. */
+  private SIZE: number;
+  private readonly uiScale: number;
   private readonly DEPTH = 48; // just below HUD
   /**
-   * Phase B Biomes — when set, the minimap fills each grid cell with the
-   * biome tint at low alpha before drawing dots. Refreshed on reseed by
-   * calling setBiomeManager again from GameScene.
+   * Phase B Biomes — a picture of the biome tints at low alpha, one dot for
+   * each grid cell, under everything else on the map. Painted once, not once
+   * a frame: there are 2,304 cells. Painted again on reseed, when GameScene
+   * calls setBiomeManager again.
    */
-  private biomeManager: BiomeManager | null = null;
+  private regions: Phaser.GameObjects.Image | null = null;
   /**
    * The Moor Remembers — dim slate pixels at every loaded Cairn-of-Echoes
    * coord. Assigned per-frame from `CairnOfEchoesScheduler.getMinimapMarkers()`
@@ -69,13 +75,13 @@ export class Minimap {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     const { uiScale, highContrastUi } = getSettingsManager().load();
+    this.uiScale = uiScale;
     // 150px baseline scaled by uiScale (so a player on uiScale 1.4 gets
     // a 210px minimap, and uiScale 0.8 gets 120px).
-    this.SIZE = Math.round(150 * uiScale);
-
-    const { x: left, y: top, width, height } = this.getUiViewport();
-    const x = Math.max(left + this.SIZE / 2, Math.min(left + width - this.SIZE / 2, left + width - this.MARGIN - this.SIZE / 2));
-    const y = Math.max(top + this.SIZE / 2, Math.min(top + height - this.SIZE / 2, top + height - this.MARGIN - this.SIZE / 2));
+    const box = minimapBox(this.getUiViewport(), uiScale);
+    this.SIZE = box.size;
+    const x = box.x + box.size / 2;
+    const y = box.y + box.size / 2;
 
     // Darker background + stronger border so the minimap stays readable
     // over bright terrain (grass, heather, lava).
@@ -109,26 +115,16 @@ export class Minimap {
   ): void {
     this.gfx.clear();
 
-    const { x: left, y: top, width, height } = this.getUiViewport();
-    const mapX = Math.max(left, Math.min(left + width - this.SIZE, left + width - this.MARGIN - this.SIZE));
-    const mapY = Math.max(top, Math.min(top + height - this.SIZE, top + height - this.MARGIN - this.SIZE));
-    this.bg.setPosition(mapX + this.SIZE / 2, mapY + this.SIZE / 2);
+    const { x: mapX, y: mapY, size } = minimapBox(this.getUiViewport(), this.uiScale);
+    if (size !== this.SIZE) {
+      this.SIZE = size;
+      this.bg.setSize(size, size);
+      this.regions?.setDisplaySize(size, size);
+    }
+    this.bg.setPosition(mapX + size / 2, mapY + size / 2);
+    this.regions?.setPosition(mapX, mapY);
     const scaleX = this.SIZE / GAME.WORLD_WIDTH;
     const scaleY = this.SIZE / GAME.WORLD_HEIGHT;
-
-    // Phase B Biomes — tint each grid cell with the biome colour at low
-    // alpha so the player can read the world's regions at a glance.
-    // Drawn before everything else so dots sit on top.
-    if (this.biomeManager) {
-      const res = this.biomeManager.getGridResolution();
-      const cellW = this.SIZE / res;
-      const cellH = this.SIZE / res;
-      this.biomeManager.forEachCell((gx, gy, biome) => {
-        const tint = BIOMES[biome].tint;
-        this.gfx.fillStyle(tint, 0.35);
-        this.gfx.fillRect(mapX + gx * cellW, mapY + gy * cellH, cellW + 0.5, cellH + 0.5);
-      });
-    }
 
     // Cairn-of-Echoes (The Moor Remembers spec 2026-05-22) — state-tinted
     // pixels at every past-self death coord. Drawn below the enemy /
@@ -174,13 +170,13 @@ export class Minimap {
         const affixTint = e.getEliteAffixIndicatorTint();
         const inner = affixTint ?? MINIMAP_ELITE_INNER_FALLBACK;
         this.gfx.fillStyle(MINIMAP_ELITE_RING_FILL, 0.6);
-        this.gfx.fillCircle(dx, dy, 3);
+        fillSmallCircle(this.gfx, dx, dy, 3);
         this.gfx.fillStyle(inner, 1);
-        this.gfx.fillCircle(dx, dy, 2.2);
+        fillSmallCircle(this.gfx, dx, dy, 2.2);
       } else {
         // Regular: dim red dot, slightly bigger.
         this.gfx.fillStyle(MINIMAP_ENEMY_FILL, MINIMAP_ENEMY_ALPHA);
-        this.gfx.fillCircle(dx, dy, 1.4);
+        fillSmallCircle(this.gfx, dx, dy, 1.4);
       }
     }
 
@@ -234,7 +230,7 @@ export class Minimap {
       this.gfx.fillTriangle(cx, cy - 4, cx + 3, cy, cx, cy + 4);
       this.gfx.fillTriangle(cx, cy - 4, cx - 3, cy, cx, cy + 4);
       this.gfx.fillStyle(MINIMAP_CLOOTIE_INNER, 1);
-      this.gfx.fillCircle(cx, cy, 1.4);
+      fillSmallCircle(this.gfx, cx, cy, 1.4);
     }
 
     // Relic pickup pins — coloured diamonds, one per live pickup. Only
@@ -301,10 +297,31 @@ export class Minimap {
    * Pass null to disable the tint (test scenes / minimap variants).
    */
   setBiomeManager(mgr: BiomeManager | null): void {
-    this.biomeManager = mgr;
+    this.regions?.destroy();
+    this.regions = null;
+    if (!mgr) return;
+    const { textures } = this.scene;
+    const res = mgr.getGridResolution();
+    // The scene runs again with the same textures, so the last run's picture may still be here.
+    if (textures.exists(REGIONS_KEY)) textures.remove(REGIONS_KEY);
+    const picture = textures.createCanvas(REGIONS_KEY, res, res);
+    if (!picture) return;
+    const ctx = picture.getContext();
+    mgr.forEachCell((gx, gy, biome) => {
+      ctx.fillStyle = `#${BIOMES[biome].tint.toString(16).padStart(6, '0')}`;
+      ctx.fillRect(gx, gy, 1, 1);
+    });
+    picture.refresh();
+    this.regions = this.scene.add.image(this.bg.x - this.SIZE / 2, this.bg.y - this.SIZE / 2, REGIONS_KEY)
+      .setOrigin(0)
+      .setDisplaySize(this.SIZE, this.SIZE)
+      .setAlpha(0.35)
+      .setScrollFactor(0)
+      .setDepth(this.DEPTH + 0.5);
   }
 
   destroy(): void {
+    this.regions?.destroy();
     this.bg.destroy();
     this.gfx.destroy();
   }

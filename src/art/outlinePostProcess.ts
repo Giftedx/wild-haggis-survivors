@@ -8,6 +8,7 @@
  * and no outline has shown since. The look that players know is kept here.
  */
 import type * as Phaser from 'phaser';
+import { memoryCanvas } from './memoryCanvas';
 
 /** Eight outline copies and the sprite itself, all on the centre. */
 const COPIES = 9;
@@ -27,15 +28,12 @@ export function applyOutline(
   height: number,
 ): void {
   const source = scene.textures.get(textureKey).getSourceImage() as HTMLCanvasElement;
-  const canvas = document.createElement('canvas');
-  canvas.width = width + 2;
-  canvas.height = height + 2;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = memoryCanvas(width + 2, height + 2);
   for (let i = 0; i < COPIES; i++) ctx.drawImage(source, 1, 1);
 
   // addCanvas rejects duplicate keys, so remove the original first.
   scene.textures.remove(textureKey);
-  scene.textures.addCanvas(textureKey, canvas);
+  scene.textures.addCanvas(textureKey, ctx.canvas);
 }
 
 /**

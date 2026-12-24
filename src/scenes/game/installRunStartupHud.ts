@@ -54,6 +54,7 @@ import { installRunIntroFx } from './installRunIntroFx';
 import { FilmGrainOverlay } from './FilmGrainOverlay';
 import { installClipRecorder } from './installClipRecorder';
 import { showCountdown } from './CountdownOverlay';
+import { pushRunHud } from './runFrameTick';
 import { wireMantleTier } from './wireMantleTier';
 import { finalizeResumeStartup } from '../../core/GameSessionLifecycle';
 
@@ -233,6 +234,7 @@ export function installRunStartupHud(
       scene.launchActIntermission(act);
     }
   };
+  pushRunHud(scene, 0);
   showCountdown(scene, scene.timeManager, scene.updateTickers, () => scene.getUiViewport(), startFtue);
 
   // Wire kill count → mantle tier. Pre-seeds from current killCount so

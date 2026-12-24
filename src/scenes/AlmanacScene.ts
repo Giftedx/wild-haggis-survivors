@@ -4,9 +4,10 @@ import { t } from '../core/i18n';
 import { audio } from '../systems/AudioSystem';
 import { getSettingsManager } from '../core/SettingsManager';
 import { textStyle } from '../ui/typography';
-import { createBackButton } from './createBackButton';
+import { fitWidth, installMenuScroll, isTightLayout, NARROW_SCREEN_PX } from '../ui/smallScreen';
+import { createBackButtonWithLabel } from './createBackButton';
 import { addSceneFadeIn, addAmberHeaderWash, addSceneBackdrop } from './sceneFade';
-import { sceneHeaderTextStyle, sceneSubtitleTextStyle } from './sceneHeaderStyle';
+import { addPageHeader } from './pageHeader';
 import { stopAmbientWindOnShutdown } from './stopAmbientWindOnShutdown';
 import {
   ALMANAC_TAB_KEYS,
@@ -16,13 +17,13 @@ import {
   type AlmanacTabKey,
 } from './almanac/tabNavigation';
 import { buildBeastiesEntries } from './almanac/buildBeastiesEntries';
-import { renderBeastiesBook, type BeastiesBookHandle } from './almanac/BeastiesBook';
+import { beastiesBookHeight, renderBeastiesBook, type BeastiesBookHandle } from './almanac/BeastiesBook';
 import { buildWeysEntries } from './almanac/buildWeysEntries';
-import { renderWeysBook, type WeysBookHandle } from './almanac/WeysBook';
+import { renderWeysBook, weysBookHeight, type WeysBookHandle } from './almanac/WeysBook';
 import { buildFindsEntries } from './almanac/buildFindsEntries';
-import { renderFindsBook, type FindsBookHandle } from './almanac/FindsBook';
+import { findsBookHeight, renderFindsBook, type FindsBookHandle } from './almanac/FindsBook';
 import { buildBanterEntries } from './almanac/buildBanterEntries';
-import { renderBanterBook, type BanterBookHandle } from './almanac/BanterBook';
+import { banterBookHeight, renderBanterBook, type BanterBookHandle } from './almanac/BanterBook';
 import { closeExpanded, createExpandState, toggleExpanded, type ExpandState } from './almanac/expandState';
 import { resolveAlmanacEnterToggle, resolveAlmanacEsc } from './almanac/keyboardNav';
 import { bumpAlmanacVisit, flushBeastieKills, loadSave } from '../utils/save';
@@ -82,6 +83,8 @@ export class AlmanacScene extends Phaser.Scene {
   private almanacTabHitRects: Phaser.GameObjects.Rectangle[] = [];
   private almanacBodyNavRect: Phaser.GameObjects.Rectangle | null = null;
   private almanacBackRect: Phaser.GameObjects.Rectangle | null = null;
+  private almanacBackLabel: Phaser.GameObjects.Text | null = null;
+  private almanacTabY = 108;
   private almanacLayoutWidth = 800;
   private almanacLayoutHeight = 600;
   private almanacLayoutUiScale = 1;
@@ -107,6 +110,7 @@ export class AlmanacScene extends Phaser.Scene {
     this.almanacTabHitRects = [];
     this.almanacBodyNavRect = null;
     this.almanacBackRect = null;
+    this.almanacBackLabel = null;
   }
 
   create(): void {
@@ -128,31 +132,32 @@ export class AlmanacScene extends Phaser.Scene {
     addSceneFadeIn(this);
 
     // ── Header ──
-    this.add
-      .text(width / 2, 36, t('ui.almanac.title'),
-        sceneHeaderTextStyle(highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD))
-      .setOrigin(0.5)
-      .setScale(uiScale);
-
-    this.add
-      .text(width / 2, 70, t('ui.almanac.subtitle'),
-        sceneSubtitleTextStyle(COLORS_CSS.TEXT_SUBTITLE, width))
-      .setOrigin(0.5)
-      .setScale(uiScale);
+    const tight = isTightLayout(width, height, uiScale);
+    const headerBottom = addPageHeader(this, {
+      title: t('ui.almanac.title'),
+      titleColor: highContrastUi ? '#ffe08a' : COLORS_CSS.WHISKY_GOLD,
+      subtitle: t('ui.almanac.subtitle'),
+      subtitleColor: COLORS_CSS.TEXT_SUBTITLE,
+      width, uiScale, tight,
+    });
 
     // ── Tab bar ──
+    this.almanacTabY = tight ? headerBottom + 26 : 108;
     this.renderTabBar(width, uiScale);
+
+    // ── Back button ── (the active book puts it below itself)
+    const back = createBackButtonWithLabel(this, {
+      x: width / 2, y: height - 32, width: 200, height: 38,
+      label: t('ui.almanac.back'), fontSize: '15px', uiScale,
+    });
+    this.almanacBackRect = back.rect;
+    this.almanacBackLabel = back.label;
+    back.rect.on('pointerdown', () => this.almanacGoBack());
 
     // ── Active book body ──
     this.renderActiveBook(width, height, uiScale);
 
-    // ── Back button + keyboard navigation ──
-    const backBtn = createBackButton(this, {
-      x: width / 2, y: height - 32, width: 200, height: 38,
-      label: t('ui.almanac.back'), fontSize: '15px', uiScale,
-    });
-    this.almanacBackRect = backBtn;
-    backBtn.on('pointerdown', () => this.almanacGoBack());
+    // ── Keyboard navigation ──
 
     // Esc is overloaded via resolveAlmanacEsc: if an entry is expanded
     // on the active tab, close it; otherwise exit. Lets keyboard users
@@ -335,10 +340,10 @@ export class AlmanacScene extends Phaser.Scene {
     this.almanacTabHitRects = [];
 
     const tabCount = ALMANAC_TAB_KEYS.length;
-    const barY = 108;
+    const barY = this.almanacTabY;
     const barHeight = 32;
-    const gutter = 8;
-    const horizontalMargin = 40;
+    const gutter = width < NARROW_SCREEN_PX ? 6 : 8;
+    const horizontalMargin = width < NARROW_SCREEN_PX ? 16 : 40;
     const tabWidth = (width - horizontalMargin * 2 - gutter * (tabCount - 1)) / tabCount;
 
     ALMANAC_TAB_KEYS.forEach((key, i) => {
@@ -369,6 +374,7 @@ export class AlmanacScene extends Phaser.Scene {
           }))
         .setOrigin(0.5)
         .setScale(uiScale);
+      fitWidth(label, tabWidth - 6);
       this.tabObjects.push(label);
     });
   }
@@ -383,33 +389,39 @@ export class AlmanacScene extends Phaser.Scene {
     this.bodyObjects = [];
     this.almanacBodyNavRect = null;
 
-    const bodyTop = 140;
-    const bodyBottom = height - 72;
-    const bodyHeight = Math.max(1, bodyBottom - bodyTop);
-    const bodyMargin = 24;
-    const viewport = {
-      x: bodyMargin,
-      y: bodyTop,
-      width: width - bodyMargin * 2,
-      height: bodyHeight,
+    const bodyTop = this.almanacTabY + 32;
+    const bodyMargin = width < NARROW_SCREEN_PX ? 12 : 24;
+    const bodyWidth = width - bodyMargin * 2;
+    // The book fills the screen. One that needs more room than that gets it,
+    // and the page scrolls. An opened entry then has the whole screen.
+    const place = (needed: number) => {
+      const room = height - 72 - bodyTop;
+      const viewport = { x: bodyMargin, y: bodyTop, width: bodyWidth, height: Math.max(room, needed) };
+      const overlay = needed > room ? { x: 0, y: 0, width, height } : viewport;
+      this.almanacBodyNavRect = this.add
+        .rectangle(
+          viewport.x + viewport.width / 2,
+          viewport.y + viewport.height / 2,
+          viewport.width,
+          viewport.height,
+          0x000000,
+          0,
+        )
+        .setDepth(-8);
+      this.bodyObjects.push(this.almanacBodyNavRect);
+      const backY = bodyTop + viewport.height + 40;
+      this.almanacBackRect?.setY(backY);
+      this.almanacBackLabel?.setY(backY);
+      installMenuScroll(this, { contentBottom: backY + 32 });
+      return { viewport, overlay };
     };
-
-    this.almanacBodyNavRect = this.add
-      .rectangle(
-        viewport.x + viewport.width / 2,
-        viewport.y + viewport.height / 2,
-        viewport.width,
-        viewport.height,
-        0x000000,
-        0,
-      )
-      .setDepth(-8);
-    this.bodyObjects.push(this.almanacBodyNavRect);
 
     if (this.activeTab === 'beasties') {
       const entries = buildBeastiesEntries(loadSave().discoveryLog);
       const tab: AlmanacTabKey = 'beasties';
+      const { viewport, overlay } = place(beastiesBookHeight(entries.length, bodyWidth, uiScale));
       this.activeBookHandle = renderBeastiesBook(this, viewport, entries, uiScale, {
+        overlay,
         expandedKey: this.expandStates[tab].expandedKey,
         onToggle: (key) => {
           this.expandStates[tab] = toggleExpanded(this.expandStates[tab], key);
@@ -427,7 +439,9 @@ export class AlmanacScene extends Phaser.Scene {
     if (this.activeTab === 'weys') {
       const entries = buildWeysEntries(loadSave().discoveryLog);
       const tab: AlmanacTabKey = 'weys';
+      const { viewport, overlay } = place(weysBookHeight(uiScale));
       this.activeBookHandle = renderWeysBook(this, viewport, entries, uiScale, {
+        overlay,
         expandedKey: this.expandStates[tab].expandedKey,
         onToggle: (key) => {
           this.expandStates[tab] = toggleExpanded(this.expandStates[tab], key);
@@ -450,7 +464,9 @@ export class AlmanacScene extends Phaser.Scene {
         mainSave.fieldNotesLifetime ?? 0,
       );
       const tab: AlmanacTabKey = 'finds';
+      const { viewport, overlay } = place(findsBookHeight(entries.length, bodyWidth, uiScale));
       this.activeBookHandle = renderFindsBook(this, viewport, entries, uiScale, {
+        overlay,
         expandedKey: this.expandStates[tab].expandedKey,
         onToggle: (key) => {
           this.expandStates[tab] = toggleExpanded(this.expandStates[tab], key);
@@ -468,7 +484,9 @@ export class AlmanacScene extends Phaser.Scene {
     if (this.activeTab === 'banter') {
       const entries = buildBanterEntries(loadSave().discoveryLog);
       const tab: AlmanacTabKey = 'banter';
+      const { viewport, overlay } = place(banterBookHeight(entries.length, uiScale));
       this.activeBookHandle = renderBanterBook(this, viewport, entries, uiScale, {
+        overlay,
         expandedKey: this.expandStates[tab].expandedKey,
         onToggle: (key) => {
           this.expandStates[tab] = toggleExpanded(this.expandStates[tab], key);
@@ -504,9 +522,12 @@ export class AlmanacScene extends Phaser.Scene {
     const { uiScale } = getSettingsManager().load();
     const toast = this.add
       .text(width / 2, height - 72, resolved,
-        textStyle('label', { color: COLORS_CSS.WHISKY_GOLD, align: 'center' }))
+        textStyle('label', {
+          color: COLORS_CSS.WHISKY_GOLD, align: 'center', wordWrap: { width: (width - 40) / Math.max(1, uiScale) },
+        }))
       .setOrigin(0.5, 1)
       .setScale(uiScale)
+      .setScrollFactor(0)
       .setAlpha(0);
     this.activeRehearsal = toast;
     this.tweens.add({

@@ -60,12 +60,14 @@ export function createRouteCard(opts: RouteCardOpts): RouteCardResult {
     .setOrigin(0.5, 0)
     .setScale(uiScale);
 
+  // In the middle of the card, or lower when the heading takes two lines.
   const body = scene.add
-    .text(x, y, t(route.descKey),
+    .text(x, 0, t(route.descKey),
       textStyle('label', { color: COLORS_CSS.COOL_GREY, wordWrap: { width: (w - 24) / scaleDiv }, align: 'center' }),
     )
-    .setOrigin(0.5)
+    .setOrigin(0.5, 0)
     .setScale(uiScale);
+  body.setY(Math.max(y - body.displayHeight / 2, heading.y + heading.displayHeight + 8));
 
   const badge = scene.add
     .text(x - w / 2 + Math.round(12 * uiScale), y - h / 2 + Math.round(10 * uiScale), `${shortcut}`,

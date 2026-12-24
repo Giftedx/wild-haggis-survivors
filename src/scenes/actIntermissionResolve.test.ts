@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actIntermissionCardGrid,
   actIntermissionCardStartX,
   actIntermissionShortcutIndex,
   applyRouteModifierDeltas,
@@ -16,6 +17,31 @@ import { defaultModifiers } from '../core/RunModifiers';
  * Verifies the contract the scene depends on so refactors can't silently
  * change the saved RoutePick shape.
  */
+describe('actIntermissionCardGrid', () => {
+  // On a phone the three cards were 100 wide, with their words on each other.
+  it.each([
+    ['phone', 390, 844, 1], ['small phone', 320, 568, 1], ['phone, large words', 390, 760, 1.4],
+  ])('stacks wide cards on a %s, all on the screen', (_name, width, height, uiScale) => {
+    const grid = actIntermissionCardGrid(width, height, 3, uiScale);
+    expect(grid.stacked).toBe(true);
+    expect(grid.cardW).toBeGreaterThan(width * 0.85);
+    expect(grid.startX - grid.cardW / 2).toBeGreaterThanOrEqual(0);
+    const top = grid.startY - grid.cardH / 2;
+    expect(top).toBeGreaterThanOrEqual(120 * uiScale);
+    expect(top + 3 * grid.cardH + 2 * grid.gap).toBeLessThanOrEqual(height);
+  });
+
+  it.each([
+    ['laptop', 1440, 900], ['tablet', 820, 1180], ['phone sideways', 844, 390],
+  ])('puts the cards side by side on a %s', (_name, width, height) => {
+    const grid = actIntermissionCardGrid(width, height, 3, 1);
+    expect(grid.stacked).toBe(false);
+    expect(grid.startX - grid.cardW / 2).toBeGreaterThanOrEqual(0);
+    expect(grid.startX + 2 * (grid.cardW + grid.gap) + grid.cardW / 2).toBeLessThanOrEqual(width);
+    expect(grid.startY + grid.cardH / 2).toBeLessThanOrEqual(height);
+  });
+});
+
 describe('buildRoutePick', () => {
   const route = ROUTES_BY_SLOT.A[0];
 

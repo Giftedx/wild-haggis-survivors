@@ -25,6 +25,7 @@
 import { GAME } from '../../config';
 import type { GameScene } from '../GameScene';
 import { createHighlandTerrain } from './highlandTerrain';
+import { cullToView } from '../../utils/viewCull';
 import { installHaarFog, handleBiomeEnteredForHaar } from './haarFogInstall';
 import { BiomeController } from './BiomeController';
 import { installWorldDressing } from './installWorldDressing';
@@ -35,6 +36,9 @@ import { CaptionOverlay } from '../../systems/a11y/CaptionOverlay';
 export function installWorldAndAtmosphere(scene: GameScene): void {
   // Set world bounds
   scene.physics.world.setBounds(0, 0, GAME.WORLD_WIDTH, GAME.WORLD_HEIGHT);
+
+  // Most of the moor is out of sight. Do not draw that part.
+  cullToView(scene.cameras);
 
   // Draw the Highland ground
   createHighlandTerrain(scene);

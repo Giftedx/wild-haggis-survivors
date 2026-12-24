@@ -453,8 +453,10 @@ export class ShopScene extends Phaser.Scene {
       this.rowsBottom + 14,
       10,
     );
-    // Room below for the lore line, which would otherwise hide the back button.
-    installMenuScroll(this, { contentBottom: bottom + Math.round(56 * this.uiScale), start: newPage ? 0 : undefined });
+    // Room below for the lore line, which would otherwise hide the back button. It has
+    // three or four lines on a narrow screen.
+    const loreRoom = (width / this.uiScale < 340 ? 74 : 56) * this.uiScale;
+    installMenuScroll(this, { contentBottom: bottom + Math.round(loreRoom), start: newPage ? 0 : undefined });
   }
 
   private createPageButton(

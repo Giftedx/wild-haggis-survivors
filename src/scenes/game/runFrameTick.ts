@@ -184,8 +184,13 @@ export function runFrameTick(scene: GameScene, delta: number): void {
       : 0,
   });
 
+  pushRunHud(scene, frameDelta);
+}
+
+/** Give the HUD all its numbers. Also done once before the start countdown, when no frame runs. */
+export function pushRunHud(scene: GameScene, delta: number): void {
   updateRunHudFrame({
-    delta: frameDelta,
+    delta,
     hud: scene.hud,
     player: scene.player,
     xpSystem: scene.xpSystem,

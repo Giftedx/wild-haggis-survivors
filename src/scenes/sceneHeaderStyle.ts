@@ -24,6 +24,7 @@ export function sceneHeaderTextStyle(
 export function sceneSubtitleTextStyle(
   color: string,
   sceneWidth: number,
+  uiScale = 1,
 ): SceneSubtitleTextStyle {
-  return textStyle('subtitle', { color, align: 'center', wordWrap: { width: sceneWidth - 60 } });
+  return textStyle('subtitle', { color, align: 'center', wordWrap: { width: (sceneWidth - 60) / Math.max(1, uiScale) } });
 }

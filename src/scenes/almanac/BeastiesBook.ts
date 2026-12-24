@@ -2,14 +2,26 @@ import * as Phaser from 'phaser';
 import { COLORS_CSS } from '../../config';
 import { t } from '../../core/i18n';
 import { audio } from '../../systems/AudioSystem';
+import { fitWidth, pinToScreen } from '../../ui/smallScreen';
 import { textStyle } from '../../ui/typography';
 import { type BeastieEntryVM, beastiesDiscoverySummary } from './buildBeastiesEntries';
 import { resolveBeastieDisplay } from './beastieDisplay';
 import { buildBeastieDetail } from './buildBeastieDetail';
 
-const GRID_COLS_DESKTOP = 6;
-const GRID_COLS_MOBILE = 4;
-const TOTAL_SLOTS = 36; // 30 enemies + 5 bosses with one spare
+/** Room for the progress line above the grid. */
+const HEAD_H = 40;
+const FOOT_H = 8;
+
+// 4 columns on a phone, so that beastie names ("Gordon the Chef", "Tour Bus")
+// have room to read without truncating to 3 lines (audit 09d).
+const gridCols = (width: number): number => (width < 600 ? 4 : width < 1100 ? 6 : 9);
+
+/** The height at which every beastie has a cell that its picture and name fit in. */
+export function beastiesBookHeight(count: number, width: number, uiScale: number): number {
+  const k = Math.max(1, uiScale);
+  return (HEAD_H + FOOT_H) * k + Math.ceil(count / gridCols(width)) * (width < 600 ? 84 : 76) * k;
+}
+
 const CELL_BG_SEEN = 0x1a2236;
 const CELL_BG_UNSEEN = 0x0e1524;
 const CELL_STROKE_SEEN = 0x355079;
@@ -32,12 +44,14 @@ export interface BeastiesBookViewport {
 export interface BeastiesBookOpts {
   readonly expandedKey: string | null;
   readonly onToggle: (key: string) => void;
+  /** Where an opened entry goes, on the screen. The page itself may be scrolled. */
+  readonly overlay?: BeastiesBookViewport;
 }
 
 /**
  * C1 M2 — Beasties book renderer.
  *
- * Fixed 6×6 grid at default uiScale. Each cell is clickable; clicking
+ * A grid with a cell for every beastie. Each cell is clickable; clicking
  * calls `onToggle(key)`, which the scene uses to flip `expandedKey`
  * and re-render with the detail overlay visible. Clicking the scrim
  * or the × button also collapses.
@@ -64,21 +78,17 @@ export function renderBeastiesBook(
     .setScale(uiScale);
   objects.push(progress);
 
-  const gridTop = vy + 40;
-  const gridHeight = Math.max(1, vh - 48);
-  // Drop to 4 cols below 600 px viewport so beastie names ("Gordon the
-  // Chef", "Tour Bus") have room to read without truncating to 3 lines
-  // (audit 09d).
-  const GRID_COLS = vw < 600 ? GRID_COLS_MOBILE : GRID_COLS_DESKTOP;
-  const GRID_ROWS = Math.ceil(TOTAL_SLOTS / GRID_COLS);
-  const cellW = vw / GRID_COLS;
-  const cellH = gridHeight / GRID_ROWS;
+  const k = Math.max(1, uiScale);
+  const gridTop = vy + HEAD_H * k;
+  const gridHeight = Math.max(1, vh - (HEAD_H + FOOT_H) * k);
+  const cols = gridCols(vw);
+  const cellW = vw / cols;
+  const cellH = gridHeight / Math.max(1, Math.ceil(entries.length / cols));
   const spriteBudget = Math.min(cellW, cellH) * 0.55;
 
   entries.forEach((entry, i) => {
-    const col = i % GRID_COLS;
-    const row = Math.floor(i / GRID_COLS);
-    if (row >= GRID_ROWS) return;
+    const col = i % cols;
+    const row = Math.floor(i / cols);
     const cx = vx + cellW / 2 + col * cellW;
     const cy = gridTop + cellH / 2 + row * cellH;
 
@@ -95,7 +105,7 @@ export function renderBeastiesBook(
 
     const display = resolveBeastieDisplay(entry);
     if (scene.textures.exists(entry.texture)) {
-      const sprite = scene.add.sprite(cx, cy - 6, entry.texture);
+      const sprite = scene.add.sprite(cx, cy - Math.max(6, cellH * 0.12), entry.texture);
       const nativeSize = Math.max(sprite.width, sprite.height, 1);
       const fit = spriteBudget / nativeSize;
       sprite.setScale(fit * (entry.isBoss ? 0.8 : 1.0));
@@ -148,7 +158,9 @@ export function renderBeastiesBook(
   if (opts.expandedKey !== null) {
     const expanded = entries.find((e) => e.key === opts.expandedKey);
     if (expanded) {
-      renderExpandedOverlay(scene, viewport, expanded, uiScale, opts.onToggle, objects);
+      pinToScreen(scene, () => {
+        renderExpandedOverlay(scene, opts.overlay ?? viewport, expanded, uiScale, opts.onToggle, objects);
+      });
     }
   }
 
@@ -206,7 +218,7 @@ function renderExpandedOverlay(
       }))
     .setOrigin(0.5, 0)
     .setScale(uiScale);
-  sink.push(title);
+  sink.push(fitWidth(title, panelW - 72));
 
   // Sprite preview — larger than the grid thumbnail so the player
   // can actually see what they caught.
@@ -231,7 +243,7 @@ function renderExpandedOverlay(
         textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE, align: 'center' }))
       .setOrigin(0.5, 0)
       .setScale(uiScale);
-    sink.push(chips);
+    sink.push(fitWidth(chips, panelW - 24));
   }
 
   // Lore paragraph — i18n lookup with inline fallback so the panel

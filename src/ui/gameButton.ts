@@ -10,7 +10,7 @@
  * internally — scenes only choose tier, position, size, and label.
  */
 import type Phaser from 'phaser';
-import { COLORS } from '../config';
+import { COLORS, COLORS_CSS } from '../config';
 import { getSettingsManager } from '../core/SettingsManager';
 import { attachButtonHoverFill } from './buttonHover';
 
@@ -151,7 +151,8 @@ export function createGameButton(
       color: textColor,
       fontStyle: 'bold',
       stroke: '#000',
-      strokeThickness: style.strokeThickness,
+      // A black edge on black words makes them a blot.
+      strokeThickness: textColor === COLORS_CSS.BLACK ? 0 : style.strokeThickness,
     })
     .setOrigin(0.5);
 

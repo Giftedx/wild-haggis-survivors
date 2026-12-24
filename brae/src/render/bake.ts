@@ -51,6 +51,7 @@ vec4 moorAt(vec2 p){ return texture2D(uMoor, p / ${(GRID_HALF * 2).toFixed(1)} +
 export class MoorMap {
   readonly target: THREE.WebGLRenderTarget;
   private readonly mesh: THREE.Mesh;
+  private readonly eye = new THREE.Camera();
 
   constructor(ground: THREE.BufferGeometry, size: number, tracks: THREE.Texture) {
     this.target = new THREE.WebGLRenderTarget(size, size, {
@@ -68,6 +69,15 @@ export class MoorMap {
     this.mesh.frustumCulled = false;
   }
 
+  /** Builds the shader, in the background if the browser can. It is the longest one here, and drawing before it is ready stops the page. */
+  async warm(renderer: THREE.WebGLRenderer): Promise<void> {
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.target);
+    const built = renderer.compileAsync(this.mesh, this.eye);
+    renderer.setRenderTarget(target);
+    await built;
+  }
+
   draw(renderer: THREE.WebGLRenderer, winter: boolean, tidal: boolean): void {
     const was = shared.uWinter.value;
     const sea = shared.uTidal.value;
@@ -75,7 +85,7 @@ export class MoorMap {
     shared.uWinter.value = winter ? 1 : 0;
     shared.uTidal.value = tidal ? 1 : 0;
     renderer.setRenderTarget(this.target);
-    renderer.render(this.mesh, new THREE.Camera());
+    renderer.render(this.mesh, this.eye);
     renderer.setRenderTarget(target);
     shared.uWinter.value = was;
     shared.uTidal.value = sea;

@@ -634,6 +634,7 @@ export const ui = {
   hud: {
     combo: '{count}× streak{bonus}',
     combo_bonus: ' · +{pct}% wallop',
+    combo_bonus_stacked: '\n+{pct}% wallop',
     level_fmt: 'Lv {level}',
     wave_objective: 'Wave {wave}  •  {goal}',
     speedrun_split: 'SPLIT: {time}',
@@ -644,6 +645,7 @@ export const ui = {
     daily_chip: '☀ DAILY · {seed}',
     kills_enemies: 'Culls: {kills}  Beasties: {count}{suffix}',
     kills_enemies_compact: 'C:{kills} · B:{count}{suffix}',
+    kills_enemies_stacked: 'C:{kills}\nB:{count}{suffix}',
     enemies_capped_suffix: ' MAX!',
     dash_label: 'Dash ',
     dash_ready: 'ready',

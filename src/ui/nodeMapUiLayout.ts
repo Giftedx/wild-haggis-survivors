@@ -98,7 +98,7 @@ export function computeNodeMapBarLayout(
   const bgX = opts.anchorX - bgW;
   const bgY = opts.anchorY;
 
-  const labelCx = bgX + padX + labelW / 2;
+  const labelCx = expanded ? bgX + padX + labelW / 2 : bgX + bgW / 2;
   const labelCy = bgY + bgH / 2;
 
   const icons: IconRect[] = [];

@@ -57,6 +57,7 @@ import { bakeCroftKeepsakes } from '../art/sprites/croft/keepsakes';
 import { bakeCroftVisitors } from '../art/sprites/croft/visitors';
 import { bakeUi } from '../art/sprites/ui';
 import { snapshotTextureKeys, outlineNewTextures } from '../art/outlinePostProcess';
+import { bakeInMemory } from '../art/memoryCanvas';
 // Side-effect imports — registers each animated enemy drawer into the
 // registry on module load; the lazy bake helper in `boot/variantAtlasBaker`
 // iterates the registry but does not own the registration.
@@ -134,6 +135,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    bakeInMemory(this.textures);
     this.generateAllTextures();
   }
 
@@ -381,7 +383,7 @@ export class BootScene extends Phaser.Scene {
     // ── Title — whisky gold with warm glow ──
     const title = this.add.text(width / 2, height * 0.35, t('ui.menu.title'), {
       fontFamily: 'monospace', fontSize: '32px', color: COLORS_CSS.WHISKY_GOLD,
-      fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: 5,
+      fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: 5, align: 'center',
     }).setOrigin(0.5).setAlpha(0);
 
     // ── Tagline — the soul charter in miniature ──

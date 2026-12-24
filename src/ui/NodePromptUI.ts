@@ -152,24 +152,20 @@ export class NodePromptUI {
     }
 
     for (const option of opts.options) {
-      const y = cursorY + PANEL_BASE_HEIGHT_PER_OPTION * scale * 0.5;
-      cursorY += PANEL_BASE_HEIGHT_PER_OPTION * scale;
-      this.buildButton(cx, y, panelW - 2 * PANEL_PADDING * scale, scale, option, () => {
+      cursorY = this.buildButton(cx, cursorY, panelW - 2 * PANEL_PADDING * scale, scale, option, () => {
         if (!option.disabled) this.resolve(option.key, opts.onResolve);
       });
     }
 
     if (opts.allowSkip !== false) {
-      const y = cursorY + PANEL_BASE_HEIGHT_PER_OPTION * scale * 0.5;
-      this.buildButton(
+      cursorY = this.buildButton(
         cx,
-        y,
+        cursorY,
         panelW - 2 * PANEL_PADDING * scale,
         scale,
         { key: '__skip__', label: t('nodes.ui.leave') },
         () => this.resolve(null, opts.onResolve),
       );
-      cursorY += PANEL_BASE_HEIGHT_PER_OPTION * scale;
     }
 
     // Long body text pushes the buttons down: the panel goes with them.
@@ -199,22 +195,33 @@ export class NodePromptUI {
     });
   }
 
+  /** Adds a button from `top` down, as tall as its words. Returns the top of the next one. */
   private buildButton(
     x: number,
-    y: number,
+    top: number,
     width: number,
     scale: number,
     option: NodePromptOption,
     onClick: () => void,
-  ): void {
-    const btnH = 40 * scale;
+  ): number {
+    let rowH = PANEL_BASE_HEIGHT_PER_OPTION * scale;
+    const spare = rowH - 40 * scale;
+    let y = top + rowH / 2;
     const fill = option.disabled ? 0x1a1a20 : 0x1f1f28;
     const stroke = option.disabled ? 0x444455 : 0x6a6a78;
     const rect = this.scene.add
-      .rectangle(x, y, width, btnH, fill, 1)
+      .rectangle(x, y, width, 40 * scale, fill, 1)
       .setStrokeStyle(1, stroke, 1)
       .setScrollFactor(0)
       .setDepth(PANEL_DEPTH + 2);
+    const words: Phaser.GameObjects.Text[] = [];
+    const fitToWords = (): void => {
+      const btnH = Math.max(40 * scale, ...words.map((w) => w.height + 12 * scale));
+      rowH = btnH + spare;
+      y = top + rowH / 2;
+      rect.setSize(width, btnH).setY(y);
+      for (const w of words) w.setY(y);
+    };
     if (!option.disabled) {
       rect.setInteractive({ useHandCursor: true });
       rect.on('pointerover', () => {
@@ -259,6 +266,7 @@ export class NodePromptUI {
         .setScrollFactor(0)
         .setDepth(PANEL_DEPTH + 3);
       this.children.push(rect, label, sub);
+      words.push(label, sub);
     } else {
       const label = this.scene.add
         .text(x, y, option.label, {
@@ -272,13 +280,16 @@ export class NodePromptUI {
         .setScrollFactor(0)
         .setDepth(PANEL_DEPTH + 3);
       this.children.push(rect, label);
+      words.push(label);
     }
+    fitToWords();
     this.buttonEntries.push({
       rect,
       activate: onClick,
       baseStroke: stroke,
       disabled: option.disabled,
     });
+    return top + rowH;
   }
 
   private installKeyboard(opts: NodePromptOpts): void {

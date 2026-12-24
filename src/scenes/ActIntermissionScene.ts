@@ -20,13 +20,14 @@ import { ROUTES_BY_SLOT } from '../data/routes';
 import {
   resolveDefaultRoute,
   buildRoutePick,
-  actIntermissionCardStartX,
+  actIntermissionCardGrid,
   actIntermissionShortcutIndex,
 } from './actIntermissionResolve';
 import { t } from '../core/i18n';
 import { COLORS, COLORS_CSS, UI } from '../config';
 import { textStyle } from '../ui/typography';
 import { createRouteCard } from '../ui/routeCard';
+import { fitWidth } from '../ui/smallScreen';
 import {
   firstEnabledModalFocusIndex,
   moveModalFocusIndex,
@@ -191,27 +192,29 @@ export class ActIntermissionScene extends Phaser.Scene {
       : 'ui.actIntermission.title_act_2';
     const titleY = Math.max(Math.round(40 * uiScale), height / 2 - Math.round(200 * uiScale));
     const subtitleY = Math.max(titleY + Math.round(36 * uiScale), height / 2 - Math.round(160 * uiScale));
-    this.add.text(width / 2, titleY, t(titleKey),
+    const title = this.add.text(width / 2, titleY, t(titleKey),
       textStyle('title', { color: COLORS_CSS.TOAST_GOLD }),
     ).setOrigin(0.5).setScale(uiScale);
+    fitWidth(title, width - 24);
 
     // Subtitle / hint.
-    this.add.text(width / 2, subtitleY, t('ui.actIntermission.pick_hint'),
+    const subtitle = this.add.text(width / 2, subtitleY, t('ui.actIntermission.pick_hint'),
       textStyle('label', { color: COLORS_CSS.HINT }),
     ).setOrigin(0.5).setScale(uiScale);
+    fitWidth(subtitle, width - 24);
 
-    // Cards — shrink on narrow viewports so all routes stay on-screen.
-    // Card aspect dropped 1.25 → 0.95 so the route cards no longer carry
-    // ~250 px of dead space below their two-line description (audit 07).
-    const maxCardW = Math.floor((width - 64) / routes.length - 24);
-    const cardW = Math.min(240, Math.max(100, maxCardW));
-    const cardH = Math.round(cardW * 0.95);
-    const gap = Math.min(32, Math.max(8, Math.floor((width - routes.length * cardW) / (routes.length + 1))));
-    const startX = actIntermissionCardStartX(width, routes.length, cardW, gap);
-    const y = height / 2 + Math.round(40 * uiScale);
+    // Side by side, or one above the other on a phone held upright, where a
+    // third of the width is too little for the words.
+    const { cardW, cardH, gap, stacked, startX, startY } = actIntermissionCardGrid(width, height, routes.length, uiScale);
+    if (stacked) {
+      const headerY = Math.max(24 * uiScale, startY - cardH / 2 - 76 * uiScale);
+      title.setY(headerY);
+      subtitle.setY(headerY + 34 * uiScale);
+    }
 
     routes.forEach((route, i) => {
-      const x = startX + i * (cardW + gap);
+      const x = stacked ? startX : startX + i * (cardW + gap);
+      const y = stacked ? startY + i * (cardH + gap) : startY;
       const card = createRouteCard({
         scene: this,
         x,

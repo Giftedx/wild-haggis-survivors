@@ -3,12 +3,14 @@ import { COLORS, COLORS_CSS } from '../config';
 import { BALANCE } from '../core/BalanceConfig';
 import { getSettingsManager } from '../core/SettingsManager';
 import { getCameraViewport } from './cameraViewport';
+import { hudShape, minimapBox, publishHudSpots, type HudShape, roadMapOf, type DrawRoadMap } from './hudSpots';
 import { t } from '../core/i18n';
 import type { CurseKey } from '../data/curses';
 import { formatHudCurseChipLine } from './formatHudCurseChip';
 import { resolveWeaponIconKey } from './hudWeaponIcon';
 import { weaponPulseState } from './hudWeaponPulse';
 import { formatClockTime } from '../utils/formatClockTime';
+import { setTextColor } from '../utils/textColor';
 import { formatSpeedrunTime } from '../utils/formatSpeedrunTime';
 import { TWEEN_ONE_SHOT_PULSE } from '../utils/tweenPresets';
 import { resolvePassiveAbbrev } from './hudPassiveAbbrev';
@@ -43,6 +45,7 @@ import { buildSelkieFormChip } from './hud/selkieFormChip';
 import {
   applyPibrochBeatChipState,
   buildPibrochBeatChip,
+  placePibrochBeatChip,
   type PibrochBeatChipRefs,
 } from './hud/pibrochBeatChip';
 import type { Stance } from '../entities/stanceToggle';
@@ -72,6 +75,10 @@ import { buildPauseButton } from './hud/pauseButton';
 import { buildShieldDash } from './hud/shieldDash';
 import { buildDpsReadout } from './hud/dpsReadout';
 import { buildBossBar } from './hud/bossBar';
+
+/** Every skill chip is this big (see `hud/*Chip.ts`). */
+const HUD_CHIP_W = 56;
+const HUD_CHIP_H = 11;
 
 /**
  * HUD — in-game overlay showing HP, XP bar, timer, level, kill count.
@@ -227,7 +234,18 @@ export class HUD {
   private dashPipImages: Phaser.GameObjects.Image[] = [];
   private readonly dashPipPool = 4;
   private dashHudAnchorX = 0;
-  private narrow = false;
+  private shape: HudShape = 'wide';
+  /** Top of the skill group: the face, the stance and parry chips, the grip pips. */
+  private skillsTop = 0;
+  /** True when a chip, a bar or the screen size changed, and the parts must be placed again. */
+  private placesDirty = false;
+  private roadMap: DrawRoadMap | null = null;
+  /** True after a resize: the icon rows are built again at their new places. */
+  private weaponSlotsDirty = false;
+  private passiveSlotsDirty = false;
+  private weaponSlotSize = 40;
+  private bossBarW = 0;
+  private pibrochBeatVisible = false;
   private dashHudAnchorY = 0;
 
   // DPS tracking
@@ -416,10 +434,10 @@ export class HUD {
       if (this.onPause) this.onPause();
     });
     this.pauseText.on('pointerover', () => {
-      this.pauseText.setColor('#e8d4a0');
+      setTextColor(this.pauseText, '#e8d4a0');
     });
     this.pauseText.on('pointerout', () => {
-      this.pauseText.setColor('#666666');
+      setTextColor(this.pauseText, '#666666');
     });
 
     // Shield icon + dash row right of HP bar — all start hidden.
@@ -458,6 +476,9 @@ export class HUD {
         this.actChipText,
         this.ironmoorChipText,
         this.dailyChipText,
+        this.replayChipText,
+        this.whiskyBarBg,
+        this.whiskyBarFill,
       ];
       for (const target of scaleTargets) {
         (target as unknown as { setScale?: (x: number, y?: number) => void }).setScale?.(this.uiScale);
@@ -482,16 +503,16 @@ export class HUD {
       };
       this.hpBarBg.setFillStyle(0x080b12, 0.95);
       this.xpBarBg.setFillStyle(0x121820, 0.94);
-      this.objectiveText.setColor(this.hcPalette.objective);
-      this.curseChipText.setColor(this.hcPalette.curse);
-      this.dpsText.setColor(this.hcPalette.dps);
-      this.hpText.setColor(this.hcPalette.text);
-      this.levelText.setColor(this.hcPalette.text);
-      this.goldText.setColor(this.hcPalette.text);
-      this.timerText.setColor(this.hcPalette.timer);
-      this.killText.setColor(this.hcPalette.kill);
-      this.pauseText.setColor(this.hcPalette.text);
-      this.bossNameText.setColor(this.hcPalette.boss);
+      setTextColor(this.objectiveText, this.hcPalette.objective);
+      setTextColor(this.curseChipText, this.hcPalette.curse);
+      setTextColor(this.dpsText, this.hcPalette.dps);
+      setTextColor(this.hpText, this.hcPalette.text);
+      setTextColor(this.levelText, this.hcPalette.text);
+      setTextColor(this.goldText, this.hcPalette.text);
+      setTextColor(this.timerText, this.hcPalette.timer);
+      setTextColor(this.killText, this.hcPalette.kill);
+      setTextColor(this.pauseText, this.hcPalette.text);
+      setTextColor(this.bossNameText, this.hcPalette.boss);
       // Cache slot stroke for weapon slot construction (applied in updateWeaponSlots)
       this.hcSlotStroke = 0x8fb4ff;
     }
@@ -521,11 +542,16 @@ export class HUD {
     // desktop look unchanged.
     // A phone held upright has no room for 140, so there it stops short of
     // the clock, and gold and dash go under the weapons instead of over it.
-    this.narrow = width < 440;
-    this.HP_BAR_W = this.narrow
+    this.shape = hudShape({ width, height });
+    const narrow = this.shape === 'narrow';
+    this.placesDirty = true;
+    this.weaponSlotsDirty = true;
+    this.passiveSlotsDirty = true;
+    this.prevKills = -1; // the kill words are shorter on a narrow screen
+    this.HP_BAR_W = narrow
       ? Math.round(Math.max(72, width / 2 - 70))
       : Math.round(Math.max(140, Math.min(260, width * 0.38)));
-    if (this.narrow && this.uiScale > 1) {
+    if (narrow && this.uiScale > 1) {
       // Health, clock and kills share one line, and it only fits at this size.
       for (const text of [this.hpText, this.timerText, this.killText, this.objectiveText]) text.setScale(1);
     }
@@ -554,6 +580,9 @@ export class HUD {
     const dashFits = dashX + 150 * this.uiScale < x + width / 2 - 45 * this.uiScale;
     this.dashHudAnchorX = dashFits ? dashX : padX;
     this.dashHudAnchorY = padY + (dashFits ? this.HP_BAR_H / 2 + 18 * this.uiScale : 98 * this.uiScale);
+    this.skillsTop = padY + (narrow ? 126 : dashFits ? 94 : 110) * this.uiScale;
+    this.whiskyBarBg.setPosition(padX, padY + this.HP_BAR_H + 1);
+    this.whiskyBarFill.setPosition(padX, padY + this.HP_BAR_H + 1);
 
     this.xpBarBg.setPosition(x, xpY);
     this.xpBarBg.width = width;
@@ -565,42 +594,179 @@ export class HUD {
     const topY = y + this.topSafePad;
     this.timerText.setPosition(x + width / 2, topY);
     this.objectiveText.setPosition(x + width / 2, topY + 30 * this.uiScale);
-    this.curseChipText.setPosition(x + width / 2, topY + 50 * this.uiScale);
-    this.actChipText.setPosition(x + width / 2, topY + 66 * this.uiScale);
-    this.ironmoorChipText.setPosition(x + width / 2, topY + 82 * this.uiScale);
-    // P2.12 — daily chip sits ABOVE the timer at the top edge so it
-    // never collides with countdown / banter overlays that occupy the
-    // upper third. Right-anchored so it pairs with the Kills readout.
-    this.dailyChipText.setPosition(x + width - 12, topY + 64 * this.uiScale);
     this.killText.setPosition(x + width - 12, topY);
-    this.pauseText.setPosition(x + width - 12, topY + 28 * this.uiScale);
+    this.killText.setAlign(narrow ? 'right' : 'left');
+    // Under the kill words, which are two lines on a narrow screen.
+    this.pauseText.setPosition(x + width - 12, topY + (narrow ? 38 : 28) * this.uiScale);
+    const map = minimapBox({ x, y, width, height }, this.uiScale);
+    // Left of the map. On a flat screen the relic slots are there, so over those.
+    this.replayChipText.setPosition(map.x - 8, xpY - (this.shape === 'flat' ? 50 : 6) * this.uiScale);
     this.dpsText.setPosition(x + 12, y + height - ((24 * this.uiScale) + this.XP_BAR_H + bottomPad));
 
-    const bossBarW = width * 0.55;
-    // Clear the top-center chip stack (objective + curse + act + ironmoor).
-    // Ironmoor sits lowest at topY + 82*uiScale; add ~30px for chip height
-    // and gap so the bar never kisses the ironmoor/act label even at uiScale 1.4.
-    const chipStackBottom = this.topSafePad + 82 * this.uiScale + 30;
-    const bossBarY = Math.max(y + 44, Math.min(y + chipStackBottom, y + Math.max(44, height - 80)));
-    const bossBarLeft = x + width / 2 - bossBarW / 2;
-    this.bossBarBg.setPosition(x + width / 2, bossBarY);
-    this.bossBarBg.width = bossBarW;
-    this.bossBarGlow.setPosition(x + width / 2, bossBarY);
-    this.bossBarGlow.width = bossBarW + 12;
-    this.bossBarShadow.setPosition(x + width / 2, bossBarY - 9);
-    this.bossBarShadow.width = bossBarW;
+    this.bossBarW = width * (narrow ? 0.86 : 0.55);
+  }
+
+  /**
+   * Places all that comes and goes: the skill chips, the run chips, the race
+   * and boss bars. Each takes the first free place, and the lowest edge is
+   * told to the streak words, the notes and the hints.
+   */
+  private placeParts(): void {
+    if (!this.placesDirty) return;
+    this.placesDirty = false;
+    const { layoutX: x, layoutY: y, layoutWidth: width, layoutHeight: height, uiScale: s, shape } = this;
+    const narrow = shape === 'narrow';
+    const topY = y + this.topSafePad;
+    const left = this.hpBarBg.x;
+    const middle = x + width / 2;
+    const heightOf = (part: Phaser.GameObjects.Text) => part.displayHeight || part.height || 16 * s;
+
+    const skillsBottom = this.placeSkills(left, this.skillsTop);
+
+    // Down the right side, under the pause button (and the weapons, where those reach across).
+    let rightY = topY + (narrow ? 90 : 64) * s;
+    const onRight = (chip: Phaser.GameObjects.Text) => {
+      if (!chip.visible) return;
+      chip.setOrigin(1, 0).setPosition(x + width - 12, rightY);
+      rightY += heightOf(chip) + 2;
+    };
+    // Down the middle, under the clock.
+    let middleY = topY + 50 * s;
+    const inMiddle = (chip: Phaser.GameObjects.Text) => {
+      if (!chip.visible) return;
+      chip.setOrigin(0.5, 0).setPosition(middle, middleY);
+      middleY += heightOf(chip);
+    };
+
+    // The road map tells the act too, so the chip is for when there is none.
+    this.actChipText.setVisible(this.prevAct > 1 && !this.roadMap);
+    if (this.roadMap) {
+      rightY += this.roadMap({ right: x + width - 12, top: rightY, uiScale: s, compact: shape !== 'wide' }) + 4 * s;
+    }
+    onRight(this.dailyChipText);
+    let streakY = rightY;
+    if (narrow) {
+      rightY += 48 * s;
+      onRight(this.actChipText);
+      onRight(this.ironmoorChipText);
+      middleY = Math.max(skillsBottom, rightY) + 4 * s;
+      inMiddle(this.curseChipText);
+    } else {
+      inMiddle(this.curseChipText);
+      const placeChip = shape === 'flat' ? onRight : inMiddle;
+      placeChip(this.actChipText);
+      placeChip(this.ironmoorChipText);
+    }
+
+    if (this.prevBeithirStung) {
+      const barLeft = middle - (BEITHIR_RACE_BAR_PIXEL_WIDTH * s) / 2;
+      this.beithirRaceBarText.setPosition(middle, middleY + 14 * s).setScale(s);
+      this.beithirRaceBarBg.setPosition(barLeft, middleY + 16 * s).setScale(s);
+      this.beithirRaceBarFill.setPosition(barLeft, middleY + 16 * s).setScale(s);
+      middleY += 28 * s;
+    }
+    if (this.bossBarVisible) middleY = this.placeBossBar(middle, middleY);
+
+    if (shape === 'flat') {
+      streakY = middleY + 14 * s;
+      middleY = Math.max(middleY + 28 * s, rightY);
+    } else if (shape === 'wide') {
+      streakY = Math.max(y + height * 0.2, middleY + 22);
+      middleY = Math.max(streakY + 26, rightY);
+    }
+    publishHudSpots(this.scene, {
+      streak: {
+        x: narrow ? x + width - 12 : middle,
+        y: streakY,
+        origin: narrow ? 1 : 0.5,
+        fontPx: Math.round(narrow ? 15 * s : shape === 'flat' ? 20 * s : 30),
+        growth: shape === 'wide' ? 1 : 1 / 3,
+        stacked: narrow,
+      },
+      notesTop: middleY + 4,
+    });
+  }
+
+  /** The skill group, packed from the left. Returns its lower edge. */
+  private placeSkills(left: number, top: number): number {
+    const s = this.uiScale;
+    const chipX = left + 28 * s;
+    this.moodPortraitRefs.g.setPosition(left, top).setScale(s);
+    this.placeChip(this.stanceChipBg, this.stanceChipText, chipX, top);
+    this.placeChip(this.parryChipBg, this.parryChipText, chipX, top + 13 * s);
+    this.parryChipCooldownFill.setPosition(chipX, top + 13 * s).setScale(s);
+    this.gripPipDots.forEach((dot, i) => {
+      dot.setPosition(chipX + (HUD_CHIP_W + 10 + i * 12) * s, top + 12 * s).setScale(s);
+    });
+
+    const second = top + 28 * s;
+    let x = left;
+    if (this.companionChipBg.visible) {
+      this.placeChip(this.companionChipBg, this.companionChipText, x, second);
+      x += (HUD_CHIP_W + 4) * s;
+    }
+    if (this.selkieFormChipBg.visible) {
+      this.placeChip(this.selkieFormChipBg, this.selkieFormChipText, x, second);
+      x += (HUD_CHIP_W + 4) * s;
+    }
+    if (this.pibrochBeatVisible) {
+      placePibrochBeatChip(this.pibrochBeatChip, x, second, s);
+      x += (HUD_CHIP_W + 4) * s;
+    }
+    return top + (x > left ? 41 : 26) * s;
+  }
+
+  private placeChip(bg: Phaser.GameObjects.Rectangle, text: Phaser.GameObjects.Text, x: number, y: number): void {
+    const s = this.uiScale;
+    bg.setPosition(x, y).setScale(s);
+    text.setPosition(x + (HUD_CHIP_W * s) / 2, y + (HUD_CHIP_H * s) / 2).setScale(s);
+  }
+
+  /** A short swell, from and back to the part's own size. */
+  private pulse(targets: Phaser.GameObjects.Components.Transform[], by: number, duration: number): void {
+    for (const target of targets) {
+      this.scene.tweens.killTweensOf(target);
+      target.setScale(this.uiScale);
+    }
+    this.scene.tweens.add({
+      targets, scale: this.uiScale * by, duration, yoyo: true, ease: 'Sine.easeOut',
+    });
+  }
+
+  /** The boss's name with the bar under it. Returns the lower edge. */
+  private placeBossBar(middle: number, top: number): number {
+    const { bossBarW } = this;
+    const bossBarY = top + (this.bossNameText.displayHeight || this.bossNameText.height || 20 * this.uiScale) + 14;
+    const bossBarLeft = middle - bossBarW / 2;
+    this.bossBarBg.setPosition(middle, bossBarY);
+    // These are drawn from their middle, and only setSize moves the middle too.
+    this.bossBarBg.setSize(bossBarW, 22);
+    this.bossBarGlow.setPosition(middle, bossBarY);
+    this.bossBarGlow.setSize(bossBarW + 12, 30);
+    this.bossBarShadow.setPosition(middle, bossBarY - 9);
+    this.bossBarShadow.setSize(bossBarW, 2);
     this.bossBarFill.setPosition(bossBarLeft, bossBarY);
     this.bossBarFill.width = bossBarW * Math.max(0, this.bossHpFraction);
     this.bossBarHighlight.setPosition(bossBarLeft, bossBarY - 8);
     this.bossBarHighlight.width = bossBarW * Math.max(0, this.bossHpFraction);
-    this.bossNameText.setPosition(x + width / 2, bossBarY - 14);
+    this.bossNameText.setPosition(middle, bossBarY - 14);
+    return bossBarY + 15;
   }
 
   /** Beside the level, or under the weapons on a narrow screen. Under the level it would sit on the first weapon. */
   private placeGold(): void {
     const { x, y } = this.levelText;
-    if (this.narrow) this.goldText.setPosition(x, y + 78 * this.uiScale);
+    if (this.shape === 'narrow') this.goldText.setPosition(x, y + 78 * this.uiScale);
     else this.goldText.setPosition(x + (this.levelText.displayWidth || this.levelText.width || 0) + 14 * this.uiScale, y);
+  }
+
+  /** On a narrow screen the goal line shrinks to fit between the level and the pause button. */
+  private fitObjective(): void {
+    if (this.shape !== 'narrow') return;
+    const side = Math.max(this.levelText.x - this.layoutX + (this.levelText.displayWidth || 0), 44) + 4;
+    this.objectiveText.setScale(1);
+    const most = (this.layoutWidth - side * 2) / (this.objectiveText.width || 1);
+    this.objectiveText.setScale(Math.max(0.7, Math.min(1, most)));
   }
 
   update(
@@ -621,6 +787,11 @@ export class HUD {
     activeCurseKey?: CurseKey | null,
   ): void {
     this.refreshResponsiveLayout();
+    const roadMap = roadMapOf(this.scene);
+    if (roadMap !== this.roadMap) {
+      this.roadMap = roadMap;
+      this.placesDirty = true;
+    }
     const hpDisplay = Math.max(0, Math.round(hp));
     const maxDisplay = Math.max(1, Math.round(maxHp));
     const hpFrac = clamp01(hpDisplay / maxDisplay);
@@ -643,10 +814,10 @@ export class HUD {
     if (isLowHpPulseActive(hpFrac)) {
       this.lowHpPulse += HP_LOW_PULSE_PHASE_STEP;
       this.hpBarFill.setAlpha(hpLowPulseAlpha(this.lowHpPulse));
-      this.hpText.setColor(this.hcPalette?.textLowHp ?? '#ffcccc');
+      setTextColor(this.hpText, this.hcPalette?.textLowHp ?? '#ffcccc');
     } else {
       this.hpBarFill.setAlpha(1);
-      this.hpText.setColor(this.hcPalette?.text ?? COLORS_CSS.WHITE);
+      setTextColor(this.hpText, this.hcPalette?.text ?? COLORS_CSS.WHITE);
       this.lowHpPulse = 0;
     }
 
@@ -667,6 +838,7 @@ export class HUD {
       this.prevLevel = level;
       this.levelText.setText(t('ui.hud.level_fmt', { level }));
       this.placeGold();
+      this.fitObjective();
     }
 
     const mins = Math.floor(gameTimeSec / 60);
@@ -693,13 +865,14 @@ export class HUD {
         this.timerText.setText(formatClockTime(gameTimeSec));
       }
       this.objectiveText.setText(t('ui.hud.wave_objective', { wave, goal: goalText }));
+      this.fitObjective();
     }
     // In high-contrast mode the timer keeps its warm palette color so the
     // HUD stays readable; the wave difficulty is still conveyed through the
     // objective-line text (e.g. "Wave III — Goal 2:15"). Otherwise tint the
     // timer with the ladder color for visual feedback on difficulty ramps.
-    this.timerText.setColor(this.hcPalette?.timer ?? waveColor);
-    this.objectiveText.setColor(this.hcPalette?.objective ?? '#9fb0cf');
+    setTextColor(this.timerText, this.hcPalette?.timer ?? waveColor);
+    setTextColor(this.objectiveText, this.hcPalette?.objective ?? '#9fb0cf');
 
     const sig = activeCurseKey ?? '';
     if (sig !== this.prevCurseChipSig) {
@@ -711,7 +884,10 @@ export class HUD {
       } else {
         this.curseChipText.setVisible(false);
       }
+      this.placesDirty = true;
+      this.weaponSlotsDirty = true;
     }
+    this.placeParts();
 
     const overCap = enemyCount >= BALANCE.hud.ENEMY_WARN_THRESHOLD;
     // Only update kill/enemy text when values change
@@ -722,16 +898,16 @@ export class HUD {
       const enemyColor = overCap
         ? (this.hcPalette?.killWarn ?? COLORS_CSS.DANGER_RED)
         : (this.hcPalette?.kill ?? COLORS_CSS.WHITE);
-      // P1.8 — below 600 px the long "Kills: X  Enemies: Y" string wrapped
-      // to two lines and bled into the dash row at y=44. Switch to a
-      // compact " K:X · E:Y " single-line format on mobile so the row
-      // stays clear of the dash readout.
-      const isMobileWidth = this.layoutWidth < 600;
-      const labelKey = isMobileWidth ? 'ui.hud.kills_enemies_compact' : 'ui.hud.kills_enemies';
+      // P1.8 — the long "Kills: X  Enemies: Y" string wraps to two lines
+      // and bleeds into the pause button unless the screen is wide, so it is
+      // shorter there. On a phone held upright even that lies on the clock, so it is
+      // two short lines.
+      const labelKey = this.shape === 'narrow' ? 'ui.hud.kills_enemies_stacked'
+        : this.layoutWidth < 900 ? 'ui.hud.kills_enemies_compact' : 'ui.hud.kills_enemies';
       this.killText.setText(
         t(labelKey, { kills: killCount, count: enemyCount, suffix: enemyWarning })
       );
-      this.killText.setColor(enemyColor);
+      setTextColor(this.killText, enemyColor);
     }
 
     // Pulse on cap transition — draws attention once, not every frame
@@ -772,11 +948,11 @@ export class HUD {
       this.dashPrefixText.setPosition(this.dashHudAnchorX, ay);
       // Prefix color follows the state: gold + bright when ready,
       // dim-grey-gold when on cooldown.
-      this.dashPrefixText.setColor(dashLabelColor(dashReady, this.highContrastUi));
+      setTextColor(this.dashPrefixText, dashLabelColor(dashReady, this.highContrastUi));
       // Pips rendered at a slightly larger stride so they breathe under
       // the bumped dash font.
       const pipStride = 14 * this.uiScale;
-      let x = this.dashPrefixText.x + this.dashPrefixText.width + 4 * this.uiScale;
+      let x = this.dashPrefixText.x + (this.dashPrefixText.displayWidth || this.dashPrefixText.width) + 4 * this.uiScale;
       const fullKey = 'hud_dash_pip_full';
       const emptyKey = 'hud_dash_pip_empty';
       for (let i = 0; i < this.dashPipPool; i++) {
@@ -797,7 +973,7 @@ export class HUD {
       this.dashSuffixText.setVisible(true);
       this.dashSuffixText.setText(` ${suffix}`);
       this.dashSuffixText.setPosition(x + 2 * this.uiScale, ay);
-      this.dashSuffixText.setColor(dashLabelColor(dashReady, this.highContrastUi));
+      setTextColor(this.dashSuffixText, dashLabelColor(dashReady, this.highContrastUi));
     } else {
       this.dashPrefixText.setVisible(false);
       this.dashSuffixText.setVisible(false);
@@ -837,7 +1013,7 @@ export class HUD {
     }
 
     // Update passive items display
-    if (passives && (passives.length !== this.lastPassiveCount || passives.some(k => !this.lastPassiveKeys.has(k)))) {
+    if (passives && (this.passiveSlotsDirty || passives.length !== this.lastPassiveCount || passives.some(k => !this.lastPassiveKeys.has(k)))) {
       this.updatePassiveSlots(passives);
     }
   }
@@ -854,6 +1030,8 @@ export class HUD {
         this.bossBarGlow.setVisible(false);
         this.bossNameText.setVisible(false);
         this.bossBarVisible = false;
+        this.placesDirty = true;
+        this.placeParts();
       }
       return;
     }
@@ -866,14 +1044,18 @@ export class HUD {
       this.bossBarGlow.setVisible(true);
       this.bossNameText.setVisible(true);
       this.bossBarVisible = true;
+      this.placesDirty = true;
     }
 
     this.bossHpFraction = Math.max(0, boss.hpFraction);
-    const barW = this.layoutWidth * 0.55;
-    const fillW = barW * this.bossHpFraction;
+    if (this.bossNameText.text !== boss.name) {
+      this.bossNameText.setText(boss.name);
+      this.placesDirty = true;
+    }
+    this.placeParts();
+    const fillW = this.bossBarW * this.bossHpFraction;
     this.bossBarFill.width = fillW;
     this.bossBarHighlight.width = fillW;
-    this.bossNameText.setText(boss.name);
 
     // Colour shift based on HP — see hudBossBar for the three tiers.
     const bossStyle = bossHpBarStyle(this.bossHpFraction, this.scene.time.now);
@@ -889,11 +1071,18 @@ export class HUD {
     const uiS = this.uiScale;
     const startX = this.layoutX + Math.round(12 * uiS);
     const y = this.layoutY + this.topSafePad + Math.round(46 * uiS);
-    const size = Math.round(40 * uiS);
     const gap = Math.round(6 * uiS);
 
-    // Only rebuild if count changed
-    if (this.weaponSlots.length !== weaponCount) {
+    // Only rebuild if the count or the screen changed
+    if (this.weaponSlots.length !== weaponCount || this.weaponSlotsDirty) {
+      this.weaponSlotsDirty = false;
+      // Off the clock and the curse line, or on a narrow screen off the pause button.
+      const room = this.shape === 'narrow'
+        ? this.layoutWidth - 24 * uiS - 50 * uiS
+        : this.layoutWidth / 2 - 24 * uiS - (this.prevCurseChipSig ? 115 : 90) * uiS;
+      const most = (room + gap) / Math.max(1, weaponCount) - gap;
+      this.weaponSlotSize = Math.round(Math.max(18, Math.min(40 * uiS, most)));
+      const size = this.weaponSlotSize;
       for (const slot of this.weaponSlots) {
         for (const obj of [slot.bg, slot.icon, slot.label, slot.cdFill]) {
           const idx = this.elements.indexOf(obj);
@@ -919,7 +1108,7 @@ export class HUD {
         // base, else the thistle_shot fallback.
         const initialKey = resolveWeaponIconKey(w, (k) => this.scene.textures.exists(k));
         const icon = this.addEl(this.scene.add.image(x + size / 2, y + size / 2, initialKey)
-          .setScrollFactor(0).setDepth(this.DEPTH + 2).setScale(0.8 * uiS)) as Phaser.GameObjects.Image;
+          .setScrollFactor(0).setDepth(this.DEPTH + 2).setScale(0.02 * size)) as Phaser.GameObjects.Image;
         // Small level pip in bottom-right corner (replaces the old full-cell text)
         const label = this.addEl(this.scene.add.text(x + size - 2, y + 2, '',
           textStyle('small', { color: COLORS_CSS.WHITE }),
@@ -929,6 +1118,7 @@ export class HUD {
       }
     }
 
+    const size = this.weaponSlotSize;
     // Update icon texture, level pip, evolved indicator, and cooldown fill
     for (let i = 0; i < weaponCount; i++) {
       const w = weapons[i];
@@ -942,7 +1132,7 @@ export class HUD {
         }
         slot.label.setText(w.evolved ? '★' : `${w.level}`);
         const slotStyle = resolveHudWeaponSlotStyle(w.evolved, this.hcSlotStroke);
-        slot.label.setColor(slotStyle.labelColor);
+        setTextColor(slot.label, slotStyle.labelColor);
         slot.bg.setStrokeStyle(2, slotStyle.strokeColor);
 
         // Cooldown bar: fills left-to-right along the bottom edge.
@@ -954,9 +1144,9 @@ export class HUD {
 
         // Ready-state pulse: icon breathes gently when ready, dims when cooling.
         // Phase advance is ms-based — animation speed is frame-rate-independent.
-        // Compose pulse.scale on top of the uiScale-adjusted base (0.8 × uiS).
+        // Compose pulse.scale on top of the base (0.8 in a slot of 40).
         const pulse = weaponPulseState(this.scene.time.now, i, isReady);
-        slot.icon.setScale(0.8 * uiS * pulse.scale);
+        slot.icon.setScale(0.02 * size * pulse.scale);
         slot.icon.setAlpha(pulse.alpha);
       }
     }
@@ -974,12 +1164,18 @@ export class HUD {
     }
     this.passiveSlots = [];
     this.lastPassiveCount = passives.length;
+    this.passiveSlotsDirty = false;
 
     // Bottom-left placement — above DPS line and XP bar, so the top-left
     // cluster (HP, level, weapons, shield, dash) has room to breathe.
     const startX = this.layoutX + Math.round(12 * this.uiScale);
-    const y = this.layoutY + this.layoutHeight - (54 * this.uiScale) - this.XP_BAR_H;
+    const bottomY = this.layoutY + this.layoutHeight - (54 * this.uiScale) - this.XP_BAR_H;
     const slotStride = Math.round(42 * this.uiScale);
+    // As many to a row as fit left of the map. More rows go up.
+    const map = minimapBox(
+      { x: this.layoutX, y: this.layoutY, width: this.layoutWidth, height: this.layoutHeight }, this.uiScale,
+    );
+    const perRow = Math.max(1, Math.floor((map.x - startX) / slotStride));
     const slotCenterOffset = Math.round(16 * this.uiScale);
 
     // Icons are 32px baked textures; scale to match the old pill footprint
@@ -987,7 +1183,8 @@ export class HUD {
     const iconScale = this.uiScale * 0.82;
     let playedSfx = false;
     passives.forEach((key, i) => {
-      const x = startX + i * slotStride;
+      const x = startX + (i % perRow) * slotStride;
+      const y = bottomY - Math.floor(i / perRow) * slotStride;
       const iconKey = `ucard_${key}`;
       const hasIcon = this.scene.textures.exists(iconKey);
 
@@ -1084,15 +1281,7 @@ export class HUD {
     // the edge as `burstActive && !prevBurstActive` so a burst that
     // straddles multiple frames doesn't restart the tween every tick.
     if (burstActive && !this.prevGripBurstActive) {
-      for (const dot of this.gripPipDots) {
-        this.scene.tweens.add({
-          targets: dot,
-          scale: 1.6,
-          duration: 120,
-          yoyo: true,
-          ease: 'Sine.easeOut',
-        });
-      }
+      this.pulse(this.gripPipDots, 1.6, 120);
     }
     this.prevGripBurstActive = burstActive;
   }
@@ -1134,7 +1323,7 @@ export class HUD {
       if (ready) {
         this.scene.tweens.add({
           targets: this.whiskyBarFill,
-          scaleY: 2,
+          scaleY: 2 * this.uiScale,
           duration: 140,
           yoyo: true,
           ease: 'Sine.easeOut',
@@ -1178,13 +1367,7 @@ export class HUD {
     // tint update. Skip on the very first call (HUD construction)
     // so a fresh run doesn't pulse the chip just for existing.
     if (!isFirstCall) {
-      this.scene.tweens.add({
-        targets: [this.stanceChipBg, this.stanceChipText],
-        scale: 1.15,
-        duration: 110,
-        yoyo: true,
-        ease: 'Sine.easeOut',
-      });
+      this.pulse([this.stanceChipBg, this.stanceChipText], 1.15, 110);
     }
   }
 
@@ -1218,6 +1401,7 @@ export class HUD {
     this.selkieFormChipBg.setVisible(visible);
     this.selkieFormChipText.setVisible(visible);
     this.prevSelkieForm = form;
+    this.placesDirty = true;
     if (!visible) return;
     this.selkieFormChipText.setText(label);
     // Wet-stone (haggis) → kelp (seal) palette toggle.
@@ -1225,13 +1409,7 @@ export class HUD {
     const stroke = form === 'seal' ? 0x6ec4a6 : 0x4a8a7c;
     this.selkieFormChipBg.setFillStyle(fill, 0.9);
     this.selkieFormChipBg.setStrokeStyle(1, stroke, 0.85);
-    this.scene.tweens.add({
-      targets: [this.selkieFormChipBg, this.selkieFormChipText],
-      scale: 1.18,
-      duration: 110,
-      yoyo: true,
-      ease: 'Sine.easeOut',
-    });
+    this.pulse([this.selkieFormChipBg, this.selkieFormChipText], 1.18, 110);
   }
 
   setCompanion(label: string | null): void {
@@ -1240,13 +1418,15 @@ export class HUD {
     const visible = label !== null;
     this.companionChipBg.setVisible(visible);
     this.companionChipText.setVisible(visible);
+    this.placesDirty = true;
+    this.placeParts();
     if (visible) {
       this.companionChipText.setText(label as string);
       // Soft scale pulse so the chip's appearance signals "new ally"
       // without stealing focus from the run.
       this.scene.tweens.add({
         targets: [this.companionChipBg, this.companionChipText],
-        scale: { from: 0.6, to: 1 },
+        scale: { from: 0.6 * this.uiScale, to: this.uiScale },
         duration: 180,
         ease: 'Sine.easeOut',
       });
@@ -1274,6 +1454,10 @@ export class HUD {
     aligned: boolean;
   }): void {
     applyPibrochBeatChipState(this.pibrochBeatChip, state);
+    if (state.visible !== this.pibrochBeatVisible) {
+      this.pibrochBeatVisible = state.visible;
+      this.placesDirty = true;
+    }
   }
 
   setShintyParry(active: boolean, ready: boolean, cooldownFraction: number, label: string): void {
@@ -1292,27 +1476,21 @@ export class HUD {
       if (visualState === 'active') {
         this.parryChipBg.setFillStyle(0x2a4a66, 0.95);
         this.parryChipBg.setStrokeStyle(1, 0x9fcad9, 0.95);
-        this.parryChipText.setColor('#e0f0ff');
+        setTextColor(this.parryChipText, '#e0f0ff');
         this.parryChipCooldownFill.setVisible(false);
         // One-shot pulse on the open edge — same gesture as stance
         // cycle's pulse but tuned shorter (the window itself is short).
-        this.scene.tweens.add({
-          targets: [this.parryChipBg, this.parryChipText],
-          scale: 1.18,
-          duration: 90,
-          yoyo: true,
-          ease: 'Sine.easeOut',
-        });
+        this.pulse([this.parryChipBg, this.parryChipText], 1.18, 90);
       } else if (visualState === 'cooldown') {
         this.parryChipBg.setFillStyle(0x1a2030, 0.7);
         this.parryChipBg.setStrokeStyle(1, 0x3a4050, 0.5);
-        this.parryChipText.setColor('#5a6878');
+        setTextColor(this.parryChipText, '#5a6878');
         this.parryChipCooldownFill.setVisible(true);
       } else {
         // ready
         this.parryChipBg.setFillStyle(0x2a3344, 0.85);
         this.parryChipBg.setStrokeStyle(1, 0x4a5566, 0.6);
-        this.parryChipText.setColor('#9fcad9');
+        setTextColor(this.parryChipText, '#9fcad9');
         this.parryChipCooldownFill.setVisible(false);
       }
     }
@@ -1337,18 +1515,14 @@ export class HUD {
       this.beithirRaceBarBg.setVisible(stung);
       this.beithirRaceBarFill.setVisible(stung);
       this.beithirRaceBarText.setVisible(stung);
+      this.placesDirty = true;
+      this.placeParts();
       if (stung) {
         this.beithirRaceBarText.setText(label);
         // One-shot scale pulse on onset so the widget *appears* with a
         // beat — tells the player something just changed even if their
         // attention was elsewhere on screen.
-        this.scene.tweens.add({
-          targets: [this.beithirRaceBarBg, this.beithirRaceBarFill, this.beithirRaceBarText],
-          scale: 1.1,
-          duration: 110,
-          yoyo: true,
-          ease: 'Sine.easeOut',
-        });
+        this.pulse([this.beithirRaceBarBg, this.beithirRaceBarFill, this.beithirRaceBarText], 1.1, 110);
       }
     }
     if (stung) {
@@ -1381,6 +1555,7 @@ export class HUD {
    * start from GameScene after settings are read.
    */
   setIronmoor(active: boolean): void {
+    this.placesDirty = true;
     if (!active) {
       this.ironmoorChipText.setVisible(false);
       return;
@@ -1395,6 +1570,7 @@ export class HUD {
    * the player is on the daily attempt (parity with the menu badge).
    */
   setDaily(active: boolean, seedCode?: string): void {
+    this.placesDirty = true;
     if (!active) {
       this.dailyChipText.setVisible(false);
       return;
@@ -1420,6 +1596,7 @@ export class HUD {
   setAct(currentAct: 1 | 2 | 3): void {
     if (currentAct === this.prevAct) return;
     this.prevAct = currentAct;
+    this.placesDirty = true;
     if (currentAct === 1) {
       this.actChipText.setVisible(false);
       return;

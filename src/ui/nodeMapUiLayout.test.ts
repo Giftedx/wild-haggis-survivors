@@ -79,6 +79,8 @@ describe('computeNodeMapBarLayout', () => {
       anchorX: 1280, anchorY: 20, uiScale: 1, expanded: false,
     });
     expect(compact.icons).toHaveLength(0);
+    // The words are all there is, so they sit in the middle.
+    expect(compact.labelCx).toBeCloseTo(compact.bgX + compact.bgW / 2);
   });
 });
 

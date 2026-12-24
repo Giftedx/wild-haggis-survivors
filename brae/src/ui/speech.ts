@@ -13,6 +13,7 @@ export class Speech {
   private who: Spot | null = null;
   private high = 2.4;
   private half = 100;
+  private tall = 40;
   private readonly heard: string[] = [];
 
   constructor() {
@@ -33,6 +34,7 @@ export class Speech {
     this.quiet = 3.5 + Math.random() * 4;
     this.el.textContent = say(text);
     this.half = this.el.offsetWidth / 2 + 8;
+    this.tall = this.el.offsetHeight + 4;
     this.el.classList.remove('on');
   }
   /** Something from the list that hasn't been said lately. */
@@ -61,7 +63,8 @@ export class Speech {
     }
   }
 
-  frame(sim: Sim, dt: number, where: Where): void {
+  /** `told` is the game's own message, which nobody talks over. */
+  frame(sim: Sim, dt: number, where: Where, told: Element | null): void {
     this.left -= dt;
     this.quiet -= dt;
     if (this.left <= 0 && this.quiet <= 0 && !sim.over) {
@@ -75,8 +78,13 @@ export class Speech {
     const { who } = this;
     // Nobody finishes a sentence in mid-air.
     if (who && 'hp' in who && (who as { hp: number }).hp <= 0 && !sim.over) this.left = Math.min(this.left, 0.15);
-    const at = who && this.left > 0 && !sim.over ? where(who.x, who.y + this.high, who.z) : null;
+    let at = who && this.left > 0 && !sim.over ? where(who.x, who.y + this.high, who.z) : null;
+    const x = at ? Math.max(this.half, Math.min(innerWidth - this.half, at.x)) : 0;
+    if (at && told) {
+      const r = told.getBoundingClientRect();
+      if (x + this.half > r.left && x - this.half < r.right && at.y + 10 > r.top && at.y - this.tall < r.bottom) at = null;
+    }
     this.el.classList.toggle('on', at !== null);
-    if (at) this.el.style.transform = `translate(${Math.max(this.half, Math.min(innerWidth - this.half, at.x)).toFixed(0)}px, ${at.y.toFixed(0)}px) translate(-50%, -100%)`;
+    if (at) this.el.style.transform = `translate(${x.toFixed(0)}px, ${at.y.toFixed(0)}px) translate(-50%, -100%)`;
   }
 }

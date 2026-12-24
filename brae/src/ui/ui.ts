@@ -14,6 +14,7 @@ import { JOBS, KEYS, moveKeys, pairOf, rebind } from './keys.ts';
 import type { Thumb } from './input.ts';
 import type { Job, Keys } from './keys.ts';
 import { MiniMap } from './map.ts';
+import { arrowSpot } from './arrow.ts';
 import { Speech } from './speech.ts';
 import { say } from './say.ts';
 import type { Words } from './say.ts';
@@ -314,7 +315,7 @@ export class Ui {
   }
 
   frame(sim: Sim, dt: number, time: number, mark: { x: number; y: number; hidden: boolean; hill?: boolean } | null, thumbs: readonly (Thumb | null)[], where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
-    this.speech.frame(sim, dt, where);
+    this.speech.frame(sim, dt, where, this.root.querySelector('.say.on > span'));
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
     this.set('hp', 'transform', f(sim.hp / sim.maxHp));
@@ -385,17 +386,11 @@ export class Ui {
       const a = Math.atan2(-mark.y * innerHeight, mark.x * innerWidth);
       if (time - this.looked > 1 || time < this.looked) {
         this.looked = time;
-        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .reel, .leap, .clock, .boss, .say.on')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .reel, .leap, .clock, .boss, .say.on > span')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       }
-      let k = Math.min((innerWidth / 2 - 62) / Math.max(1e-3, Math.abs(Math.cos(a))), (innerHeight / 2 - 90) / Math.max(1e-3, Math.abs(Math.sin(a))));
-      // Come in along the same line till it's clear of everything else.
-      const hits = (): boolean => {
-        const [ax, ay] = [innerWidth / 2 + Math.cos(a) * k, innerHeight / 2 + Math.sin(a) * k];
-        return this.busy.some((r) => ax > r.left - 46 && ax < r.right + 46 && ay > r.top - 46 && ay < r.bottom + 46);
-      };
-      for (let i = 0; i < 30 && hits(); i++) k -= 12;
-      this.set('arrow', 'left', `${(innerWidth / 2 + Math.cos(a) * k).toFixed(0)}px`);
-      this.set('arrow', 'top', `${(innerHeight / 2 + Math.sin(a) * k).toFixed(0)}px`);
+      const at = arrowSpot(a, innerWidth, innerHeight, this.busy);
+      this.set('arrow', 'left', `${at.x.toFixed(0)}px`);
+      this.set('arrow', 'top', `${at.y.toFixed(0)}px`);
       this.set('arrow', '--a', `${a.toFixed(2)}rad`);
     }
     (['stick', 'palstick'] as const).forEach((k, i) => {

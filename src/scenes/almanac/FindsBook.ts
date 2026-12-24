@@ -2,12 +2,23 @@ import * as Phaser from 'phaser';
 import { COLORS_CSS } from '../../config';
 import { t } from '../../core/i18n';
 import { audio } from '../../systems/AudioSystem';
+import { fitWidth, pinToScreen } from '../../ui/smallScreen';
 import { textStyle } from '../../ui/typography';
 import { type FindEntryVM, findsDiscoverySummary } from './buildFindsEntries';
 import { buildFindDetail, categoryLabelKeyFor } from './buildFindDetail';
 
-const GRID_COLS_DESKTOP = 6;
-const GRID_COLS_MOBILE = 3;
+/** Room for the progress line above the grid. */
+const HEAD_H = 40;
+const FOOT_H = 8;
+
+const gridCols = (width: number): number => (width < 600 ? 3 : width < 1100 ? 6 : 9);
+
+/** The height at which every find has a cell that its name fits in. */
+export function findsBookHeight(count: number, width: number, uiScale: number): number {
+  const k = Math.max(1, uiScale);
+  return (HEAD_H + FOOT_H) * k + Math.ceil(count / gridCols(width)) * (width < 600 ? 62 : 48) * k;
+}
+
 const CELL_BG_FOUND = 0x1a2236;
 const CELL_BG_UNFOUND = 0x0e1524;
 const PANEL_BG = 0x12192b;
@@ -45,6 +56,8 @@ export interface FindsBookViewport {
 export interface FindsBookOpts {
   readonly expandedKey: string | null;
   readonly onToggle: (key: string) => void;
+  /** Where an opened entry goes, on the screen. The page itself may be scrolled. */
+  readonly overlay?: FindsBookViewport;
 }
 
 /**
@@ -79,16 +92,17 @@ export function renderFindsBook(
     .setScale(uiScale);
   objects.push(progress);
 
-  const gridTop = vy + 40;
-  const gridHeight = Math.max(1, vh - 48);
-  const GRID_COLS = vw < 600 ? GRID_COLS_MOBILE : GRID_COLS_DESKTOP;
-  const rows = Math.max(1, Math.ceil(entries.length / GRID_COLS));
-  const cellW = vw / GRID_COLS;
+  const k = Math.max(1, uiScale);
+  const gridTop = vy + HEAD_H * k;
+  const gridHeight = Math.max(1, vh - (HEAD_H + FOOT_H) * k);
+  const cols = gridCols(vw);
+  const rows = Math.max(1, Math.ceil(entries.length / cols));
+  const cellW = vw / cols;
   const cellH = gridHeight / rows;
 
   entries.forEach((entry, i) => {
-    const col = i % GRID_COLS;
-    const row = Math.floor(i / GRID_COLS);
+    const col = i % cols;
+    const row = Math.floor(i / cols);
     const cx = vx + cellW / 2 + col * cellW;
     const cy = gridTop + cellH / 2 + row * cellH;
 
@@ -115,8 +129,10 @@ export function renderFindsBook(
     objects.push(stripe);
 
     const labelText = entry.acquired ? t(entry.nameKey) : t('ui.almanac.find_unknown_title');
+    const counted = entry.acquired && entry.acquireCount > 0;
     const label = scene.add
-      .text(cx + stripeW * 0.5, cy,
+      // The count sits at the top of the cell, so the name goes a bit lower.
+      .text(cx + stripeW * 0.5, cy + (counted ? 6 * k : 0),
         labelText,
         textStyle('small', {
           color: entry.acquired ? COLORS_CSS.TEXT_PRIMARY : COLORS_CSS.TEXT_DIM,
@@ -125,9 +141,11 @@ export function renderFindsBook(
         }))
       .setOrigin(0.5, 0.5)
       .setScale(uiScale);
+    const room = cellH - 14 - (counted ? 14 * k : 0);
+    if (label.displayHeight > room) label.setScale(uiScale * (room / label.displayHeight));
     objects.push(label);
 
-    if (entry.acquired && entry.acquireCount > 0) {
+    if (counted) {
       const chip = scene.add
         .text(cx + (cellW - 6) / 2 - 6, cy - (cellH - 6) / 2 + 4,
           t('ui.almanac.finds_count_chip', { count: entry.acquireCount }),
@@ -141,7 +159,9 @@ export function renderFindsBook(
   if (opts.expandedKey !== null) {
     const expanded = entries.find((e) => e.key === opts.expandedKey);
     if (expanded) {
-      renderExpandedOverlay(scene, viewport, expanded, uiScale, opts.onToggle, objects);
+      pinToScreen(scene, () => {
+        renderExpandedOverlay(scene, opts.overlay ?? viewport, expanded, uiScale, opts.onToggle, objects);
+      });
     }
   }
 
@@ -200,7 +220,7 @@ function renderExpandedOverlay(
       }))
     .setOrigin(0.5, 0)
     .setScale(uiScale);
-  sink.push(title);
+  sink.push(fitWidth(title, panelW - 72));
 
   // Category badge under the title — labels which book section the
   // find belongs to ("WEAPON", "PASSIVE", etc).
@@ -223,7 +243,7 @@ function renderExpandedOverlay(
         textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE, align: 'center' }))
       .setOrigin(0.5, 0)
       .setScale(uiScale);
-    sink.push(chips);
+    sink.push(fitWidth(chips, panelW - 24));
   }
 
   const descRaw = t(detail.descKey);

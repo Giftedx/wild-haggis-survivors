@@ -7,6 +7,8 @@ import { createBackButton } from './createBackButton';
 import { fitWidth } from '../ui/smallScreen';
 import { getSettingsManager } from '../core/SettingsManager';
 import {
+  CROFT_ACTION_BOARD_MARGIN,
+  CROFT_ACTION_BOARD_W,
   CROFT_SCENE_KEY,
   layoutCroft,
   type CroftLayout,
@@ -63,6 +65,8 @@ import { pickGranGreetingKey } from './croft/grudgeGreeting';
 import { setSelectedCompanion } from '../utils/save/bumpers';
 
 const CROFT_MOBILE_WIDTH = 600;
+/** Narrower than this and the photos are slivers. */
+const CROFT_PHOTO_WALL_MIN_W = 110;
 const CROFT_PANEL_COLLAPSE_WIDTH = 760;
 /** Below this height (a phone on its side) the panels would cover the room. */
 const CROFT_PANEL_COLLAPSE_HEIGHT = 500;
@@ -251,7 +255,7 @@ export class CroftScene extends Phaser.Scene {
     // wall then sits right under it. Gate both on the panel threshold so
     // the board reads cleanly through the tablet band — polaroids only
     // appear when there's actual room beside the board.
-    const narrowPanels = this.panelsCollapsed();
+    const narrowPanels = this.panelsCollapsed() || layout.photoWall.w < CROFT_PHOTO_WALL_MIN_W;
     this.drawInterior(layout, { includePhotoWall: !narrowPanels });
     this.drawComposition(layout, highContrastUi);
     this.drawMantelpiece(layout);
@@ -715,11 +719,21 @@ export class CroftScene extends Phaser.Scene {
           layout.bookshelf.x,
           layout.bookshelf.y + hitH * 0.44,
           t('ui.croft.almanac_chip', { seen: summary.seen, total: summary.total }),
-          textStyle('subtitle', { color: COLORS_CSS.WHISKY_GOLD, align: 'center' }),
+          // On a plate of its own: the dog, the books and the chair are behind it.
+          {
+            ...textStyle('subtitle', { color: COLORS_CSS.WHISKY_GOLD, align: 'center' }),
+            backgroundColor: '#14101cd9',
+            padding: { x: 6, y: 2 },
+          },
         )
         .setOrigin(0.5, 0)
-        .setAlpha(0.9)
         .setDepth(58);
+      // Not under the action board: above it on a phone, else to the left.
+      const { board } = this.resolveActionLayout(visibleCroftActions(loadSave()).length);
+      if (chip.y + chip.height > board.y && chip.x + chip.width / 2 > board.x - 6) {
+        if (isMobileCroft) chip.setY(Math.min(chip.y, board.y - chip.height - 4));
+        else chip.setX(board.x - 6 - chip.width / 2);
+      }
       this.placeholders.push(chip);
     }
   }
@@ -737,11 +751,11 @@ export class CroftScene extends Phaser.Scene {
     const lwCtx = deriveLivingWorldTrackContextFromSave(save);
     const tracks = buildLivingWorldTracks(lwCtx);
     const summary = livingWorldTracksSummary(tracks);
-    const companionX = Math.max(40, layout.windowView.x + layout.windowView.w * 0.12);
+    const companionX = this.companionPanelX(layout);
     const x = companionX + CROFT_COMPANION_PANEL_W / 2 + CROFT_LIVING_WORLD_PANEL_W / 2 + 18;
-    const y = Math.min(this.scale.height - 108, layout.rug.y + layout.rug.h * 0.25);
     const w = CROFT_LIVING_WORLD_PANEL_W;
-    const h = 126;
+    const h = 140;
+    const y = this.ledgerPanelY(layout, h);
 
     const panel = this.add.container(x, y).setDepth(74);
     this.addCroftLedgerBacking(panel, w, h);
@@ -807,6 +821,16 @@ export class CroftScene extends Phaser.Scene {
     this.placeholders.push(panel);
   }
 
+  /** Middle of the companion picker, with its left edge on the screen. */
+  private companionPanelX(layout: CroftLayout): number {
+    return Math.max(CROFT_COMPANION_PANEL_W / 2 + 12, layout.windowView.x + layout.windowView.w * 0.12);
+  }
+
+  /** Middle of a ledger panel of height `h`, clear of the back button. */
+  private ledgerPanelY(layout: CroftLayout, h: number): number {
+    return Math.min(this.scale.height - 56 - h / 2, layout.rug.y + layout.rug.h * 0.25);
+  }
+
   private addCroftLedgerBacking(
     panel: Phaser.GameObjects.Container,
     w: number,
@@ -866,9 +890,9 @@ export class CroftScene extends Phaser.Scene {
     // keep only the primary action board visible.
     if (this.panelsCollapsed()) return;
     const w = CROFT_COMPANION_PANEL_W;
-    const h = 144;
-    const x = Math.max(40, layout.windowView.x + layout.windowView.w * 0.12);
-    const y = Math.min(this.scale.height - 104, layout.rug.y + layout.rug.h * 0.25);
+    const h = 38 + rows.length * 22 + 10;
+    const x = this.companionPanelX(layout);
+    const y = this.ledgerPanelY(layout, h);
 
     const panel = this.add.container(x, y).setDepth(74);
     this.companionPickerContainer = panel;
@@ -1136,13 +1160,13 @@ export class CroftScene extends Phaser.Scene {
   } {
     const { width, height } = this.scale;
     const isMobileCroft = width < CROFT_MOBILE_WIDTH;
-    const buttonW = isMobileCroft ? Math.min(236, width - 44) : 160;
+    const buttonW = isMobileCroft ? Math.min(236, width - 44) : CROFT_ACTION_BOARD_W - 28;
     const buttonH = isMobileCroft ? 38 : 40;
     const gapY = isMobileCroft ? 43 : 52;
     const count = Math.max(1, actionCount);
     const totalSpan = buttonH + gapY * (count - 1);
-    const x = isMobileCroft ? width / 2 : width - 88;
     const boardW = buttonW + (isMobileCroft ? 24 : 28);
+    const x = isMobileCroft ? width / 2 : width - CROFT_ACTION_BOARD_MARGIN - boardW / 2;
     const boardH = totalSpan + (isMobileCroft ? 30 : 34);
     if (isMobileCroft) {
       const boardY = Math.max(0, height - 58 - boardH);

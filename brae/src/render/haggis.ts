@@ -188,10 +188,10 @@ export class HaggisModel {
     }
   }
 
-  /** From up where you play, half as much fur looks the same. */
+  /** From up where you play, a quarter as much fur looks the same. Up close you would see between the layers. */
   near(close: boolean): void {
     const all = this.fur!.geometry.attributes.aShell!.count;
-    this.fur!.count = close ? all : Math.ceil(all / 2);
+    this.fur!.count = close ? all : Math.ceil(all / 4);
   }
 
   setDetail(high: boolean): void {
@@ -205,16 +205,16 @@ export class HaggisModel {
       (this.fur.material as THREE.Material).dispose();
       this.fur.dispose();
     }
-    const shells = high ? 20 : 11;
+    const shells = high ? 39 : 21;
     const geo = new THREE.SphereGeometry(1, 36, 26).scale(...BODY);
     const p = geo.attributes.position!;
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * 0.86);
     geo.computeVertexNormals();
-    // Outermost first, so what it hides is never coloured in. Every second one comes before the rest, so half of them make a whole coat.
+    // Outermost first, so what it hides is never coloured in. Every fourth one comes before the rest, so a quarter of them make a whole coat.
     const order = Array.from({ length: shells }, (_, i) => shells - 1 - i);
-    const from = [...order.filter((i) => (shells - 1 - i) % 2 === 0), ...order.filter((i) => (shells - 1 - i) % 2)];
+    const from = [0, 2, 1, 3].flatMap((k) => order.filter((_, i) => i % 4 === k));
     geo.setAttribute('aShell', new THREE.InstancedBufferAttribute(new Float32Array(from).map((i) => i / (shells - 1)), 1));
-    const mat = new THREE.MeshLambertMaterial();
+    const mat = new THREE.MeshLambertMaterial({ alphaToCoverage: true });
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.coat, { uWind: this.wind, uHot: this.hot, uHurt: this.hurt, uRim: shared.uRim, uTime: shared.uTime });
       s.vertexShader = s.vertexShader
@@ -232,7 +232,9 @@ export class HaggisModel {
         .replace('#include <color_fragment>', /* glsl */ `
           vec3 q = normalize(vP) * 21.0; vec3 id = floor(q); vec3 f = fract(q) - 0.5;
           float strand = h31(id);
-          if (vS > 0.02 && (strand < vS*0.8 || length(f) > mix(0.78, 0.3, vS))) discard;
+          float inside = mix(0.78, 0.3, vS) - length(f);
+          diffuseColor.a = vS > 0.02 ? clamp(inside/max(fwidth(inside), 1e-4) + 0.5, 0.0, 1.0) : 1.0;
+          if (vS > 0.02 && strand < vS*0.8 || diffuseColor.a == 0.0) discard;
           float patchy = 0.5 + 0.5*sin(vP.x*5.0 + sin(vP.z*4.0)*2.0);
           vec3 root = uRoot, tip = mix(uTip, uTip2, patchy*0.6 + strand*0.4);
           // Paler underneath and round the face, the way most small beasts are.

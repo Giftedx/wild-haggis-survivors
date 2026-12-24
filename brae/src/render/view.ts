@@ -17,6 +17,7 @@ import { FIRES, shared, WAVES } from './glsl.ts';
 import { HaggisModel } from './haggis.ts';
 import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
+import { warmLit, warmShadows } from './warm.ts';
 import { paintedGeometry, World } from './world.ts';
 import { WormModel } from './worm.ts';
 import { Wraith } from './wraith.ts';
@@ -48,6 +49,8 @@ export class View {
   private world: World;
   private readonly worlds = new Map<PlaceId, World>();
   private ground: Terrain;
+  /** The first world, until its map is drawn. */
+  private unmapped: World | null = null;
   private readonly folk = new Folk();
   /** Him, and his pal once he has had one. */
   private readonly herd: Shown[] = [];
@@ -97,7 +100,8 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.world = new World(PLACES[place], this.renderer);
+    this.world = new World(PLACES[place], this.renderer, true);
+    this.unmapped = this.world;
     this.ground = terrain(PLACES[place]);
     this.worlds.set(place, this.world);
     this.beasts = new Critters(PLACES[place], this.ground);
@@ -178,7 +182,9 @@ export class View {
   /** Builds every shader `d` will use before any is needed, letting the browser do it in the background if it can. */
   async warm(d: Detail): Promise<void> {
     if (d >= 1) this.post.warm();
-    await this.build(d);
+    const first = this.unmapped;
+    this.unmapped = null;
+    await Promise.all([first?.warm(), this.build(d)]);
   }
   /** A boss brings lamps, and every lit shader has to be built again to allow for them. Do it early, or the game stops dead as they arrive. */
   async warmBoss(kind: BossKind = this.world.place.boss): Promise<void> {
@@ -188,17 +194,20 @@ export class View {
     this.met.add(what);
     const was = boss.visible;
     boss.visible = true;
-    const built = this.build(this.detail);
+    const built = this.build(this.detail, boss);
     boss.visible = was;
+    // three draws the next shadows for the lamps it counted last, so have it count again without his.
+    this.renderer.compile(new THREE.Group(), this.camera, this.scene);
     await built;
   }
-  private async build(d: Detail): Promise<void> {
+  /** Everything, or only what changes with `boss` there. */
+  private async build(d: Detail, boss?: THREE.Object3D): Promise<void> {
     const { renderer, scene } = this;
     // No sense in building a boss who isn't here.
     const away = [this.coach.root, this.crone.root, this.worm.root].filter((o) => !o.visible);
     scene.remove(...away);
     renderer.setRenderTarget(d >= 1 ? this.post.frame : null);
-    const built = renderer.compileAsync(scene, this.camera);
+    const built = Promise.all([boss ? warmLit(renderer, scene, this.camera, boss) : renderer.compileAsync(scene, this.camera), warmShadows(renderer, scene, this.camera)]);
     renderer.setRenderTarget(null);
     scene.add(...away);
     await built;

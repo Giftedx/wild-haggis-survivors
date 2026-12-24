@@ -11,6 +11,9 @@ import { createNoiseBuffer, DEFAULT_NOISE_SEED, DEFAULT_NOISE_SIZE } from './sha
  */
 export const NOISE_TEXTURE_KEY = 'shader:noise';
 
+/** `Phaser.Textures.FilterMode.LINEAR`, as a number so this module needs no Phaser. */
+const LINEAR_FILTER = 0;
+
 /**
  * Minimal TextureManager surface we depend on. Matches the subset of
  * `Phaser.Textures.TextureManager` used here — structural typing keeps this
@@ -18,7 +21,7 @@ export const NOISE_TEXTURE_KEY = 'shader:noise';
  */
 export interface TextureManagerLike {
   exists(key: string): boolean;
-  addCanvas(key: string, canvas: HTMLCanvasElement): unknown;
+  addCanvas(key: string, canvas: HTMLCanvasElement): { setFilter(mode: number): void } | null;
   remove(key: string): unknown;
 }
 
@@ -44,7 +47,8 @@ const defaultCanvasFactory: CanvasFactory = (width, height, pixels) => {
   canvas.width = width;
   canvas.height = height;
   if (pixels) {
-    const ctx = canvas.getContext('2d');
+    // Phaser reads it back at once, and that is slow from the graphics card.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
       // Copy into an explicitly ArrayBuffer-backed view — ImageData rejects
       // the generic ArrayBufferLike form (which would admit SharedArrayBuffer).
@@ -75,5 +79,6 @@ export function uploadNoiseTexture(
   }
   const buffer = createNoiseBuffer(size, seed);
   const canvas = canvasFactory(buffer.width, buffer.height, buffer.data);
-  textures.addCanvas(NOISE_TEXTURE_KEY, canvas);
+  // The game draws its pixel art unsmoothed. Fog drawn that way is a grid of squares.
+  textures.addCanvas(NOISE_TEXTURE_KEY, canvas)?.setFilter(LINEAR_FILTER);
 }
