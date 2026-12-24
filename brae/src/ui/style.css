@@ -106,7 +106,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .bubble { position: absolute; left: 0; top: 0; max-width: 230px; padding: 5px 13px 6px; border-radius: 15px; background: var(--paper); color: var(--ink); font-weight: 600; font-size: calc(15px * var(--k)); line-height: 1.25; text-shadow: none; text-align: center; opacity: 0; box-shadow: 0 2px 8px rgba(20, 10, 20, .35); }
 .bubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top: 9px solid var(--paper); border-bottom: 0; }
 .bubble.on { opacity: .95; transition: opacity .12s; }
-.busy .bubble { opacity: 0; }
+/* What a sheet or the cards would lie on top of. Half a clock behind the words is only noise. */
+.busy :is(.bubble, .clock, .boss, .stride, .reel, .arrow, .leap, .round) { opacity: 0; }
 .note { position: absolute; left: calc(18px + var(--l)); top: calc(156px + var(--t)); width: min(290px, 60vw); display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; background: var(--paper); color: var(--ink); text-shadow: none; box-shadow: 0 6px 20px rgba(20, 10, 20, .45); transform: translateX(-120%); visibility: hidden; transition: transform .35s, visibility .35s; }
 @media (min-width: 800px) { .note { width: min(290px, 25vw); } }
 .note.on { transform: none; visibility: visible; }
@@ -116,7 +117,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .edge { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 30px rgba(190, 14, 40, .8); }
 
 /* --- sheets --- */
-.veil { position: absolute; inset: 0; pointer-events: auto; display: grid; place-items: center; overflow: auto; background: rgba(34, 22, 40, .58); padding: calc(14px + var(--t)) calc(14px + var(--r)) calc(14px + var(--b)) calc(14px + var(--l)); }
+.veil { position: absolute; inset: 0; pointer-events: auto; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow: auto; background: rgba(34, 22, 40, .58); padding: calc(14px + var(--t)) calc(14px + var(--r)) calc(14px + var(--b)) calc(14px + var(--l)); }
 .sheet { background: var(--paper); color: var(--ink); border-radius: 14px; box-shadow: 0 18px 60px rgba(20, 8, 20, .6); }
 .offer { width: min(900px, 100%); text-align: center; }
 .offer h2 { font: 400 calc(clamp(26px, 4vw, 38px) * var(--k))/1.15 var(--display); margin-bottom: 20px; text-shadow: 0 2px 10px rgba(20, 8, 20, .7); }
@@ -187,7 +188,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 .panel h2 { font: 400 calc(32px * var(--k))/1.1 var(--display); margin-bottom: 18px; }
 .panel label { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 48px; font-weight: 600; }
 .panel label small { margin-right: auto; font-weight: 400; font-size: calc(15px * var(--k)); color: var(--ink-2); }
-.panel input[type=range] { width: 180px; height: 44px; accent-color: var(--cover); }
+.panel input[type=range] { width: 180px; min-width: 0; height: 44px; accent-color: var(--cover); }
 .panel input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--cover); }
 .panel select { font: inherit; min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 2px solid var(--ink-2); background: #fffaf0; color: var(--ink); }
 .panel .row { margin-top: 20px; }
@@ -279,12 +280,15 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .title .bothy, .title .old { position: static; order: -1; align-self: flex-end; flex: none; }
   .title .bothy { order: -2; }
   .title .lead { margin: 12px 0 14px; font-size: calc(17px * var(--k)); }
+  /* No room for it between two of them. */
+  #ui.pair .reel { bottom: calc(76px + var(--b)); }
   .title .keys { margin-top: 12px; font-size: calc(15px * var(--k)); }
   .title .btn { padding: 12px 26px; }
   .title .btn.plain { padding: 10px 12px; font-size: 16px; }
   .title .row { gap: 9px; }
-  .title h1 { font-size: 54px; }
-  .face { width: 66px; height: 66px; }
+  .title h1 { font-size: min(54px, 15.5vw); }
+  .faces { align-items: flex-start; }
+  .face { width: 66px; height: auto; aspect-ratio: 1; }
   .about { margin: 10px 0; }
   .where { margin-bottom: 14px; }
   .boss.chief { top: calc(150px + var(--t)); left: 50%; width: 56vw; }
@@ -299,14 +303,28 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .end header { padding: 16px 26px 14px; }
   .end h2 { font-size: calc(clamp(27px, 8vw, 40px) * var(--k)); }
 }
+/* The moors are worth more than the story when there is only room for one. */
+@media (max-width: 720px) and (max-height: 600px) { .title .lead { display: none; } .title h1 { margin-bottom: 14px; } }
+@media (max-width: 360px), (max-height: 520px) { .busy :is(.vital, .corner) { opacity: 0; } }
+@media (max-width: 360px) {
+  .map { width: 84px; height: 84px; }
+  .vital { width: 33vw; }
+  .clock { left: 53%; }
+  .two .who { gap: 10px; }
+  .two .who svg { width: 60px; height: 60px; }
+  /* Three lines of it end above his bunnet. */
+  .say { font-size: 17px; }
+}
 @media (max-width: 1000px) { .note { top: auto; bottom: calc(108px + var(--b)); } }
 @media (max-width: 720px), (max-height: 520px) {
   /* Run is always in sight, whatever has to be scrolled for. */
   .title .row { position: sticky; bottom: calc(-18px - var(--b)); margin: 0 -20px -18px calc(-1 * clamp(20px, 6vw, 92px)); padding: 14px 20px calc(16px + var(--b)) clamp(20px, 6vw, 92px); width: auto; max-width: none; background: linear-gradient(transparent, #251a2c 16px calc(100% - 16px), transparent); }
   .title .keys { margin-top: 20px; }
 }
-/* The band goes right across, however wide the screen. */
+/* The band goes right across, however wide the screen. All the buttons on one line: a second covers the moors. */
 @media (max-height: 520px) {
+  .title .row { width: max-content; max-width: calc(100vw - var(--l) - var(--r)); gap: 10px; }
+  .title .btn.plain { padding: 8px 16px; }
   .title .row { background: #251a2c; box-shadow: 0 0 0 100vmax #251a2c; clip-path: inset(0 -100vmax); }
 }
 /* Nothing to scroll here, so no band. */
@@ -317,7 +335,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .vital { width: 28vw; }
   .boss, .boss.chief { left: 54%; width: 36vw; }
 }
-@media (min-width: 721px) and (max-height: 520px) { .say[data-at=low] { top: 42%; } #ui.pair .say { top: auto; bottom: calc(78px + var(--b)); } #ui.pair .note { bottom: auto; top: calc(122px + var(--t)); } }
+@media (min-width: 721px) and (max-height: 520px) { #ui.pair .note { bottom: auto; top: calc(122px + var(--t)); } }
 .touch .stride { bottom: calc(30px + var(--b)); left: calc(20px + var(--l)); transform: none; width: calc(100% - 170px); max-width: 320px; }
 @media (max-height: 720px) and (min-width: 700px) {
   .paused { width: min(690px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; }
@@ -366,7 +384,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .title .btn { font-size: 20px; min-height: 46px; }
   .title .btn.plain { font-size: 16px; }
   .title .keys { display: none; }
-  .say { top: 38%; }
+  /* Above him, under the clock. In a fight the top is taken, so under him. */
+  .say { top: calc(18px + 74px * var(--k) + var(--t)); width: min(640px, max(300px, 100vw - 340px - var(--l) - var(--r))); }
+  .say[data-at=low] { top: auto; bottom: calc(30px + 48px * var(--k) + var(--b)); width: min(640px, max(300px, 100vw - 360px - var(--l) - var(--r))); }
+  #ui.pair .say[data-at=low] { bottom: auto; top: calc(18px + 100px * var(--k) + var(--t)); }
+  #ui.pair .reel { bottom: calc(76px + var(--b)); }
   .end { width: min(690px, 100%); }
   .end .body { padding: 8px 22px 14px; }
   .end header { padding: 10px 22px; display: flex; align-items: baseline; gap: 16px; }
