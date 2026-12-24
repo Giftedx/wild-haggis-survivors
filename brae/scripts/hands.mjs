@@ -14,9 +14,11 @@ const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 if (!existsSync(join(DIST, 'index.html'))) { console.error('Nothing built. Run npm run build first.'); process.exit(1); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let extra = {};
+/** What the site has no more, as after a newer version has gone up. */
+let gone = null;
 const server = createServer((q, s) => {
   const file = join(DIST, new URL(q.url, 'http://x').pathname.replace(/^\/(wild\/)?/, '') || 'index.html');
-  if (!existsSync(file) || statSync(file).isDirectory()) { s.writeHead(404); return s.end(); }
+  if (gone?.test(file) || !existsSync(file) || statSync(file).isDirectory()) { s.writeHead(404); return s.end(); }
   s.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', ...extra });
   s.end(readFileSync(file));
 });
@@ -32,6 +34,7 @@ let nth = 0;
 async function check(what, f, { headers = {}, saved = {}, before = null, title = '.title', size = [640, 400], hash = '' } = {}) {
   if (parts ? nth++ % parts !== part - 1 : only && !what.includes(only)) return;
   extra = headers;
+  gone = null;
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
   context.setDefaultTimeout(20000);
   await context.addInitScript((saved) => {
@@ -194,6 +197,49 @@ await check('the sheet for today’s run, left open past midnight, gives him the
   await page.waitForFunction(() => brae.state === 'play');
   return true;
 }, { saved: { settings: { open: true } } });
+await check('Again after midnight gives him the new day’s run, not yesterday’s once more', async (page) => {
+  await page.click('text=Today’s run');
+  const day = () => page.textContent('.today .hint');
+  const was = await day();
+  await page.click('.today .btn');
+  await page.waitForFunction(() => brae.state === 'play' && brae.sim.time > 0.2);
+  const over = async () => {
+    await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
+    await page.waitForFunction(() => brae.state === 'over');
+    await page.waitForTimeout(450);
+    await page.click('.end >> text=Again');
+  };
+  await over();
+  // The same day, it is straight back out.
+  await page.waitForFunction(() => brae.state === 'play' && brae.sim.time > 0.2 && brae.sim.time < 60);
+  await page.evaluate(() => { const Was = Date; window.Date = class extends Was { constructor(...a) { if (a.length) super(...a); else super(Was.now() + 864e5); } }; });
+  await over();
+  await page.waitForTimeout(400);
+  if (await state(page) !== 'title' || await day() === was) return false;
+  await page.click('.today .btn');
+  await page.waitForFunction(() => brae.state === 'play' && brae.sim.time > 0.2);
+  return true;
+}, { saved: { settings: { open: true } } });
+await check('two things off Gran’s list at once get a note each', async (page) => {
+  await run(page);
+  const note = () => page.evaluate(() => (document.querySelector('.note.on strong')?.textContent ?? ''));
+  await page.evaluate(() => { brae.sim.hp = brae.sim.maxHp = 1e9; brae.sim.stats.tilt = 95; brae.sim.stats.tumbled = 30; });
+  const seen = new Set();
+  for (let i = 0; i < 150 && seen.size < 2; i++) { const n = await note(); if (n) seen.add(n); await page.waitForTimeout(100); await page.evaluate(() => { if (brae.state === 'offer') brae.sim.oats = 0; }); if (await state(page) === 'offer') await page.keyboard.press('1'); }
+  return [...seen].some((n) => n.includes('90 seconds')) && [...seen].some((n) => n.includes('25 folk'));
+});
+await check('Scots is there to change to, though a newer version has gone up since the page was opened', async (page) => {
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => /scots/.test(r.name)), null, { timeout: 8000 }).catch(() => null);
+  await page.waitForTimeout(300);
+  // The worker of a newer version throws out what the older one had kept.
+  gone = /scots/;
+  await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+  await page.click('text=Settings');
+  await page.selectOption('[name=words]', 'sco');
+  await page.waitForFunction(() => document.documentElement.lang === 'sco');
+  await page.keyboard.press('Escape');
+  return page.waitForFunction(() => document.querySelector('.title .btn')?.textContent === 'Rin', null, { timeout: 3000 }).then(() => true, () => false);
+});
 // Twenty-five minutes, of which the ghost has the first twenty.
 const long = Buffer.alloc(16 + 4800);
 long.set([1, 0, 0, 0, 0, 1]);
@@ -321,6 +367,25 @@ await check('losing the graphics card half way pauses, and he can carry on', asy
   await page.waitForFunction(() => brae.state === 'paused');
   await page.waitForTimeout(900);
   const was = await page.evaluate(() => brae.sim.time);
+  await page.click('text=Carry on');
+  await page.waitForFunction((was) => brae.sim.time > was, was);
+  return true;
+});
+await check('a card taken while the graphics card is away does not set him running unseen', async (page) => {
+  await run(page);
+  await page.evaluate(() => { brae.sim.oats = 7; });
+  await page.waitForFunction(() => brae.state === 'offer');
+  await page.waitForTimeout(450);
+  await page.evaluate(() => { window.gone = document.querySelector('#moor').getContext('webgl2').getExtension('WEBGL_lose_context'); window.gone.loseContext(); });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('1');
+  await page.waitForFunction(() => brae.state !== 'offer');
+  await page.waitForTimeout(300);
+  const [now, was] = await page.evaluate(() => [brae.state, brae.sim.time]);
+  await page.waitForTimeout(300);
+  if (now !== 'paused' || await page.evaluate(() => brae.sim.time) !== was) return false;
+  await page.evaluate(() => window.gone.restoreContext());
+  await page.waitForTimeout(900);
   await page.click('text=Carry on');
   await page.waitForFunction((was) => brae.sim.time > was, was);
   return true;

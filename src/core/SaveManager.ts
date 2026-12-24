@@ -6,6 +6,7 @@ export type StorageLike = {
 
 import { browserStorage } from '../utils/browserStorage';
 import { emitSaveFailure } from '../utils/saveFailure';
+import { keepUnreadable, unreadableKey } from '../utils/unreadableSave';
 import { recordFallenCairn, markWreathed, markExtinguished, type FallenCairn } from '../utils/save/fallenCairns';
 import {
   coerceFriendChallenges,
@@ -833,10 +834,10 @@ export class SaveManager {
 
     try {
       const parsed: unknown = JSON.parse(raw);
-      return this.migrateAndCoerce(parsed);
-    } catch {
-      return { ...DEFAULT_SAVE };
-    }
+      if (typeof parsed === 'object' && parsed !== null) return this.migrateAndCoerce(parsed);
+    } catch { /* The next lines keep a copy of it. */ }
+    keepUnreadable(this.storage, this.key, raw);
+    return { ...DEFAULT_SAVE };
   }
 
   save(data: ISaveData): void {
@@ -853,6 +854,7 @@ export class SaveManager {
 
   reset(): void {
     this.storage.removeItem(this.key);
+    this.storage.removeItem(unreadableKey(this.key));
   }
 
   update(fn: (current: ISaveData) => ISaveData): ISaveData {

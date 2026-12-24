@@ -13,7 +13,7 @@ import { Critters } from './critters.ts';
 import { CroneModel } from './crone.ts';
 import { Folk } from './folk.ts';
 import { Particles, Swarm } from './fx.ts';
-import { shared } from './glsl.ts';
+import { FIRES, shared, WAVES } from './glsl.ts';
 import { HaggisModel } from './haggis.ts';
 import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
@@ -517,14 +517,14 @@ export class View {
       shared.uHill.value[i]!.set(h.x, h.z, h.r, o.onHill);
       shared.uLap.value[i]!.set(sim.lapStart, sim.lapAngle, this.hint, sim.fit);
     });
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < WAVES; i++) {
       const w = sim.waves[sim.waves.length - 1 - i];
       const v = shared.uWaves.value[i]!;
       if (!w) { v.w = 0; continue; }
       v.set(w.x, w.z, w.r + w.speed * alpha / 60, (1 - w.r / w.max) * (w.kind === 'lap' ? 1.5 : 0.75) * (this.calm ? 0.5 : 1));
       shared.uWaveCol.value[i]!.set(WAVE_TINT[w.kind]);
     }
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < FIRES; i++) {
       const f = sim.fires[i];
       const v = shared.uFires.value[i]!;
       if (!f) { v.w = 0; continue; }

@@ -18,7 +18,7 @@ import { Controls } from './ui/input.ts';
 import { KEYS, mend } from './ui/keys.ts';
 import { Pace, RUNGS } from './ui/pace.ts';
 import { postcard, SHOT } from './ui/postcard.ts';
-import { say, speak } from './ui/say.ts';
+import { fetchScots, say, speak } from './ui/say.ts';
 import type { Words } from './ui/say.ts';
 import { Ui } from './ui/ui.ts';
 import type { Choice, Settings, Today } from './ui/ui.ts';
@@ -147,6 +147,8 @@ async function start(): Promise<void> {
   let card: HTMLCanvasElement | null = null;
   let clock = 0;
   let autopilot: BotKind | null = null;
+  /** The graphics card has gone away, so there is nothing to see. */
+  let blank = false;
 
   // --- picture quality: start where the device probably belongs, and step down if it struggles
   const pace = new Pace(matchMedia('(pointer: coarse)').matches ? 2 : 0, store.get<number | null>('pace', null));
@@ -301,6 +303,12 @@ async function start(): Promise<void> {
     controls.live = true;
     state = 'play';
   };
+  const again = (): void => {
+    // Past midnight, today's run is another one.
+    if (!today || dayOf(new Date()) === today.day) return run(today, dare, sim.pal !== null);
+    title();
+    openToday();
+  };
   const finish = (): void => {
     state = 'over';
     controls.live = false;
@@ -322,7 +330,7 @@ async function start(): Promise<void> {
     // Only a first day can be sent. After that everybody's moor is different. And a link needs a page to go to.
     const first = sim.beaten === (sim.over === 'won' ? 1 : 0);
     const link = trail && first && location.protocol.startsWith('http') && !('claude' in window) && self === top ? `${location.origin}${location.pathname}#dare=${trail.pack(sim)}` : null;
-    ui.end(sim, { dare, link, best: !!fastest && best > 0, earned, done, today: day, card: sim.over === 'won' ? card : null, onAgain: () => run(today, dare, sim.pal !== null), onTitle: () => title(),
+    ui.end(sim, { dare, link, best: !!fastest && best > 0, earned, done, today: day, card: sim.over === 'won' ? card : null, onAgain: again, onTitle: () => title(),
       onStay: sim.over === 'won' && !today && !dare ? () => {
         sim.stayOut();
         earned = [];
@@ -375,8 +383,8 @@ async function start(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.sleep(document.hidden); stale = 2; });
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => sound.nudge());
   // Nobody should be flattened while the screen is blank.
-  canvas.addEventListener('webglcontextlost', pause);
-  canvas.addEventListener('webglcontextrestored', () => { stale = 2; });
+  canvas.addEventListener('webglcontextlost', () => { blank = true; });
+  canvas.addEventListener('webglcontextrestored', () => { blank = false; stale = 2; });
   const fit = (): void => { view.resize(innerWidth, innerHeight); stale = 2; };
   addEventListener('resize', fit);
   // Dragged to a sharper screen, the window is the same size and nothing else says so.
@@ -415,6 +423,7 @@ async function start(): Promise<void> {
     requestAnimationFrame(frame);
     const ms = now - last;
     last = now;
+    if (blank) pause();
     const still = state === 'paused' || state === 'offer';
     const skip = still && stale <= 0;
     stale = still ? stale - 1 : 2;
@@ -485,7 +494,7 @@ async function start(): Promise<void> {
   requestAnimationFrame((t) => {
     frame(t);
     canvas.classList.add('on');
-    setTimeout(() => void view.warmBoss(), 600);
+    setTimeout(() => { void view.warmBoss(); void fetchScots(); }, 600);
   });
 
   // For the playtest script: look at a run, or let a bot play up to some point in it.

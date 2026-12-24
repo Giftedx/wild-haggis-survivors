@@ -15,10 +15,13 @@ export function say(english: string, fill?: Readonly<Record<string, string | num
   return fill ? line.replace(/\{(\w+)\}/g, (all, k: string) => String(fill[k] ?? all)) : line;
 }
 
-/** Changes what `say` speaks. The Scots is only fetched when somebody asks for it. If it can't be had, English will do. */
+/** The Scots is a file of its own. Fetch it early: once a newer version of the game is up, an open page can't get it any more. */
+export const fetchScots = (): Promise<typeof scots> => import('./scots.ts').then((m) => m.SCOTS, () => null);
+
+/** Changes what `say` speaks. If the Scots can't be had, English will do. */
 export async function speak(words: Words): Promise<void> {
   wanted = words;
-  const table = words === 'sco' ? await import('./scots.ts').then((m) => m.SCOTS, () => null) : null;
+  const table = words === 'sco' ? await fetchScots() : null;
   // They may have changed their mind while it was coming.
   if (wanted !== words) return;
   scots = table;

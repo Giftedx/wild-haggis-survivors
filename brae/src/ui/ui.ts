@@ -112,6 +112,8 @@ export class Ui {
   private wrong = 0;
   private crowded = 0;
   private noteLeft = 0;
+  /** Ticked off, and still to be said so. */
+  private notes: Deed[] = [];
   private mapped = -1;
   /** Which side the hill goes on. */
   private side = 1;
@@ -203,6 +205,7 @@ export class Ui {
     this.looked = -9;
     this.set('note', 'class', 'note');
     this.noteLeft = 0;
+    this.notes = [];
     this.side = sim.breed.side;
     this.root.classList.toggle('pair', sim.pal !== null);
     this.set('palstride', 'hidden', sim.pal ? '' : '1');
@@ -298,9 +301,15 @@ export class Ui {
     }
   }
   /** Something ticked off Gran's list. */
-  deed(d: Deed): void {
+  deed(d: Deed): void { this.notes.push(d); }
+  /** One note at a time, however many come at once. */
+  private note(dt: number): void {
+    this.noteLeft -= dt;
+    if (this.noteLeft > 0) return;
+    const d = this.notes.shift();
+    this.set('note', 'class', d ? 'note on' : 'note');
+    if (!d) return;
     this.p.note!.innerHTML = `${TICK_MARK}<p><strong>${say(d.name)}</strong>${say(d.gives)}</p>`;
-    this.set('note', 'class', 'note on');
     this.noteLeft = 5.5;
   }
 
@@ -331,8 +340,7 @@ export class Ui {
       this.set('bossbar', 'transform', f(b.hp / b.maxHp));
       this.set('boss', 'class', `boss${(b.kind === 'cailleach' && b.thaw <= 0) || (b.kind === 'worm' && b.mode !== 'beached') ? ' cold' : b.thaw > 0 || b.mode === 'beached' ? ' soft' : ''}`);
     }
-    this.noteLeft -= dt;
-    if (this.noteLeft <= 0) this.set('note', 'class', 'note');
+    this.note(dt);
 
     const kit = [...sim.weapons].map(([k, v]) => k + v).join() + sim.piece;
     if (kit !== this.kitSeen) {

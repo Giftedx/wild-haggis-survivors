@@ -37,6 +37,22 @@ describe('a dare', () => {
     expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(0.25);
     expect(ghostAt(g, sim.place.start, g.time + 1)).toBeNull();
   });
+  it('keeps up with somebody who is thrown right across the moor', () => {
+    const fast = new Sim(4021, OPTIONS);
+    const trail = new Trail(fast, 4021, OPTIONS);
+    const { x: from } = fast;
+    // Twenty-five metres in a second, there and back.
+    const x = (t: number): number => from + 25 * Math.abs(((t / 2 + 0.5) % 1) - 0.5) * 2;
+    for (; fast.time < 20; fast.time += 0.25) { fast.x = x(fast.time); trail.feed(fast); }
+    const got = unpack(trail.pack(fast))!;
+    for (let t = 0.5; t < 19; t += 0.5) expect(Math.abs(ghostAt(got, { x: from, z: fast.z }, t)!.x - x(t))).toBeLessThan(0.2);
+  });
+  it('still reads a link from before it could go that far', () => {
+    // Two seconds of going one metre each way every half a second.
+    const old = Uint8Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 7, 0, 40, 0, 0, 0, 0, 16, 16, 16, 16, 16, 16, 16, 16]);
+    const got = unpack(btoa(String.fromCharCode(...old)).replace(/=+$/, ''))!;
+    expect([...got.path]).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  });
   it('fits in a message, even a whole run', () => {
     // Four and a half minutes.
     expect(text.length / g.time * 270).toBeLessThan(1600);

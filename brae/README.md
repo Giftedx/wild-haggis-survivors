@@ -40,7 +40,7 @@ Run these from this folder. They need Node 22.18 or later.
 
 ## English and Scots
 
-Settings has a "Words" choice, and anybody who had the old game in Scots starts in Scots here. English stays in the code: write `say('{name} is lit. {n} to go.', { name, n })`, one whole sentence straight from quotes, and add its Scots to `src/ui/scots.ts`. Text in the data files stays as it is and goes through `say` where it is shown. `npm test` tells you about any line with no Scots, or Scots with no line. The Scots is a file of its own that the page only loads when it is chosen; the offline worker keeps a copy either way.
+Settings has a "Words" choice, and anybody who had the old game in Scots starts in Scots here. English stays in the code: write `say('{name} is lit. {n} to go.', { name, n })`, one whole sentence straight from quotes, and add its Scots to `src/ui/scots.ts`. Text in the data files stays as it is and goes through `say` where it is shown. `npm test` tells you about any line with no Scots, or Scots with no line. The Scots is a file of its own. The page fetches it once the game is running, so that it is there to change to even if a newer version has gone up since.
 
 ## Keeping it quick
 
