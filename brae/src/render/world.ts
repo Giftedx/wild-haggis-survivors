@@ -89,7 +89,8 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
         const from = ((tj * side + j) * n + ti * side) * 6;
         index.set(all.subarray(from, from + side * 6), j * side * 6);
       }
-      for (const i of index) box.expandByPoint(v.fromBufferAttribute(p, i));
+      // Each corner once, not once for each of the six triangles round it.
+      for (let j = tj * side; j <= (tj + 1) * side; j++) for (let i = ti * side; i <= (ti + 1) * side; i++) box.expandByPoint(v.fromBufferAttribute(p, j * (n + 1) + i));
       const g = new THREE.BufferGeometry();
       for (const k of ['position', 'normal', 'aSlope']) g.setAttribute(k, geo.attributes[k]!);
       g.setIndex(new THREE.BufferAttribute(index, 1));
@@ -364,8 +365,20 @@ function sky(): THREE.Mesh {
   return m;
 }
 
+/** One of each shape that a moor has hundreds or thousands of. Copying one is far quicker than working it out again. */
+const BALL = new THREE.IcosahedronGeometry(1, 1).deleteAttribute('uv');
+const CONE = new THREE.ConeGeometry(1, 1, 3, 1, true).toNonIndexed().deleteAttribute('uv');
+const [place4, step4] = [new THREE.Matrix4(), new THREE.Matrix4()];
+const turn3 = new THREE.Matrix3();
+function copyOf(shape: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
+  const { position, normal } = shape.attributes;
+  return new THREE.BufferGeometry()
+    .setAttribute('position', (position as THREE.BufferAttribute).clone().applyMatrix4(m))
+    .setAttribute('normal', (normal as THREE.BufferAttribute).clone().applyNormalMatrix(turn3.getNormalMatrix(m)));
+}
+
 function wobbleRock(r: number, seed: number, sy = 1): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, 1);
+  const g = copyOf(BALL, place4.makeScale(r, r, r));
   const p = g.attributes.position!;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -399,11 +412,12 @@ function capped(geo: THREE.BufferGeometry, hex: number, cap: number, from = 0.45
 
 /** A spike from the middle of a plant out past its edge. `up` is how steeply it points, `wide` and `long` are its size. */
 function spike(a: number, up: number, from: number, wide: number, long: number, flat = 1): THREE.BufferGeometry {
-  return new THREE.ConeGeometry(wide, long, 3, 1, true).scale(1, 1, flat).translate(0, from + long / 2, 0).rotateZ(up - Math.PI / 2).rotateY(a);
+  place4.makeRotationY(a).multiply(step4.makeRotationZ(up - Math.PI / 2)).multiply(step4.makeTranslation(0, from + long / 2, 0));
+  return copyOf(CONE, place4.multiply(step4.makeScale(wide, long, wide * flat)));
 }
 /** Whin: all jags, and yellow with flowers nearly all year. Or juniper, with snow lying on it. */
 function bush(r: number, seed: number, snow: boolean): THREE.BufferGeometry[] {
-  const out = [capped(new THREE.IcosahedronGeometry(r * 0.8, 1).scale(1, 0.8, 1).translate(0, r * 0.35, 0), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3)];
+  const out = [capped(copyOf(BALL, place4.makeTranslation(0, r * 0.35, 0).multiply(step4.makeScale(r * 0.8, r * 0.64, r * 0.8))), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3)];
   for (let i = 0; i < 24; i++) {
     const a = i * 2.4 + seed;
     // Evenly all over a dome.
@@ -428,8 +442,9 @@ function bracken(r: number, seed: number): THREE.BufferGeometry[] {
     // Leaves in pairs, shorter all the way up.
     for (let k = 1; k < 4; k++) for (const side of [-1, 1]) {
       const at = (long * k) / 4.3;
-      const leaf = new THREE.ConeGeometry(r * 0.13, r * (0.58 - k * 0.11), 3, 1, true).scale(1, 1, 0.35).translate(0, r * (0.29 - k * 0.055), 0).rotateX(Math.PI / 2).rotateY(side > 0 ? 0.5 : Math.PI - 0.5);
-      out.push(paintedGeometry(leaf.translate(at, 0, 0).rotateZ(up).rotateY(a), tone));
+      place4.makeRotationY(a).multiply(step4.makeRotationZ(up)).multiply(step4.makeTranslation(at, 0, 0)).multiply(step4.makeRotationY(side > 0 ? 0.5 : Math.PI - 0.5)).multiply(step4.makeRotationX(Math.PI / 2));
+      place4.multiply(step4.makeTranslation(0, r * (0.29 - k * 0.055), 0)).multiply(step4.makeScale(r * 0.13, r * (0.58 - k * 0.11), r * 0.13 * 0.35));
+      out.push(paintedGeometry(copyOf(CONE, place4), tone));
     }
   }
   return out;
@@ -837,13 +852,14 @@ export class World {
   readonly fog = new THREE.Fog(0xffffff, 40, 125);
   readonly dir = new THREE.Vector3();
 
-  constructor(place: Place, renderer: THREE.WebGLRenderer) {
+  /** The first world of all has no shader for its map yet. It waits for `warm` with the map. */
+  constructor(place: Place, renderer: THREE.WebGLRenderer, first = false) {
     this.place = place;
     this.renderer = renderer;
     const land = ground(place);
     this.map = new MoorMap(land.whole, matchMedia('(pointer: coarse)').matches ? 1024 : 2048, plan(place));
     land.map.value = this.map.target.texture;
-    this.bake();
+    if (!first) this.bake();
     this.grass = grass(place, land.map);
     this.loch = water(place);
     this.snow = place.winter ? snowfall(1500) : null;
@@ -873,13 +889,18 @@ export class World {
     this.grass.per.value = high ? 240 : 130;
   }
 
-  /** Has to be done again if the graphics card forgets everything. */
   /** Nobody is here. Keep the picture of the ground, which is slow to make, and give back the shadows, which aren't. */
   rest(): void {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
   }
 
+  async warm(): Promise<void> {
+    await this.map.warm(this.renderer);
+    this.bake();
+  }
+
+  /** Has to be done again if the graphics card forgets everything. */
   bake(): void {
     this.map.draw(this.renderer, this.place.winter, this.place.tidal);
   }
