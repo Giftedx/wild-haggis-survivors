@@ -12,6 +12,7 @@ import {
   scaledParticleCount,
 } from '../core/a11yMotion';
 import { scaledFontSize, scaledStrokeThickness } from '../utils/a11yText';
+import { setTextColor } from '../utils/textColor';
 import type { ISceneContext } from '../core/ISceneContext';
 import { BALANCE } from '../core/BalanceConfig';
 import { fillCirclePool } from './fillCirclePool';
@@ -103,6 +104,7 @@ export class JuiceSystem {
   // Screen flash overlay
   private flashRect: Phaser.GameObjects.Rectangle;
   private layoutWidth = 0;
+  private comboWrap = 0;
   private layoutHeight = 0;
 
   // Hit-freeze throttling (engine mutations handled by TimeManager)
@@ -173,7 +175,7 @@ export class JuiceSystem {
     // Impact rings: whisky gold, every AoE hit should feel Scottish.
     fillCirclePool(scene, this.impactRingPool, BALANCE.juice.impactRingPoolSize, 4, COLORS.WHISKY_GOLD, 0.8, 12);
     // Trail dots: thistle purple from the highland palette.
-    fillCirclePool(scene, this.trailPool, BALANCE.juice.trailDotPoolSize, 2, COLORS.HEATHER, 0.5, 5);
+    fillCirclePool(scene, this.trailPool, BALANCE.juice.trailDotPoolSize, 2, COLORS.HEATHER, 0.5, 5, 16);
     // Kill burst dots: warm gold, kills should shimmer (not generic red).
     fillCirclePool(scene, this.burstDotPool, BALANCE.juice.burstDotPoolSize, 3, COLORS.WHISKY_GOLD, 0.8, 15);
     // Kill burst rings: warm golden, not cold white.
@@ -291,7 +293,7 @@ export class JuiceSystem {
     const style = damageNumberStyle(damage, isCrit, this.comboCount);
     text.setScale(style.scale * uiScale);
     // Damage number colors: whisky gold palette, not cold white
-    text.setColor(style.color);
+    setTextColor(text, style.color);
     text.setRotation(Phaser.Math.FloatBetween(-0.25, 0.25));
 
     this.scene.tweens.add({
@@ -853,13 +855,13 @@ export class JuiceSystem {
     const state = resolveComboDisplay(this.comboCount, this.comboTimer);
     if (!state.visible) {
       this.comboText.setVisible(false);
-      this.comboText.setColor(state.color);
+      setTextColor(this.comboText, state.color);
       return;
     }
     this.comboText.setText(state.text);
     this.comboText.setVisible(true);
     this.comboText.setScale(state.scale);
-    this.comboText.setColor(state.color);
+    setTextColor(this.comboText, state.color);
   }
 
   /** Heavy screen shake for boss events. Amplitude scales with motionScale. */
@@ -1057,7 +1059,10 @@ export class JuiceSystem {
     // P1.8 — clamp combo text to viewport width (was clipping both edges
     // of "63x streak · +30% wallop" on 390-px iPhones). Wrap kicks in on
     // mobile, the line keeps growing on desktop.
-    this.comboText.setStyle({ wordWrap: { width: Math.max(220, width - 24) } });
+    // Only on a new width: Phaser writes a text again each time its style is set.
+    const wrap = Math.max(220, width - 24);
+    if (wrap !== this.comboWrap) this.comboText.setStyle({ wordWrap: { width: wrap } });
+    this.comboWrap = wrap;
     this.vignette.setPosition(x, y);
     if (sizeChanged) this.drawVignette();
   }

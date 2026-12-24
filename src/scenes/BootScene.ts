@@ -57,6 +57,7 @@ import { bakeCroftKeepsakes } from '../art/sprites/croft/keepsakes';
 import { bakeCroftVisitors } from '../art/sprites/croft/visitors';
 import { bakeUi } from '../art/sprites/ui';
 import { snapshotTextureKeys, outlineNewTextures } from '../art/outlinePostProcess';
+import { bakeInMemory } from '../art/memoryCanvas';
 // Side-effect imports — registers each animated enemy drawer into the
 // registry on module load; the lazy bake helper in `boot/variantAtlasBaker`
 // iterates the registry but does not own the registration.
@@ -134,6 +135,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload(): void {
+    bakeInMemory(this.textures);
     this.generateAllTextures();
   }
 

@@ -28,6 +28,7 @@
  *    profile — no per-frame redraw.
  */
 import * as Phaser from 'phaser';
+import { drawsWithin } from '../../utils/viewCull';
 
 const OVERLAY_DEPTH = -0.5;
 
@@ -52,6 +53,7 @@ export function spawnLavaOverlay(
   const g = scene.add.graphics();
   g.setPosition(x, y);
   g.setDepth(OVERLAY_DEPTH);
+  drawsWithin(g, r * 2 + 16);
 
   // Cooling-edge ring — a darker outline just outside the molten core
   // gives the patch a charred lip. Not a hard stroke; layered low-alpha
@@ -188,6 +190,7 @@ export function spawnHealOverlay(
   const g = scene.add.graphics();
   g.setPosition(x, y);
   g.setDepth(OVERLAY_DEPTH);
+  drawsWithin(g, r * 2 + 16);
 
   // Celtic high-cross silhouette — small, pale gold so it reads as a
   // sacred mark rather than a hard UI element. Vertical bar + crossbar
@@ -300,6 +303,7 @@ export function spawnSlickOverlay(
   const g = scene.add.graphics();
   g.setPosition(x, y);
   g.setDepth(OVERLAY_DEPTH);
+  drawsWithin(g, r * 2 + 16);
 
   // Smashed bottle silhouette — neck + label-banded body, lying on its
   // side, dropped off-centre. Dark bottle-green base.
@@ -378,6 +382,7 @@ export function spawnFogOverlay(
   const g = scene.add.graphics();
   g.setPosition(x, y);
   g.setDepth(OVERLAY_DEPTH);
+  drawsWithin(g, r * 2 + 16);
 
   // Three drifting tendrils — long thin ovals at varied angles. Each
   // is a 3-ellipse stack (dark base / mid / pale highlight) so the

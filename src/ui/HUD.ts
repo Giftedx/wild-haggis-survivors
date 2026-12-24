@@ -9,6 +9,7 @@ import { formatHudCurseChipLine } from './formatHudCurseChip';
 import { resolveWeaponIconKey } from './hudWeaponIcon';
 import { weaponPulseState } from './hudWeaponPulse';
 import { formatClockTime } from '../utils/formatClockTime';
+import { setTextColor } from '../utils/textColor';
 import { formatSpeedrunTime } from '../utils/formatSpeedrunTime';
 import { TWEEN_ONE_SHOT_PULSE } from '../utils/tweenPresets';
 import { resolvePassiveAbbrev } from './hudPassiveAbbrev';
@@ -416,10 +417,10 @@ export class HUD {
       if (this.onPause) this.onPause();
     });
     this.pauseText.on('pointerover', () => {
-      this.pauseText.setColor('#e8d4a0');
+      setTextColor(this.pauseText, '#e8d4a0');
     });
     this.pauseText.on('pointerout', () => {
-      this.pauseText.setColor('#666666');
+      setTextColor(this.pauseText, '#666666');
     });
 
     // Shield icon + dash row right of HP bar — all start hidden.
@@ -482,16 +483,16 @@ export class HUD {
       };
       this.hpBarBg.setFillStyle(0x080b12, 0.95);
       this.xpBarBg.setFillStyle(0x121820, 0.94);
-      this.objectiveText.setColor(this.hcPalette.objective);
-      this.curseChipText.setColor(this.hcPalette.curse);
-      this.dpsText.setColor(this.hcPalette.dps);
-      this.hpText.setColor(this.hcPalette.text);
-      this.levelText.setColor(this.hcPalette.text);
-      this.goldText.setColor(this.hcPalette.text);
-      this.timerText.setColor(this.hcPalette.timer);
-      this.killText.setColor(this.hcPalette.kill);
-      this.pauseText.setColor(this.hcPalette.text);
-      this.bossNameText.setColor(this.hcPalette.boss);
+      setTextColor(this.objectiveText, this.hcPalette.objective);
+      setTextColor(this.curseChipText, this.hcPalette.curse);
+      setTextColor(this.dpsText, this.hcPalette.dps);
+      setTextColor(this.hpText, this.hcPalette.text);
+      setTextColor(this.levelText, this.hcPalette.text);
+      setTextColor(this.goldText, this.hcPalette.text);
+      setTextColor(this.timerText, this.hcPalette.timer);
+      setTextColor(this.killText, this.hcPalette.kill);
+      setTextColor(this.pauseText, this.hcPalette.text);
+      setTextColor(this.bossNameText, this.hcPalette.boss);
       // Cache slot stroke for weapon slot construction (applied in updateWeaponSlots)
       this.hcSlotStroke = 0x8fb4ff;
     }
@@ -643,10 +644,10 @@ export class HUD {
     if (isLowHpPulseActive(hpFrac)) {
       this.lowHpPulse += HP_LOW_PULSE_PHASE_STEP;
       this.hpBarFill.setAlpha(hpLowPulseAlpha(this.lowHpPulse));
-      this.hpText.setColor(this.hcPalette?.textLowHp ?? '#ffcccc');
+      setTextColor(this.hpText, this.hcPalette?.textLowHp ?? '#ffcccc');
     } else {
       this.hpBarFill.setAlpha(1);
-      this.hpText.setColor(this.hcPalette?.text ?? COLORS_CSS.WHITE);
+      setTextColor(this.hpText, this.hcPalette?.text ?? COLORS_CSS.WHITE);
       this.lowHpPulse = 0;
     }
 
@@ -698,8 +699,8 @@ export class HUD {
     // HUD stays readable; the wave difficulty is still conveyed through the
     // objective-line text (e.g. "Wave III — Goal 2:15"). Otherwise tint the
     // timer with the ladder color for visual feedback on difficulty ramps.
-    this.timerText.setColor(this.hcPalette?.timer ?? waveColor);
-    this.objectiveText.setColor(this.hcPalette?.objective ?? '#9fb0cf');
+    setTextColor(this.timerText, this.hcPalette?.timer ?? waveColor);
+    setTextColor(this.objectiveText, this.hcPalette?.objective ?? '#9fb0cf');
 
     const sig = activeCurseKey ?? '';
     if (sig !== this.prevCurseChipSig) {
@@ -731,7 +732,7 @@ export class HUD {
       this.killText.setText(
         t(labelKey, { kills: killCount, count: enemyCount, suffix: enemyWarning })
       );
-      this.killText.setColor(enemyColor);
+      setTextColor(this.killText, enemyColor);
     }
 
     // Pulse on cap transition — draws attention once, not every frame
@@ -772,7 +773,7 @@ export class HUD {
       this.dashPrefixText.setPosition(this.dashHudAnchorX, ay);
       // Prefix color follows the state: gold + bright when ready,
       // dim-grey-gold when on cooldown.
-      this.dashPrefixText.setColor(dashLabelColor(dashReady, this.highContrastUi));
+      setTextColor(this.dashPrefixText, dashLabelColor(dashReady, this.highContrastUi));
       // Pips rendered at a slightly larger stride so they breathe under
       // the bumped dash font.
       const pipStride = 14 * this.uiScale;
@@ -797,7 +798,7 @@ export class HUD {
       this.dashSuffixText.setVisible(true);
       this.dashSuffixText.setText(` ${suffix}`);
       this.dashSuffixText.setPosition(x + 2 * this.uiScale, ay);
-      this.dashSuffixText.setColor(dashLabelColor(dashReady, this.highContrastUi));
+      setTextColor(this.dashSuffixText, dashLabelColor(dashReady, this.highContrastUi));
     } else {
       this.dashPrefixText.setVisible(false);
       this.dashSuffixText.setVisible(false);
@@ -942,7 +943,7 @@ export class HUD {
         }
         slot.label.setText(w.evolved ? '★' : `${w.level}`);
         const slotStyle = resolveHudWeaponSlotStyle(w.evolved, this.hcSlotStroke);
-        slot.label.setColor(slotStyle.labelColor);
+        setTextColor(slot.label, slotStyle.labelColor);
         slot.bg.setStrokeStyle(2, slotStyle.strokeColor);
 
         // Cooldown bar: fills left-to-right along the bottom edge.
@@ -1292,7 +1293,7 @@ export class HUD {
       if (visualState === 'active') {
         this.parryChipBg.setFillStyle(0x2a4a66, 0.95);
         this.parryChipBg.setStrokeStyle(1, 0x9fcad9, 0.95);
-        this.parryChipText.setColor('#e0f0ff');
+        setTextColor(this.parryChipText, '#e0f0ff');
         this.parryChipCooldownFill.setVisible(false);
         // One-shot pulse on the open edge — same gesture as stance
         // cycle's pulse but tuned shorter (the window itself is short).
@@ -1306,13 +1307,13 @@ export class HUD {
       } else if (visualState === 'cooldown') {
         this.parryChipBg.setFillStyle(0x1a2030, 0.7);
         this.parryChipBg.setStrokeStyle(1, 0x3a4050, 0.5);
-        this.parryChipText.setColor('#5a6878');
+        setTextColor(this.parryChipText, '#5a6878');
         this.parryChipCooldownFill.setVisible(true);
       } else {
         // ready
         this.parryChipBg.setFillStyle(0x2a3344, 0.85);
         this.parryChipBg.setStrokeStyle(1, 0x4a5566, 0.6);
-        this.parryChipText.setColor('#9fcad9');
+        setTextColor(this.parryChipText, '#9fcad9');
         this.parryChipCooldownFill.setVisible(false);
       }
     }

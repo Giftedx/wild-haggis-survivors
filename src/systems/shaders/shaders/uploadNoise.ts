@@ -44,7 +44,8 @@ const defaultCanvasFactory: CanvasFactory = (width, height, pixels) => {
   canvas.width = width;
   canvas.height = height;
   if (pixels) {
-    const ctx = canvas.getContext('2d');
+    // Phaser reads it back at once, and that is slow from the graphics card.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx) {
       // Copy into an explicitly ArrayBuffer-backed view — ImageData rejects
       // the generic ArrayBufferLike form (which would admit SharedArrayBuffer).
