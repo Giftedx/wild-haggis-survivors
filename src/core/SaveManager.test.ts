@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SaveManager, type IRunState, type StorageLike } from './SaveManager';
 import { MemoryStorage } from '../test/MemoryStorage';
+import { unreadableKey } from '../utils/unreadableSave';
 import { type FallenCairn } from '../utils/save/fallenCairns';
 
 class ThrowingStorage implements StorageLike {
@@ -94,6 +95,29 @@ describe('SaveManager', () => {
     expect(loaded.activeRun).toBeNull();
     expect(loaded.unlockedAchievements).toEqual(['ach_kills_1000']);
     expect(loaded.hasCompletedTutorial).toBe(true);
+  });
+
+  it.each(['{"totalKills":4200,"unlockedWeapons":["cab', 'null', '"text"'])('keeps a copy of a save it cannot read: %s', (text) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const storage = new MemoryStorage();
+    storage.setItem('k', text);
+    const mgr = new SaveManager({ key: 'k', storage });
+    mgr.update((cur) => ({ ...cur, totalKills: 1 }));
+    expect(mgr.load().totalKills).toBe(1);
+    expect(storage.getItem(unreadableKey('k'))).toBe(text);
+    expect(warn).toHaveBeenCalledTimes(1);
+    mgr.reset();
+    expect(storage.getItem(unreadableKey('k'))).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('makes no copy of a save it can read, and starts afresh if there is no room for one', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('k', '{"totalKills":7}');
+    expect(new SaveManager({ key: 'k', storage }).load().totalKills).toBe(7);
+    expect(storage.getItem(unreadableKey('k'))).toBeNull();
+    const full: StorageLike = { getItem: (key) => (key === 'k' ? '{' : null), setItem: () => { throw new Error('quota exceeded'); }, removeItem: () => undefined };
+    expect(new SaveManager({ key: 'k', storage: full }).load().totalKills).toBe(0);
   });
 
   it('recovers from corrupted JSON without throwing', () => {
