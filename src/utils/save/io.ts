@@ -11,6 +11,7 @@ import { DEFAULT_VARIANT_KEY } from '../../data/variants';
 import { createEmptyDiscoveryLog } from '../../systems/DiscoveryLog';
 import { browserStorage } from '../browserStorage';
 import { emitSaveFailure } from '../saveFailure';
+import { keepUnreadable } from '../unreadableSave';
 import { migrateSave } from './migrations';
 import { SAVE_SCHEMA_VERSION } from './schema';
 import type { SaveData, SaveSettings } from './types';
@@ -73,13 +74,15 @@ export function createDefaultSave(): SaveData {
 }
 
 export function loadSave(): SaveData {
+  let raw: string | null = null;
   try {
-    const raw = browserStorage.getItem(SAVE_KEY);
+    raw = browserStorage.getItem(SAVE_KEY);
     if (!raw) return createDefaultSave();
-    return migrateSave(JSON.parse(raw));
-  } catch {
-    return createDefaultSave();
-  }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === 'object' && parsed !== null) return migrateSave(parsed);
+  } catch { /* The next lines keep a copy of it. */ }
+  if (raw) keepUnreadable(browserStorage, SAVE_KEY, raw);
+  return createDefaultSave();
 }
 
 export function writeSave(data: SaveData): SaveData {
