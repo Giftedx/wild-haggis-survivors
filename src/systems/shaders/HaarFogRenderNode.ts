@@ -37,8 +37,8 @@ export class HaarFogRenderNode extends (Phaser.Renderer.WebGL.RenderNodes
     textures: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper[],
     _drawingContext: Phaser.Renderer.WebGL.DrawingContext,
   ): void {
-    const game = (this.manager as unknown as { game?: Phaser.Game })?.game;
-    const noise = game?.textures?.get(NOISE_TEXTURE_KEY);
+    const { textures: all } = this.manager.renderer.game;
+    const noise = all.exists(NOISE_TEXTURE_KEY) ? all.get(NOISE_TEXTURE_KEY) : null;
     const glTex = noise?.source?.[0]?.glTexture;
     if (glTex) {
       textures[1] = glTex as Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper;
