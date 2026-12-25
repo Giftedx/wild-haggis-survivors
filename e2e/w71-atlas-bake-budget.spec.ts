@@ -69,13 +69,13 @@ test.describe('W71 atlas bake budget (chromium-only)', () => {
 
     await page.goto('./');
     await expect(page.locator('canvas[role="application"]')).toBeVisible({ timeout: 60_000 });
+    // The art is drawn behind the splash, in small steps. The enemies come last.
+    await expect.poll(() => enemyMs, { message: 'BootScene should log enemy atlas bake time', timeout: 30_000 }).toBeDefined();
 
     expect(
       bakeMsLines.length,
       `BootScene should log at least ${MIN_EXPECTED_LOG_LINES} bake lines (got ${bakeMsLines.length}: ${bakeMsLines.map((l) => l.label).join('|')})`,
     ).toBeGreaterThanOrEqual(MIN_EXPECTED_LOG_LINES);
-
-    expect(enemyMs, 'BootScene should log enemy atlas bake time').toBeDefined();
 
     const totalBakeMs = bakeMsLines.reduce((sum, line) => sum + line.ms, 0);
     console.log('[w71-atlas-bake-budget] bake lines:', bakeMsLines, 'total:', totalBakeMs.toFixed(1));

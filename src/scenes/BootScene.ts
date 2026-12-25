@@ -484,16 +484,17 @@ export class BootScene extends Phaser.Scene {
     const steps: Array<() => void> = [];
     // The time of each step goes to the console. When an export of the sprites
     // stops with "Framebuffer Unsupported", the last line tells which step did it.
-    const bake = (label: string, fn: () => void, outline = false): void => {
+    const timed = (name: string, fn: () => void, outline = false): void => {
       steps.push(() => {
         const t0 = performance.now();
         const before = snapshotTextureKeys(this);
         fn();
         if (outline) outlineNewTextures(this, before);
         const added = this.textures.getTextureKeys().length - before.size;
-        console.info(`[BootScene] bake ${label}: +${added} keys, ${(performance.now() - t0).toFixed(1)} ms`);
+        console.info(`[BootScene] ${name}: +${added} keys, ${(performance.now() - t0).toFixed(1)} ms`);
       });
     };
+    const bake = (label: string, fn: () => void, outline = false): void => timed(`bake ${label}`, fn, outline);
 
     // Player variants — outline each variant texture.
     bake('player-variants', () => bakePlayerVariants(this), true);
@@ -543,11 +544,12 @@ export class BootScene extends Phaser.Scene {
     steps.push(() => uploadNoiseTexture(this.textures as unknown as TextureManagerLike));
     steps.push(() => validateAndRepairBootTextures(this));
 
-    bake('non-variant accessories', () => bakeNonVariantAccessoryAtlas(this));
+    // `e2e/w71-atlas-bake-budget.spec.ts` adds up the times of these four.
+    timed('Non-variant accessory bake', () => bakeNonVariantAccessoryAtlas(this));
     // Only the classic haggis and the chosen one (ADR-0005). `GameScene.create()`
     // draws any other with `ensureVariantAtlas`. The export draws them all.
-    bake('classic haggis', () => ensureVariantAtlas(this, DEFAULT_VARIANT_KEY));
-    bake('chosen haggis', () => {
+    timed(`Variant atlas bake (default ${DEFAULT_VARIANT_KEY})`, () => ensureVariantAtlas(this, DEFAULT_VARIANT_KEY));
+    timed('Variant atlas bake (saved)', () => {
       try {
         const chosen = loadSave().selectedVariant;
         if (chosen) ensureVariantAtlas(this, chosen);
@@ -557,7 +559,7 @@ export class BootScene extends Phaser.Scene {
     });
     // Only the enemies of the first minutes (ADR-0005). `Enemy.spawn` draws a
     // later one with `ensureEnemyAtlas`.
-    bake('enemy frames', () => bakeEagerEnemyAtlas(this));
+    timed('Enemy atlas bake', () => bakeEagerEnemyAtlas(this));
     return steps;
   }
 }

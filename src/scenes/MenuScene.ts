@@ -173,6 +173,8 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setAlpha(0);
     subtitle.setScale(this.uiScale);
+    // The card of the title ends at 198. On a narrow phone these words take three lines.
+    subtitle.setY(Math.max(214, 202 + subtitle.displayHeight / 2));
     this.tweens.add({ targets: subtitle, alpha: 1, duration: 500, delay: 260 });
 
     this.loadoutBanner = this.add

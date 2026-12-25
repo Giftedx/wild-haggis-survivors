@@ -194,34 +194,8 @@ export class MainMenuScene extends Phaser.Scene {
       }
     }
 
-    // === Layer -1: Haggis mascot above the title ===
-    // Faces the player with wide eyes — the game's emotional center, resting
-    // between runs. Gentle sway tween (skipped on reduceParticles).
-    // In a tall window it sits on top of the title. Where there is no room for
-    // that it looks over the title, so its legs are left out.
     const tight = isTightLayout(vp.width, vp.height, uiScale);
     const drop = tight ? 0 : Phaser.Math.Clamp(vp.height - 820, 0, 64);
-    const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
-    const mascot = this.add
-      .sprite(cx, uiTop + 58, mascotTexture)
-      .setScale(2.4 * uiScale)
-      .setDepth(-1);
-    if (drop < 48) mascot.setCrop(0, 0, mascot.width, mascot.height * 0.74);
-    if (!reduceParticles) {
-      this.tweens.add({
-        targets: mascot,
-        y: mascot.y + 4,
-        duration: 1800,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.tweens.add({
-        targets: mascot,
-        angle: { from: -3, to: 3 },
-        duration: 2600,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.cozyTweenTargets.push(mascot);
-    }
 
     // === Title (bigger, bobs) ===
     const titleY = uiTop + 116 + drop;
@@ -240,6 +214,37 @@ export class MainMenuScene extends Phaser.Scene {
         ...TWEEN_INFINITE_BREATHE,
       });
       this.cozyTweenTargets.push(titleText);
+    }
+
+    // === Layer -1: Haggis mascot above the title ===
+    // Faces the player with wide eyes — the game's emotional center, resting
+    // between runs. Gentle sway tween (skipped on reduceParticles).
+    // In a tall window it sits on top of the title. Where there is no room for
+    // that it looks over the title, so its legs are left out.
+    const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
+    // Its eyes end at its middle. The larger the words, the higher the title
+    // reaches, so the haggis moves up and gets smaller to keep its face free.
+    const lettersTop = titleY - titleText.displayHeight / 2 + 9 * uiScale - uiTop;
+    const mascotY = Math.min(58, lettersTop * 0.8);
+    const mascot = this.add
+      .sprite(cx, uiTop + mascotY, mascotTexture)
+      .setScale(Math.min(2.4 * uiScale, (mascotY - 5) / 17.4))
+      .setDepth(-1);
+    if (drop < 48) mascot.setCrop(0, 0, mascot.width, mascot.height * 0.74);
+    if (!reduceParticles) {
+      this.tweens.add({
+        targets: mascot,
+        y: mascot.y + 4,
+        duration: 1800,
+        ...TWEEN_INFINITE_BREATHE,
+      });
+      this.tweens.add({
+        targets: mascot,
+        angle: { from: -3, to: 3 },
+        duration: 2600,
+        ...TWEEN_INFINITE_BREATHE,
+      });
+      this.cozyTweenTargets.push(mascot);
     }
 
     // Warmer zero-state on a fresh save: "The glen stirs — yir first run awaits."
