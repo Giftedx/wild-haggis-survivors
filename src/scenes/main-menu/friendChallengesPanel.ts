@@ -17,6 +17,7 @@
  * via the `scene` argument). Panel objects are tracked in `objects` so
  * `dismiss()` can destroy them cleanly.
  */
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import { t } from '../../core/i18n';
 import { getVariantByKey } from '../../data/variants';
@@ -83,7 +84,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
   // Title.
   const title = scene.add
     .text(panelLeft, panelTop, t('ui.menu.challenges_panel_title'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${Math.round(15 * uiScale)}px`,
       color: TITLE_COLOR,
       fontStyle: 'bold',
@@ -94,7 +95,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
   // Close button (top-right corner).
   const closeTxt = scene.add
     .text(centerX + panelW / 2 - 16, panelTop, t('ui.menu.challenges_close'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${Math.round(13 * uiScale)}px`,
       color: CLOSE_COLOR,
     })
@@ -115,7 +116,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
   if (challenges.length === 0) {
     const emptyTxt = scene.add
       .text(centerX, centerY, t('ui.menu.challenges_none'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(13 * uiScale)}px`,
         color: LABEL_COLOR,
         align: 'center',
@@ -151,7 +152,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
       : t(variantDef.nameKey);
     const nameTxt = scene.add
       .text(panelLeft + 8, rowY + 8, nameLabel, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(12 * uiScale)}px`,
         color: LABEL_COLOR,
       })
@@ -166,7 +167,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
       : '';
     const targetTxt = scene.add
       .text(panelLeft + 8, rowY + 26, targetLine + attemptNote, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(11 * uiScale)}px`,
         color: beaten ? BEATEN_COLOR : '#a09080',
       })
@@ -178,7 +179,7 @@ export function showFriendChallengesPanel(opts: FriendChallengesPanelOpts): () =
     const statusColor = beaten ? BEATEN_COLOR : PENDING_COLOR;
     const statusTxt = scene.add
       .text(centerX + panelW / 2 - 24, rowY + ROW_H / 2, statusLabel, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(12 * uiScale)}px`,
         color: statusColor,
       })

@@ -73,14 +73,14 @@ colors:
   text-secondary: "#9ea8bb"          # Less prominent info
   text-muted: "#8a93a8"              # Tertiary context
   text-subtitle: "#7f8ca7"           # Italic scene context / timestamps
-  text-dim: "#596780"                # Footer / fine print
-  text-hint: "#6a7390"               # De-emphasized labels, placeholders
+  text-dim: "#7486a6"                # Footer / fine print
+  text-hint: "#7d87a9"               # De-emphasized labels, placeholders
 
   # ── Warm text accents ───────────────────────────────────────
   warm-tan: "#e8d4a0"                # Tertiary button text, HUD secondary, card body
   dusty-tan: "#b8a88a"               # Subdued body, descriptions
   label-tan: "#b69643"               # Stat labels (Game-Over etc.)
-  status-tan: "#8a7a6a"              # Muted informational (tagline)
+  status-tan: "#978674"              # Muted informational (tagline)
 
   # ── Narrative accents ───────────────────────────────────────
   curse-mauve: "#c8a0a0"             # Death banners, curse labels
@@ -93,49 +93,49 @@ typography:
   # a heavy ink stroke — pixel-art chunkiness is the typographic
   # signature. Subtitle is the only italic role.
   display:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 48px
     fontWeight: "700"
     lineHeight: 56px
     strokeWidth: 7px
     strokeColor: "{colors.surface-dim}"
   title:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 30px
     fontWeight: "700"
     lineHeight: 36px
     strokeWidth: 4px
     strokeColor: "{colors.surface-dim}"
   heading:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 22px
     fontWeight: "700"
     lineHeight: 28px
     strokeWidth: 3px
     strokeColor: "#000000"
   body:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 16px
     fontWeight: "700"
     lineHeight: 22px
     strokeWidth: 2px
     strokeColor: "#000000"
   label:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 13px
     fontWeight: "700"
     lineHeight: 18px
     strokeWidth: 2px
     strokeColor: "#000000"
   small:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 11px
     fontWeight: "700"
     lineHeight: 14px
     strokeWidth: 2px
     strokeColor: "#000000"
   subtitle:
-    fontFamily: monospace
+    fontFamily: MoorMono, monospace
     fontSize: 13px
     fontWeight: "400"
     fontStyle: italic
@@ -411,7 +411,7 @@ Curse-state UI lives in its own mauve pocket (`curse-mauve`, `curse-mauve-bright
 
 ## Typography
 
-One family, one weight, one treatment: **bold monospace, pixel-crisp, over a heavy near-black ink stroke**. The stroke is not decorative — it is how type survives against a moving pixel-art playfield. Seven roles walk a 48 → 11 pixel scale, each role carrying its own stroke thickness so that a title on a boss-warning overlay hits harder than the same word on a card body:
+One family, one weight, one treatment: **bold monospace, pixel-crisp, over a heavy near-black ink stroke**. The family is **MoorMono**, which is Inconsolata set a little narrower (`src/assets/fonts/`, SIL Open Font License). The game brings its own font because the font that a browser calls `monospace` has another width on each system, and words then ran out of their boxes. The stroke is not decorative — it is how type survives against a moving pixel-art playfield. Seven roles walk a 48 → 11 pixel scale, each role carrying its own stroke thickness so that a title on a boss-warning overlay hits harder than the same word on a card body:
 
 - **display** (48px / 7px stroke) — boot splash, victory banner, game-over gravitas.
 - **title** (30px / 4px) — scene headers, boss names.

@@ -89,6 +89,7 @@ export default defineConfig({
       // (`?export`, `?devScenes=1`, or dev hotkeys), so keep them out of
       // the install-time production cache.
       workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
         globIgnores: [
           '**/i18n.scs-*.js',
           '**/CombinationsPreviewScene-*.js',

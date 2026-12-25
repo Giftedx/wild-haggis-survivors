@@ -10,7 +10,7 @@
  * internally — scenes only choose tier, position, size, and label.
  */
 import type Phaser from 'phaser';
-import { COLORS, COLORS_CSS } from '../config';
+import { COLORS, COLORS_CSS, GAME_FONT } from '../config';
 import { getSettingsManager } from '../core/SettingsManager';
 import { attachButtonHoverFill } from './buttonHover';
 
@@ -146,7 +146,7 @@ export function createGameButton(
 
   const label = scene.add
     .text(opts.x, opts.y, opts.label, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize,
       color: textColor,
       fontStyle: 'bold',

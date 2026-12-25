@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import { formatClockTime } from './formatClockTime';
 import { formatLocalYmd } from './formatDate';
 import {
@@ -208,7 +209,7 @@ export function renderPostcardDataUrl(
   }
 
   // Top-line: outcome tag + kills/time/seed.
-  ctx.font = 'bold 14px monospace';
+  ctx.font = `bold 14px ${GAME_FONT}`;
   ctx.textBaseline = 'top';
   const outcome = payload.mode === 'victory' ? labels.victory : labels.fell;
   ctx.fillStyle = payload.mode === 'victory' ? '#f7d27a' : '#c8d0e0';
@@ -223,13 +224,13 @@ export function renderPostcardDataUrl(
   }
 
   // Middle body: time · kills · variant · ironmoor tag
-  ctx.font = '13px monospace';
+  ctx.font = `13px ${GAME_FONT}`;
   ctx.fillStyle = '#cdd4e0';
   ctx.textAlign = 'left';
   ctx.fillText(buildPostcardFooterParts(payload).join('  ·  '), leftCol, h + FOOTER_PAD_TOP + 22);
 
   // Bottom line: brand footer.
-  ctx.font = 'italic 11px monospace';
+  ctx.font = `italic 11px ${GAME_FONT}`;
   ctx.fillStyle = '#596780';
   ctx.textAlign = 'right';
   ctx.fillText('wild haggis survivors', w - FOOTER_PAD_X, h + FOOTER_PAD_TOP + 44);

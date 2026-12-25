@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { getSettingsManager } from '../core/SettingsManager';
 import { tryCameraShake } from '../utils/cameraShake';
 import { EnemyConfig, EnemyBehavior, ENEMY_TYPES } from '../data/enemies';
-import { COLORS, COLORS_CSS, ENEMIES, GAME } from '../config';
+import { COLORS, COLORS_CSS, ENEMIES, GAME, GAME_FONT } from '../config';
 import { ISceneContext } from '../core/ISceneContext';
 import { BALANCE } from '../core/BalanceConfig';
 import {
@@ -3054,7 +3054,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const uiScale = getSettingsManager().load().uiScale;
     const px = Math.max(7, Math.round(10 * uiScale));
     this.eliteAffixNameText = this.scene.add.text(0, 0, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${px}px`,
       fontStyle: 'bold',
       stroke: COLORS_CSS.BLACK,

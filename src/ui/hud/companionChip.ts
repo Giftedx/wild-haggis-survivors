@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 
@@ -38,7 +39,7 @@ export function buildCompanionChip(ctx: HudWidgetContext): CompanionChipRefs {
   );
   const text = ctx.addEl(
     scene.add.text(x + COMPANION_CHIP_W / 2, y + COMPANION_CHIP_H / 2, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '9px',
       color: '#c8e8d8',
       fontStyle: 'bold',

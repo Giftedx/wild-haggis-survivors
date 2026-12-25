@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { applyAudioFromUserSettings } from '../core/applyAudioFromSettings';
 import { applyLocaleFromUserSettings } from '../core/applyLocaleFromSettings';
 import { getSettingsManager, type ISettingsData } from '../core/SettingsManager';
@@ -217,7 +217,7 @@ export class SettingsScene extends Phaser.Scene {
     // --- Title + intro --------------------------------------------------
     const title = this.add
       .text(width / 2, 42, t('ui.settings.title'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '30px',
         color: titleColor,
         fontStyle: 'bold',
@@ -237,7 +237,7 @@ export class SettingsScene extends Phaser.Scene {
 
     const subtitle = this.add
       .text(width / 2, 72, t('ui.settings.subtitle'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: width < 600 ? '10px' : '13px',
         color: subtitleColor,
         align: 'center',
@@ -248,7 +248,7 @@ export class SettingsScene extends Phaser.Scene {
 
     const hint = this.add
       .text(width / 2, 96, t('ui.settings.comfort_hint'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: hintColor,
         align: 'center',
@@ -259,7 +259,7 @@ export class SettingsScene extends Phaser.Scene {
 
     this.saveFailureBanner = this.add
       .text(width / 2, 116, '', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: width < 600 ? '10px' : '12px',
         color: '#ffb070',
         align: 'center',
@@ -429,7 +429,7 @@ export class SettingsScene extends Phaser.Scene {
 
     const text = this.add
       .text(40, y, label, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '13px',
         color: this.sectionColor,
         fontStyle: 'bold',
@@ -468,7 +468,7 @@ export class SettingsScene extends Phaser.Scene {
     const narrow = this.isNarrowLayout();
     const text = this.add
       .text(narrow ? 28 : 40, y + yOffset, this.compactSettingsLabel(label), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: narrow ? '12px' : '14px',
         color: this.settingsLabelColor,
       })

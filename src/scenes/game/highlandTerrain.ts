@@ -8,6 +8,7 @@
  * Pure Phaser scene construction — no GameScene state touched. ~329
  * lines lifted verbatim out of GameScene.createHighlandTerrain.
  */
+import { addMist } from '../../art/softMist';
 import * as Phaser from 'phaser';
 import { GAME, COLORS } from '../../config';
 import { TWEEN_INFINITE_BREATHE } from '../../utils/tweenPresets';
@@ -279,9 +280,9 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
   for (let i = 0; i < 15; i++) {
     const mx = rng.between(0, W);
     const my = rng.between(0, H);
-    const haar = scene.add.ellipse(mx, my,
-      rng.between(80, 200), rng.between(20, 40),
-      0xccccbb, rng.realInRange(0.04, 0.1),
+    const haar = addMist(scene, mx, my,
+      rng.between(80, 200) * 2, rng.between(20, 40) * 2,
+      0xccccbb, rng.realInRange(0.04, 0.1) * 1.4,
     ).setDepth(-3);
     scene.tweens.add({
       targets: haar,
@@ -295,9 +296,9 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
   for (let i = 0; i < 10; i++) {
     const mx = rng.between(0, W);
     const my = rng.between(0, H);
-    const wisp = scene.add.ellipse(mx, my,
-      rng.between(40, 80), rng.between(10, 20),
-      0xccddee, rng.realInRange(0.03, 0.07),
+    const wisp = addMist(scene, mx, my,
+      rng.between(40, 80) * 2, rng.between(10, 20) * 2,
+      0xccddee, rng.realInRange(0.03, 0.07) * 1.4,
     ).setDepth(-3);
     scene.tweens.add({
       targets: wisp,

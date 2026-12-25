@@ -19,6 +19,7 @@
  * orchestrator — sprites, banner, overlap, fade. Mirrors `reliquary.ts`
  * one-for-one so the moor_moments helper module can wire it the same way.
  */
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { Player } from '../../entities/Player';
 import type { RNG } from '../../utils/rng';
@@ -168,7 +169,7 @@ export class ClootieTree {
       const title = t(boon.titleKey);
       const label = t('ui.clootie.banner', { cost: String(hpCost), boon: title });
       const text = this.hooks.scene.add.text(0, 0, label, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '10px',
         color: '#e8e0c8',
         backgroundColor: '#2a2018',

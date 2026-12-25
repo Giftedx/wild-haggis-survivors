@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { GAME_FONT } from '../config';
 import {
   FONT_SCALE,
   textStyle,
@@ -29,7 +30,7 @@ describe('FONT_SCALE', () => {
 describe('textStyle', () => {
   it('returns correct fontFamily', () => {
     const s = textStyle('body');
-    expect(s.fontFamily).toBe('monospace');
+    expect(s.fontFamily).toBe(GAME_FONT);
   });
 
   it('applies color override', () => {

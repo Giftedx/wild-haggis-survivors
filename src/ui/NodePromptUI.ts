@@ -10,7 +10,7 @@
  */
 
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { getSettingsManager } from '../core/SettingsManager';
 import { t } from '../core/i18n';
 import {
@@ -122,7 +122,7 @@ export class NodePromptUI {
     const titleY = cy - panelH / 2 + PANEL_PADDING * scale + TITLE_FONT_PX * scale * 0.5;
     const title = this.scene.add
       .text(cx, titleY, opts.title, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(TITLE_FONT_PX * scale)}px`,
         color: COLORS_CSS.WHISKY_GOLD,
         fontStyle: 'bold',
@@ -136,7 +136,7 @@ export class NodePromptUI {
     if (opts.body && opts.body.length > 0) {
       const body = this.scene.add
         .text(cx, cursorY, opts.body, {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: `${Math.round(BODY_FONT_PX * scale)}px`,
           color: '#ddddee',
           align: 'center',
@@ -238,14 +238,14 @@ export class NodePromptUI {
         pressedBy = -1;
       });
     }
-    const textColor = option.disabled ? '#666677' : '#f0f0f8';
+    const textColor = option.disabled ? '#838398' : '#f0f0f8';
     const padX = 12 * scale;
     if (option.subLabel) {
       const subLabelW = Math.min(96 * scale, width * 0.34);
       const labelW = Math.max(90, width - subLabelW - padX * 3);
       const label = this.scene.add
         .text(x - width / 2 + padX, y, option.label, {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: `${Math.round(OPTION_FONT_PX * scale)}px`,
           color: textColor,
           wordWrap: { width: labelW },
@@ -256,9 +256,9 @@ export class NodePromptUI {
         .setDepth(PANEL_DEPTH + 3);
       const sub = this.scene.add
         .text(x + width / 2 - padX, y, option.subLabel, {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: `${Math.round((OPTION_FONT_PX - 1) * scale)}px`,
-          color: option.disabled ? '#666677' : COLORS_CSS.WHISKY_GOLD,
+          color: option.disabled ? '#838398' : COLORS_CSS.WHISKY_GOLD,
           wordWrap: { width: subLabelW },
           align: 'right',
         })
@@ -270,7 +270,7 @@ export class NodePromptUI {
     } else {
       const label = this.scene.add
         .text(x, y, option.label, {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: `${Math.round(OPTION_FONT_PX * scale)}px`,
           color: textColor,
           wordWrap: { width: Math.max(90, width - padX * 2) },

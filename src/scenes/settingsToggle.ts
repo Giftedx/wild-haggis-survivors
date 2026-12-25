@@ -17,7 +17,7 @@ export interface ToggleStateDisplay {
 /** Muted green (matches the track's ON tint). */
 export const TOGGLE_ON_LABEL_COLOR = '#99cc88';
 /** Soft lilac grey (matches the track's OFF tint). */
-export const TOGGLE_OFF_LABEL_COLOR = '#8a7a8a';
+export const TOGGLE_OFF_LABEL_COLOR = '#948394';
 
 export function toggleStateDisplay(isOn: boolean): ToggleStateDisplay {
   return isOn

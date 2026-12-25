@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { t } from '../core/i18n';
 import { getVariantByKey } from '../data/variants';
 import type { GameOverPayload } from './gameOverPayload';
@@ -81,7 +81,7 @@ export function renderVariantChip(
 
   const eyebrow = scene.add
     .text(centerX, chipY - 34, t('ui.gameOver.this_run_eyebrow'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
       color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'bold',
@@ -120,7 +120,7 @@ export function renderVariantChip(
   // ±8 centered at +10 (starts at y+2). The 1px gap closes into overlap.
   const variantText = scene.add
     .text(centerX + (narrow ? 24 : 8), chipY - Math.round(8 * uiScale), t('ui.gameOver.run_variant', { label: payload.variantLabel }), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: narrow ? '12px' : '15px',
       color: '#d7e3ff',
       fontStyle: 'bold',
@@ -137,7 +137,7 @@ export function renderVariantChip(
   if (flavorKey) {
     const variantFlavor = scene.add
       .text(centerX + (narrow ? 24 : 8), chipY + Math.round(11 * uiScale), t(flavorKey), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: narrow ? '10px' : '11px',
         color: '#8a9ab8',
         fontStyle: 'italic',

@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { t } from '../core/i18n';
 import { audio } from '../systems/AudioSystem';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -66,7 +66,7 @@ import { bindHubMenuKeyboardNav } from '../ui/hubMenuKeyboardNav';
 // Repeated text styles inside this scene — pinned so the row section
 // header look stays in sync.
 const CHRONICLE_SECTION_HEADER_TEXT = {
-  fontFamily: 'monospace', fontSize: '12px', color: COLORS_CSS.TEXT_SUBTITLE,
+  fontFamily: GAME_FONT, fontSize: '12px', color: COLORS_CSS.TEXT_SUBTITLE,
   fontStyle: 'bold', letterSpacing: 1,
 } as const;
 
@@ -164,7 +164,7 @@ export class ChronicleScene extends Phaser.Scene {
     const linkBeside = width >= 840 * k;
     const almanacLink = this.add
       .text(linkBeside ? width - 40 : width / 2, linkBeside ? 36 : headerBottom + 18 * k, t('ui.chronicle.view_almanac'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '13px',
         color: COLORS_CSS.TEXT_SUBTITLE,
         fontStyle: 'italic',
@@ -195,7 +195,7 @@ export class ChronicleScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x2d3e62, 0.8);
     this.add
       .text(width / 2, lifetimePanelY, t('ui.chronicle.lifetime_heading'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: COLORS_CSS.TEXT_SUBTITLE,
         fontStyle: 'bold',
@@ -224,13 +224,13 @@ export class ChronicleScene extends Phaser.Scene {
       const cy = lifetimePanelY + 22 * k + row * rowStride;
       this.add
         .text(cx, cy, `${cells[i].label}: `, {
-          fontFamily: 'monospace', fontSize: '11px', color: COLORS_CSS.TEXT_SUBTITLE,
+          fontFamily: GAME_FONT, fontSize: '11px', color: COLORS_CSS.TEXT_SUBTITLE,
         })
         .setOrigin(1, 0.5)
         .setScale(uiScale);
       this.add
         .text(cx + 2, cy, cells[i].value, {
-          fontFamily: 'monospace', fontSize: '12px', color: COLORS_CSS.TEXT_BRIGHT, fontStyle: 'bold',
+          fontFamily: GAME_FONT, fontSize: '12px', color: COLORS_CSS.TEXT_BRIGHT, fontStyle: 'bold',
         })
         .setOrigin(0, 0.5)
         .setScale(uiScale);
@@ -302,7 +302,7 @@ export class ChronicleScene extends Phaser.Scene {
     const density = resolveChronicleMilestonesDensityStyle(milestoneLines.split('\n').length);
     const milestoneText = this.add
       .text(width / 2, milestonesPanelY + 14 * k, milestoneLines, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: density.fontSize,
         color: COLORS_CSS.TEXT_PRIMARY,
         align: 'center',
@@ -326,7 +326,7 @@ export class ChronicleScene extends Phaser.Scene {
     if (this.history.length >= MAX_RUN_HISTORY) {
       this.add
         .text(width - 40, runsHeaderY, t('ui.chronicle.runs_cap_note', { max: MAX_RUN_HISTORY }), {
-          fontFamily: 'monospace', fontSize: '10px', color: COLORS_CSS.TEXT_DIM, fontStyle: 'italic',
+          fontFamily: GAME_FONT, fontSize: '10px', color: COLORS_CSS.TEXT_DIM, fontStyle: 'italic',
         })
         .setOrigin(1, 0.5)
         .setScale(uiScale);
@@ -422,7 +422,7 @@ export class ChronicleScene extends Phaser.Scene {
     if (this.history.length === 0) {
       const empty = this.add
         .text(width / 2, startY + 50 * k, t('ui.chronicle.runs_empty'), {
-          fontFamily: 'monospace', fontSize: '14px', color: COLORS_CSS.TEXT_MUTED, fontStyle: 'italic',
+          fontFamily: GAME_FONT, fontSize: '14px', color: COLORS_CSS.TEXT_MUTED, fontStyle: 'italic',
           align: 'center', wordWrap: { width: (width - 80) / Math.max(1, uiScale) },
         })
         .setOrigin(0.5)
@@ -466,7 +466,7 @@ export class ChronicleScene extends Phaser.Scene {
       const rowStyle = resolveChronicleRowVictoryStyle(isVictory);
       const badge = this.add
         .text(40 + (beside ? 48 : 36) * k, y, rowStyle.badgeLabel, {
-          fontFamily: 'monospace', fontSize: '11px',
+          fontFamily: GAME_FONT, fontSize: '11px',
           color: rowStyle.badgeColor,
           fontStyle: 'bold',
         })
@@ -493,7 +493,7 @@ export class ChronicleScene extends Phaser.Scene {
       // Relative timestamp
       const rel = this.add
         .text(right, y, formatRelativeTime(entry.timestamp), {
-          fontFamily: 'monospace', fontSize: '11px', color: COLORS_CSS.TEXT_DIM, fontStyle: 'italic',
+          fontFamily: GAME_FONT, fontSize: '11px', color: COLORS_CSS.TEXT_DIM, fontStyle: 'italic',
         })
         .setOrigin(1, 0.5)
         .setScale(uiScale);
@@ -513,7 +513,7 @@ export class ChronicleScene extends Phaser.Scene {
         const rerunPalette = resolveRerunLinkPalette();
         const rerun = this.add
           .text(right, y, '↻', {
-            fontFamily: 'monospace', fontSize: '18px', color: rerunPalette.idle, fontStyle: 'bold',
+            fontFamily: GAME_FONT, fontSize: '18px', color: rerunPalette.idle, fontStyle: 'bold',
           })
           .setOrigin(1, 0.5)
           .setScale(uiScale)
@@ -523,7 +523,7 @@ export class ChronicleScene extends Phaser.Scene {
           rerun.setColor(rerunPalette.hover);
           if (tooltip) return;
           tooltip = this.add.text(rerun.x - rerun.displayWidth - 6, y, tooltipText, {
-            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
+            fontFamily: GAME_FONT, fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
             backgroundColor: '#0f1828', padding: { x: 6, y: 4 },
           }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
           this.runRowObjects.push(tooltip);
@@ -561,7 +561,7 @@ export class ChronicleScene extends Phaser.Scene {
         const tooltipKey = isHd ? 'ui.replay.chronicle_watch_tooltip_hd' : 'ui.replay.chronicle_watch_tooltip';
         const watch = this.add
           .text(right, y, t(glyphKey), {
-            fontFamily: 'monospace', fontSize: '14px', color: rerunPalette.idle, fontStyle: 'bold',
+            fontFamily: GAME_FONT, fontSize: '14px', color: rerunPalette.idle, fontStyle: 'bold',
           })
           .setOrigin(1, 0.5)
           .setScale(uiScale)
@@ -571,7 +571,7 @@ export class ChronicleScene extends Phaser.Scene {
           watch.setColor(rerunPalette.hover);
           if (watchTip) return;
           watchTip = this.add.text(watch.x - watch.displayWidth - 6, y, t(tooltipKey), {
-            fontFamily: 'monospace', fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
+            fontFamily: GAME_FONT, fontSize: '10px', color: rerunPalette.idle, fontStyle: 'italic',
             backgroundColor: '#0f1828', padding: { x: 6, y: 4 },
           }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10);
           this.runRowObjects.push(watchTip);
@@ -598,7 +598,7 @@ export class ChronicleScene extends Phaser.Scene {
       if (entry.ironmoor) {
         const imBadge = this.add
           .text(right, y, '⚔', {
-            fontFamily: 'monospace', fontSize: '13px', color: COLORS_CSS.CURSE_MAUVE, fontStyle: 'bold',
+            fontFamily: GAME_FONT, fontSize: '13px', color: COLORS_CSS.CURSE_MAUVE, fontStyle: 'bold',
           })
           .setOrigin(1, 0.5)
           .setScale(uiScale);
@@ -611,7 +611,7 @@ export class ChronicleScene extends Phaser.Scene {
       if (curseDef) {
         const badge = this.add
           .text(right, y, t('ui.chronicle.run_curse_chip', { curse: t(curseDef.nameKey) }), {
-            fontFamily: 'monospace', fontSize: '10px', color: COLORS_CSS.CURSE_MAUVE_BRIGHT, fontStyle: 'bold',
+            fontFamily: GAME_FONT, fontSize: '10px', color: COLORS_CSS.CURSE_MAUVE_BRIGHT, fontStyle: 'bold',
           })
           .setOrigin(1, 0.5)
           .setScale(uiScale);
@@ -636,7 +636,7 @@ export class ChronicleScene extends Phaser.Scene {
         const showPipTooltip = () => {
           if (pipTooltip) return;
           pipTooltip = this.add.text(width - 40, y - 18, tooltipText, {
-            fontFamily: 'monospace', fontSize: '10px', color: COLORS_CSS.TEXT_SUBTITLE, fontStyle: 'italic',
+            fontFamily: GAME_FONT, fontSize: '10px', color: COLORS_CSS.TEXT_SUBTITLE, fontStyle: 'italic',
             backgroundColor: '#0f1828',
             wordWrap: { width: tooltipWrapW },
           }).setOrigin(1, 0.5).setScale(uiScale).setDepth(10).setName('chronicle-sporran-tooltip');
@@ -675,7 +675,7 @@ export class ChronicleScene extends Phaser.Scene {
         if (resolved && resolved !== key) {
           const seasonalBadge = this.add
             .text(right, y, resolved, {
-              fontFamily: 'monospace', fontSize: '10px',
+              fontFamily: GAME_FONT, fontSize: '10px',
               color: COLORS_CSS.WHISKY_GOLD, fontStyle: 'italic',
             })
             .setOrigin(1, 0.5)
@@ -690,7 +690,7 @@ export class ChronicleScene extends Phaser.Scene {
       const wordsW = (beside ? right : width - 40) - wordsX;
       const main = this.add
         .text(wordsX, rowTop + (beside ? 3 : 28 * k), mainLine, {
-          fontFamily: 'monospace', fontSize: '13px',
+          fontFamily: GAME_FONT, fontSize: '13px',
           color: rowStyle.mainColor,
           fontStyle: rowStyle.mainFontStyle,
           ...(beside ? {} : { wordWrap: { width: wordsW / k } }),
@@ -703,7 +703,7 @@ export class ChronicleScene extends Phaser.Scene {
       // Weapon chips (first 4 keys) + bosses + combo [+ route trail].
       const sub = this.add
         .text(wordsX, main.y + main.displayHeight + 1, formatChronicleRunSubLine(entry), {
-          fontFamily: 'monospace', fontSize: '10px',
+          fontFamily: GAME_FONT, fontSize: '10px',
           color: COLORS_CSS.TEXT_MUTED,
           wordWrap: { width: wordsW / k },
         })

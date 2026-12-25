@@ -13,7 +13,7 @@ describe('resolveToggleTextColor', () => {
 
   it('returns the muted rust when off', () => {
     expect(resolveToggleTextColor(false)).toBe(TOGGLE_TEXT_OFF_COLOR);
-    expect(TOGGLE_TEXT_OFF_COLOR).toBe('#886666');
+    expect(TOGGLE_TEXT_OFF_COLOR).toBe('#a47b7b');
   });
 
   it('on and off colours differ', () => {

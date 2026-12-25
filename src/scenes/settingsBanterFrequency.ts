@@ -46,7 +46,7 @@ export interface BanterChipStyle {
 export const BANTER_CHIP_OFF: BanterChipStyle = {
   fillColor: 0x2a2244,
   strokeColor: SETTINGS_TROUGH_STROKE,
-  textColor: '#8a7a8a',
+  textColor: '#948394',
 };
 
 export const BANTER_CHIP_ON: BanterChipStyle = {

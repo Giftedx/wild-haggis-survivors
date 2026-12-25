@@ -143,10 +143,10 @@ export function resolveDeedCardPalette(status: DeedStatus): DeedCardPalette {
     strokeWidth: 1,
     strokeAlpha: 0.8,
     iconChar: '\u25cb', // ○
-    iconColor: '#3d4660',
-    titleColor: '#6f7a94',
-    statusColor: '#596780',
-    descColor: '#5a6478',
+    iconColor: '#59668c',
+    titleColor: '#828fad',
+    statusColor: '#7486a6',
+    descColor: '#7986a1',
   };
 }
 

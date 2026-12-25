@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS, COLORS_CSS } from '../config';
+import { COLORS, COLORS_CSS, GAME_FONT } from '../config';
 import type { SettingsManager } from '../core/SettingsManager';
 import { getSettingsManager } from '../core/SettingsManager';
 import { TimeManager } from './TimeManager';
@@ -153,7 +153,7 @@ export class JuiceSystem {
     // Pre-allocate damage text pool
     for (let i = 0; i < 50; i++) {
       const t = scene.add.text(0, 0, '', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '18px',
         color: COLORS_CSS.WHITE,
         fontStyle: 'bold',
@@ -166,7 +166,7 @@ export class JuiceSystem {
     // Combo text — fixed to screen, shows during streaks
     const comboUiScale = this.settings.load().uiScale;
     this.comboText = scene.add.text(width / 2, Math.max(height * 0.15, 140 * comboUiScale), '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '30px',
       color: '#ff8800',
       fontStyle: 'bold',
@@ -664,7 +664,7 @@ export class JuiceSystem {
 
     const { fontPx, wrap } = noteStyle(view, 16);
     const toast = this.scene.add.text(x + width + 10, y, message, {
-      fontFamily: 'monospace', fontSize: scaledFontSize(fontPx), color,
+      fontFamily: GAME_FONT, fontSize: scaledFontSize(fontPx), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
       backgroundColor: '#1a1a2ecc', padding: { x: 10, y: 5 },
       wordWrap: { width: wrap },

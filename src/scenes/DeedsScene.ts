@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { t } from '../core/i18n';
 import { audio } from '../systems/AudioSystem';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -145,7 +145,7 @@ export class DeedsScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x355079, 1);
     const counter = this.add
       .text(counterX, counterY, t('ui.deeds.counter', { earned: summary.earned, total: summary.total }), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: COLORS_CSS.WHISKY_GOLD,
         fontStyle: 'bold',
@@ -275,7 +275,7 @@ export class DeedsScene extends Phaser.Scene {
       const navY = height - 70;
       const indicator = this.add
         .text(width / 2, navY, `${page + 1} / ${totalPages}`, {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: '13px',
           color: COLORS_CSS.WHISKY_GOLD,
           fontStyle: 'bold',
@@ -290,7 +290,7 @@ export class DeedsScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
       const prevLabel = this.add
         .text(width / 2 - 76, navY, '◀', {
-          fontFamily: 'monospace', fontSize: '14px',
+          fontFamily: GAME_FONT, fontSize: '14px',
           color: page > 0 ? COLORS_CSS.WHISKY_GOLD : '#586075',
         })
         .setOrigin(0.5)
@@ -311,7 +311,7 @@ export class DeedsScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
       const nextLabel = this.add
         .text(width / 2 + 76, navY, '▶', {
-          fontFamily: 'monospace', fontSize: '14px',
+          fontFamily: GAME_FONT, fontSize: '14px',
           color: page < totalPages - 1 ? COLORS_CSS.WHISKY_GOLD : '#586075',
         })
         .setOrigin(0.5)
@@ -456,7 +456,7 @@ export class DeedsScene extends Phaser.Scene {
     const iconY = cy - h / 2 + Math.round(28 * uiScale);
     track(this.add
       .text(iconX, iconY, palette.iconChar, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '22px',
         color: palette.iconColor,
         fontStyle: 'bold',
@@ -470,7 +470,7 @@ export class DeedsScene extends Phaser.Scene {
     // from icon scales so the title reading edge tracks the scaled icon glyph.
     track(this.add
       .text(iconX + Math.round(22 * uiScale), iconY - Math.round(10 * uiScale), t(def.titleKey), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '13px',
         color: titleColor,
         fontStyle: 'bold',
@@ -489,7 +489,7 @@ export class DeedsScene extends Phaser.Scene {
     const statusColor = palette.statusColor;
     track(this.add
       .text(cx + w / 2 - Math.round(14 * uiScale), cy - h / 2 + Math.round(16 * uiScale), statusLabel, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '9px',
         color: statusColor,
         fontStyle: 'bold',
@@ -519,7 +519,7 @@ export class DeedsScene extends Phaser.Scene {
     const descTopY = iconY + Math.round(14 * uiScale);
     track(this.add
       .text(cx - w / 2 + Math.round(14 * uiScale), descTopY, desc.text, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '10px',
         color: descColor,
         fontStyle: desc.italic ? 'italic' : 'normal',
@@ -549,7 +549,7 @@ export class DeedsScene extends Phaser.Scene {
       // clears the bar fill without crushing against the card edge.
       track(this.add
         .text(cx, barY + Math.round(11 * uiScale), formatDeedProgressLabel(deed), {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: '10px',
           color: barStyle.labelColor,
           fontStyle: 'bold',

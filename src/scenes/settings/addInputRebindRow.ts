@@ -4,6 +4,7 @@
  * sub-scene which restarts SettingsScene on return so any binding
  * changes show up live.
  */
+import { GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import { t } from '../../core/i18n';
 import type { SettingsRowContext } from './rowContext';
@@ -33,7 +34,7 @@ export function addInputRebindRow(
 
   const txt = ctx.scene.add
     .text(cx, cy, t('ui.inputRebind.title'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
       color: '#d4c2e8',
       fontStyle: 'bold',

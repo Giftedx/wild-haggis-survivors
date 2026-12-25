@@ -7,7 +7,7 @@
  * Background is transparent for easy review.
  */
 import * as Phaser from 'phaser';
-import { COLORS, COLORS_CSS } from '../config';
+import { COLORS, COLORS_CSS, GAME_FONT } from '../config';
 import { ENEMY_TYPES } from '../data/enemies';
 import { ACCESSORY_REGISTRY } from '../entities/haggisComposition/accessoryRegistry';
 import { ALL_ANIMATION_STATES } from '../animation/textureAtlas';
@@ -313,7 +313,7 @@ export class SpriteExportScene extends Phaser.Scene {
     for (const row of layoutRows) {
       if (row.type === 'header') {
         ctx.fillStyle = COLORS_CSS.WHISKY_GOLD;
-        ctx.font = 'bold 18px monospace';
+        ctx.font = `bold 18px ${GAME_FONT}`;
         ctx.fillText(row.text.toUpperCase(), LEFT_MARGIN, row.y + 24);
         // Underline
         const textWidth = ctx.measureText(row.text.toUpperCase()).width;
@@ -353,7 +353,7 @@ export class SpriteExportScene extends Phaser.Scene {
 
           // Draw label below sprite
           ctx.fillStyle = '#cccccc';
-          ctx.font = '10px monospace';
+          ctx.font = `10px ${GAME_FONT}`;
           const label = entry.key;
           const labelW = ctx.measureText(label).width;
           const labelX = x + (cellW - labelW) / 2;
@@ -361,7 +361,7 @@ export class SpriteExportScene extends Phaser.Scene {
 
           // Draw size annotation
           ctx.fillStyle = '#888888';
-          ctx.font = '8px monospace';
+          ctx.font = `8px ${GAME_FONT}`;
           const sizeLabel = `${entry.width}×${entry.height}`;
           const sizeW = ctx.measureText(sizeLabel).width;
           ctx.fillText(sizeLabel, x + (cellW - sizeW) / 2, y + cellH - 4 + 10);
@@ -393,20 +393,20 @@ export class SpriteExportScene extends Phaser.Scene {
     this.add.rectangle(width / 2, height / 2, width, height, COLORS.BG_DARK);
 
     this.add.text(width / 2, height / 2 - 30, 'SPRITE SHEET EXPORTED', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '24px',
       color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
     this.add.text(width / 2, height / 2 + 10, `${entries.length} sprites · ${groups.size} categories · ${canvasWidth}×${canvasHeight}px`, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '14px',
       color: '#aaaaaa',
     }).setOrigin(0.5);
 
     this.add.text(width / 2, height / 2 + 40, 'PNG downloaded automatically. Check yir Downloads folder.', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
       color: '#888888',
     }).setOrigin(0.5);

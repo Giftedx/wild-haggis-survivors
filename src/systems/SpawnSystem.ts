@@ -3,7 +3,7 @@ import type { SettingsManager } from '../core/SettingsManager';
 import { getSettingsManager } from '../core/SettingsManager';
 import { tryCameraShake } from '../utils/cameraShake';
 import { Enemy } from '../entities/Enemy';
-import { ENEMIES, GAME } from '../config';
+import { ENEMIES, GAME, GAME_FONT } from '../config';
 import { getEnemyConfigsByKeys, getSpawnWeight, EnemyConfig, ENEMY_TYPES, BOSSES, BossConfig } from '../data/enemies';
 import { BALANCE, getActiveWaveTimelineEntry } from '../core/BalanceConfig';
 import { audio } from './AudioSystem';
@@ -756,7 +756,7 @@ export class SpawnSystem {
       ).setScrollFactor(0).setDepth(151).setAlpha(0).setScale(1.15 * settings.uiScale)
       : null;
     const label = this.scene.add.text(cx, cy, text, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${scaledFontPx}px`,
       color: labelColor,
       fontStyle: 'bold',

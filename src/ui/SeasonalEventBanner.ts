@@ -16,7 +16,7 @@
 
 import * as Phaser from 'phaser';
 import { t } from '../core/i18n';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { getActiveSeasonalEventKey } from '../systems/SeasonalEventManager';
 import { getSettingsManager } from '../core/SettingsManager';
 
@@ -53,7 +53,7 @@ export function installSeasonalEventBanner(
   const { width } = scene.scale;
   const label = scene.add
     .text(width / 2, 20, text, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '14px',
       color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'italic',

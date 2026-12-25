@@ -15,8 +15,8 @@
 
 export const DASH_COLOR_READY = '#ffcc44';
 export const DASH_COLOR_READY_HC = '#ffe68a';
-export const DASH_COLOR_COOLING = '#7a6a3a';
-export const DASH_COLOR_COOLING_HC = '#8a7a4a';
+export const DASH_COLOR_COOLING = '#988448';
+export const DASH_COLOR_COOLING_HC = '#baa564';
 
 /** Amount the dash-pulse phase advances per HUD tick while ready. */
 export const DASH_PULSE_PHASE_STEP = 0.1;

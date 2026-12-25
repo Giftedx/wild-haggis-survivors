@@ -12,7 +12,7 @@
  */
 
 export const TOGGLE_TEXT_ON_COLOR = '#88cc88';
-export const TOGGLE_TEXT_OFF_COLOR = '#886666';
+export const TOGGLE_TEXT_OFF_COLOR = '#a47b7b';
 
 export function resolveToggleTextColor(isOn: boolean): string {
   return isOn ? TOGGLE_TEXT_ON_COLOR : TOGGLE_TEXT_OFF_COLOR;

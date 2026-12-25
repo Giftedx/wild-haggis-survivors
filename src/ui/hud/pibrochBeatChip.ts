@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import type * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 
@@ -57,7 +58,7 @@ export function buildPibrochBeatChip(ctx: HudWidgetContext): PibrochBeatChipRefs
 
   const reducedLabel = ctx.addEl(
     scene.add.text(x + PIBROCH_CHIP_W / 2, y + PIBROCH_CHIP_H / 2, 'BEAT', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '8px',
       color: '#e6c468',
       fontStyle: 'bold',

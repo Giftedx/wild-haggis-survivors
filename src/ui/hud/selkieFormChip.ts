@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 
@@ -38,7 +39,7 @@ export function buildSelkieFormChip(ctx: HudWidgetContext): SelkieFormChipRefs {
   );
   const text = ctx.addEl(
     scene.add.text(x + SELKIE_CHIP_W / 2, y + SELKIE_CHIP_H / 2, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '9px',
       color: '#c8e0e8',
       fontStyle: 'bold',

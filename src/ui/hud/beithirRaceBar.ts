@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 import { RACE_DURATION_MS } from '../../entities/raceTheBeithir';
@@ -64,7 +65,7 @@ export function buildBeithirRaceBar(ctx: HudWidgetContext): BeithirRaceBarRefs {
   );
   const text = ctx.addEl(
     scene.add.text(cx, y - TEXT_GAP_PX, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '10px',
       color: '#e8c060',          // amber-green — sister to the sprite's eye glow
       fontStyle: 'bold',

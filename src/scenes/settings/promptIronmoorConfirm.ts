@@ -12,6 +12,7 @@
  * Replay determinism: pure UI; no RNG / no scene-time reads. Safe to
  * extract without touching ReplayRecorder regression.
  */
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import { audio } from '../../systems/AudioSystem';
 import { t } from '../../core/i18n';
@@ -49,7 +50,7 @@ export function promptIronmoorConfirm(deps: PromptIronmoorConfirmDeps): void {
 
   const title = scene.add
     .text(width / 2, height / 2 - panelH / 2 + 36, t('ui.settings.ironmoor_confirm_title'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '20px',
       color: palette.sectionColor,
       fontStyle: 'bold',
@@ -60,7 +61,7 @@ export function promptIronmoorConfirm(deps: PromptIronmoorConfirmDeps): void {
 
   const body = scene.add
     .text(width / 2, height / 2 - 10, t('ui.settings.ironmoor_confirm_body'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '13px',
       color: palette.labelColor,
       align: 'center',

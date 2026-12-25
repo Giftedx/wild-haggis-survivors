@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import * as Phaser from 'phaser';
 import { SubscriptionBag } from './SubscriptionBag';
 import type { IInput } from './iInput';
@@ -401,7 +402,7 @@ export class InputManager implements IInput {
     }
     this.dashZoneLabel = scene.add
       .text(bounds.centreX, bounds.centreY, dashHintLabel || 'DASH', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '14px',
         color: '#ffe7a8',
         fontStyle: 'bold',

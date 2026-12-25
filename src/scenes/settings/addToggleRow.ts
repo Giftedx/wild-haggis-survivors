@@ -9,6 +9,7 @@
  *
  * Uses ctx.scene.tweens for the thumb slide animation.
  */
+import { GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import { toggleStateDisplay, resolveToggleTrackStyle } from '../settingsToggle';
 import type { SettingsRowContext } from './rowContext';
@@ -82,7 +83,7 @@ export function addToggleRow(
   const initialState = toggleStateDisplay(readVal());
   const txt = ctx.scene.add
     .text(wordX(readVal()), cy, initialState.text, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '11px',
       color: initialState.color,
       fontStyle: 'bold',

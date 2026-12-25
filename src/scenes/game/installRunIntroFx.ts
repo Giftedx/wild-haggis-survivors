@@ -6,6 +6,7 @@
  * Extracted from GameScene.create(). Returns the hint's hide ticker
  * handle so the scene can cancel it if the run ends early.
  */
+import { GAME_FONT } from '../../config';
 import type Phaser from 'phaser';
 import type { UpdateTickers, TickerHandle } from '../../utils/UpdateTickers';
 import { t } from '../../core/i18n';
@@ -63,7 +64,7 @@ export function installRunIntroFx(
   const room = touch ? minimapBox(view, getSettingsManager().load().uiScale).x - hintX : hintW;
   const hint = scene.add
     .text(hintX + room / 2, hintY + hintH - 36, t(touch ? 'ui.game.controls_hint_touch' : 'ui.game.controls_hint'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: hudShape(view) === 'narrow' ? '12px' : '13px',
       color: '#a09890',
       stroke: '#0a0a0c',

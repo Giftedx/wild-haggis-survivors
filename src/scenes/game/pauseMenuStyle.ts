@@ -71,7 +71,7 @@ export const PAUSE_QUIT_BUTTON_PALETTE: PauseButtonPalette = {
 
 const PAUSE_CURSE_LINE_COLOR = '#c49bbf';
 const PAUSE_CURSE_LINE_COLOR_HC = '#f5d0e8';
-const PAUSE_ELITE_REF_COLOR = '#6a7a88';
+const PAUSE_ELITE_REF_COLOR = '#798b9b';
 const PAUSE_ELITE_REF_COLOR_HC = '#a8b8c8';
 
 export function resolvePauseCurseLineColor(highContrast: boolean): string {

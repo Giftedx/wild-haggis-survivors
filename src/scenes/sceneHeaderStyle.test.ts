@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { GAME_FONT } from '../config';
 import {
   sceneHeaderTextStyle,
   sceneSubtitleTextStyle,
@@ -11,9 +12,9 @@ describe('sceneHeaderTextStyle — shared bold-stroke title', () => {
     expect(s.color).toBe('#d4a017');
   });
 
-  it('always pins monospace, bold weight, black 4px stroke', () => {
+  it('always pins the game font, bold weight, black 4px stroke', () => {
     const s = sceneHeaderTextStyle('#e8a0c6');
-    expect(s.fontFamily).toBe('monospace');
+    expect(s.fontFamily).toBe(GAME_FONT);
     expect(s.fontStyle).toBe('bold');
     expect(s.stroke).toBe('#000');
     expect(s.strokeThickness).toBe(4);
@@ -32,9 +33,9 @@ describe('sceneSubtitleTextStyle — italic mood / progress subtitle', () => {
     expect(s.color).toBe('#7f8ca7');
   });
 
-  it('pins monospace 13px italic centered', () => {
+  it('pins the game font, 13px italic centered', () => {
     const s = sceneSubtitleTextStyle('#fff', 800);
-    expect(s.fontFamily).toBe('monospace');
+    expect(s.fontFamily).toBe(GAME_FONT);
     expect(s.fontSize).toBe('13px');
     expect(s.fontStyle).toBe('italic');
     expect(s.align).toBe('center');

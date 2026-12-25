@@ -9,6 +9,7 @@
  * Side-effects: pushes one entry each into ctx.gpRows + ctx.domRowSyncs.
  * On any value change calls ctx.persistAndApply() then ctx.refreshDomActions().
  */
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import { audio } from '../../systems/AudioSystem';
 import {
@@ -54,7 +55,7 @@ export function addSliderRow(
   const trackY = y + 14 + lineH;
   const trackW = ownLine
     ? (width - trackX - 28) / ctx.uiScale - 52
-    : narrow ? Math.max(104, width - trackX - 76) : 240;
+    : narrow ? Math.max(92, width - trackX - 76) : 240;
   ctx.addRowLabel(label, y, ownLine ? width - 20 : trackX, 6);
   const trackH = 8;
 
@@ -77,7 +78,7 @@ export function addSliderRow(
 
   const valText = ctx.scene.add
     .text(ownLine ? trackX + (trackW + 14) * ctx.uiScale : Math.min(width - 44, trackX + (trackW + 14) * ctx.uiScale), y + 6 + lineH, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: narrow ? '11px' : '14px',
       color: ctx.valueColor,
     })

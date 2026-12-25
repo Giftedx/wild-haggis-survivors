@@ -12,7 +12,7 @@ export function buildDpsReadout(ctx: HudWidgetContext): Phaser.GameObjects.Text 
   const { scene, depth: d, viewport } = ctx;
   const { height } = viewport;
   const text = ctx.addEl(
-    scene.add.text(12, height - 26, '', textStyle('body', { color: '#8a7a6a' }))
+    scene.add.text(12, height - 26, '', textStyle('body', { color: '#978674' }))
       .setScrollFactor(0).setDepth(d),
   ) as Phaser.GameObjects.Text;
   if (!shouldShowDps()) text.setVisible(false);
