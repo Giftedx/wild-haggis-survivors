@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import type Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { createGameButton } from './gameButton';
@@ -70,7 +71,7 @@ export function showCulturalContentSplash(
 
   const title = scene.add
     .text(width / 2, topY, t('ui.culturalContent.title'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '22px',
       color: '#c9b8e0',
       fontStyle: 'bold',
@@ -83,7 +84,7 @@ export function showCulturalContentSplash(
 
   const body = scene.add
     .text(width / 2, height / 2 - 16, t('ui.culturalContent.body'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '13px',
       color: '#e8d8c0',
       align: 'center',
@@ -97,7 +98,7 @@ export function showCulturalContentSplash(
 
   const hint = scene.add
     .text(width / 2, height / 2 + panelH / 2 - 84, t('ui.culturalContent.hint'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '11px',
       color: '#a8b8d0',
       fontStyle: 'italic',

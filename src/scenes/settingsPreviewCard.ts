@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import type Phaser from 'phaser';
 import { t } from '../core/i18n';
 
@@ -96,7 +97,7 @@ export function renderSettingsPreview(
 
   const header = scene.add
     .text(opts.centerX, opts.centerY - opts.height / 2 + 12, t('ui.settings.preview_heading'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '10px',
       color: '#8899aa',
       fontStyle: 'bold',
@@ -106,7 +107,7 @@ export function renderSettingsPreview(
 
   const label = scene.add
     .text(opts.centerX - 40, opts.centerY, desc.label.text, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${desc.label.fontSize}px`,
       color: desc.label.color,
       fontStyle: 'bold',
@@ -116,7 +117,7 @@ export function renderSettingsPreview(
 
   const damage = scene.add
     .text(opts.centerX + 40, opts.centerY, desc.damage.text, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: `${desc.damage.fontSize}px`,
       color: desc.damage.color,
       fontStyle: 'bold',

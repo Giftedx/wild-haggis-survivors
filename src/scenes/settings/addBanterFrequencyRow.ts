@@ -6,6 +6,7 @@
  * Mutates `ctx.working.banterFrequency` in place rather than replacing
  * the working object — the captured `ctx.working` ref stays valid.
  */
+import { GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import { t } from '../../core/i18n';
 import {
@@ -33,7 +34,7 @@ export function addBanterFrequencyRow(ctx: SettingsRowContext): void {
 
   const txt = ctx.scene.add
     .text(cx, cy, labelForBanterFrequency(ctx.working.banterFrequency), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
       color: initialStyle.textColor,
       fontStyle: 'bold',

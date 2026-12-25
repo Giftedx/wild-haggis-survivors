@@ -8,6 +8,7 @@
  * SceneReturnTarget; capturing the scene's `returnTo` field stays in
  * the SettingsScene closure.
  */
+import { GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import { t, type LocaleKey } from '../../core/i18n';
 import { cycleLocaleKey, labelForLocale } from '../settingsLocale';
@@ -38,9 +39,9 @@ export function addLocaleRow(ctx: SettingsRowContext, deps: AddLocaleRowDeps): v
     ctx.isNarrowLayout() ? current().toUpperCase() : labelForLocale(current());
   const txt = ctx.scene.add
     .text(cx, cy, localeLabel(), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
-      color: '#d4c2e8',
+      color: '#e8dcf4',
       fontStyle: 'bold',
     })
     .setOrigin(0.5)

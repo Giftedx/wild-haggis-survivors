@@ -25,7 +25,7 @@ export interface MainMenuPalette {
 export const MAIN_MENU_PALETTE_NORMAL: MainMenuPalette = {
   title: COLORS_CSS.WHISKY_GOLD,
   subdued: '#95a5c3',
-  hint: '#6a7390',
+  hint: '#838eb2',
   mountainDark: 0x131c2a,
   mountainLight: 0x1b2638,
 };

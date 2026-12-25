@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 import { PARRY_COOLDOWN_MS } from '../../entities/shintyParry';
@@ -56,7 +57,7 @@ export function buildParryChip(ctx: HudWidgetContext): ParryChipRefs {
   );
   const text = ctx.addEl(
     scene.add.text(x + PARRY_CHIP_W / 2, y + PARRY_CHIP_H / 2, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '9px',
       color: '#9fcad9',
       fontStyle: 'bold',

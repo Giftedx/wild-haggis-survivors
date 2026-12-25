@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { HudWidgetContext } from './hudWidget';
 
@@ -42,7 +43,7 @@ export function buildStanceChip(ctx: HudWidgetContext): StanceChipRefs {
   );
   const text = ctx.addEl(
     scene.add.text(x + STANCE_CHIP_W / 2, y + STANCE_CHIP_H / 2, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '9px',
       color: '#d4c8a8',
       fontStyle: 'bold',

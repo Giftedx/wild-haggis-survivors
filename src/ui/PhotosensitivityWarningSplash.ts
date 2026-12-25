@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import type Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { createGameButton } from './gameButton';
@@ -75,7 +76,7 @@ export function showPhotosensitivityWarningSplash(
 
   const title = scene.add
     .text(width / 2, topY, t('ui.photosensitivity.title'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '22px',
       color: '#f2c47a',
       fontStyle: 'bold',
@@ -88,7 +89,7 @@ export function showPhotosensitivityWarningSplash(
 
   const body = scene.add
     .text(width / 2, height / 2 - 16, t('ui.photosensitivity.body'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '13px',
       color: '#e8d8c0',
       align: 'center',
@@ -102,7 +103,7 @@ export function showPhotosensitivityWarningSplash(
 
   const hint = scene.add
     .text(width / 2, height / 2 + panelH / 2 - 84, t('ui.photosensitivity.hint'), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '11px',
       color: '#a8b8d0',
       fontStyle: 'italic',

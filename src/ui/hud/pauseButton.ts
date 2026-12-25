@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { COLORS_CSS } from '../../config';
 import { textStyle } from '../typography';
 import { computeMinTapHitArea } from '../../utils/touchTargets';
 import type { HudWidgetContext } from './hudWidget';
@@ -16,7 +17,7 @@ export function buildPauseButton(ctx: HudWidgetContext): Phaser.GameObjects.Text
   const { scene, depth: d, viewport } = ctx;
   const { width } = viewport;
   const text = ctx.addEl(
-    scene.add.text(width - 12, 40, '| |', textStyle('heading', { fontSize: '24px', color: '#b8a88a' }))
+    scene.add.text(width - 12, 40, '| |', textStyle('heading', { fontSize: '24px', color: COLORS_CSS.DUSTY_TAN }))
       .setOrigin(1, 0).setScrollFactor(0).setDepth(d + 1),
   ) as Phaser.GameObjects.Text;
   const hit = computeMinTapHitArea(text.width, text.height, { x: 1, y: 0 });

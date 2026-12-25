@@ -3,6 +3,7 @@
  * SettingsScene.addColorblindRow. Cycles through modes and applies
  * the SVG filter to the canvas live (no scene restart needed).
  */
+import { GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import { t } from '../../core/i18n';
 import { cycleColorblindMode, labelForColorblindMode } from '../settingsColorblind';
@@ -27,9 +28,9 @@ export function addColorblindRow(ctx: SettingsRowContext): void {
   const current = () => ctx.working.colorblindMode;
   const txt = ctx.scene.add
     .text(cx, cy, labelForColorblindMode(current()), {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '12px',
-      color: '#d4c2e8',
+      color: '#e8dcf4',
       fontStyle: 'bold',
     })
     .setOrigin(0.5)

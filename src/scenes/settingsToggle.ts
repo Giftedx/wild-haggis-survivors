@@ -14,10 +14,10 @@ export interface ToggleStateDisplay {
   color: string;
 }
 
-/** Muted green (matches the track's ON tint). */
-export const TOGGLE_ON_LABEL_COLOR = '#99cc88';
-/** Soft lilac grey (matches the track's OFF tint). */
-export const TOGGLE_OFF_LABEL_COLOR = '#8a7a8a';
+/** Pale green. On a phone it is drawn on the green track, so it needs 4.5:1 there. */
+export const TOGGLE_ON_LABEL_COLOR = '#c4e8b8';
+/** Pale lilac grey, readable on the plum track. */
+export const TOGGLE_OFF_LABEL_COLOR = '#b8a8b8';
 
 export function toggleStateDisplay(isOn: boolean): ToggleStateDisplay {
   return isOn

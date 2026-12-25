@@ -47,7 +47,7 @@ export function resolveSettingsPalette(highContrastUi: boolean): SettingsPalette
   return {
     titleColor: '#ffd98a',
     subtitleColor: '#8a93a8',
-    hintColor: '#6a7388',
+    hintColor: '#7e88a1',
     labelColor: '#c8d0e0',
     sectionColor: '#d8b877',
     valueColor: '#88aacc',

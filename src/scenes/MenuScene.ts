@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { fitWidth, installMenuScroll, NARROW_SCREEN_PX, stackRows } from '../ui/smallScreen';
-import { COLORS, COLORS_CSS } from '../config';
+import { COLORS, COLORS_CSS, GAME_FONT } from '../config';
 import { applyAudioFromUserSettings } from '../core/applyAudioFromSettings';
 import { getSettingsManager } from '../core/SettingsManager';
 import { SaveData, loadSave, writeSave, progressSnapshotFromSave } from '../utils/save';
@@ -145,7 +145,9 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setAlpha(0);
     title.setScale(this.uiScale);
-    fitWidth(title, width - 16);
+    // Both lines stay on the card, below the haggis.
+    fitWidth(title, width - 88);
+    if (title.displayHeight > 112) title.setScale((title.scaleX * 112) / title.displayHeight);
 
     this.tweens.add({
       targets: title,
@@ -162,7 +164,7 @@ export class MenuScene extends Phaser.Scene {
     const copyWrap = Math.max(220, (width - 32) / uiScaleClamp);
     const subtitle = this.add
       .text(width / 2, 214, t('ui.loadout.subtitle'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '18px',
         color: COLORS_CSS.TEXT_SECONDARY,
         align: 'center',
@@ -171,11 +173,13 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setAlpha(0);
     subtitle.setScale(this.uiScale);
+    // The card of the title ends at 198. On a narrow phone these words take three lines.
+    subtitle.setY(Math.max(214, 202 + subtitle.displayHeight / 2));
     this.tweens.add({ targets: subtitle, alpha: 1, duration: 500, delay: 260 });
 
     this.loadoutBanner = this.add
       .text(width / 2, 246, '', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '15px',
         color: COLORS_CSS.TEXT_PRIMARY,
         fontStyle: 'bold',
@@ -201,7 +205,7 @@ export class MenuScene extends Phaser.Scene {
       : t('ui.loadout.stats_hint');
     const statsText = this.add
       .text(width / 2, 274, statsLabel, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '14px',
         color: COLORS_CSS.TEXT_SECONDARY,
         align: 'center',
@@ -296,9 +300,9 @@ export class MenuScene extends Phaser.Scene {
 
     const version = this.add
       .text(width - 10, height - 10, `v${__APP_VERSION__}`, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '13px',
-        color: '#44506a',
+        color: COLORS_CSS.TEXT_DIM,
       })
       .setOrigin(1, 1);
     this.footerRows = [
@@ -438,7 +442,7 @@ export class MenuScene extends Phaser.Scene {
       gap = 6,
     ): Phaser.GameObjects.Text => {
       const text = this.add
-        .text(left + pad, y, copy, { fontFamily: 'monospace', wordWrap: wrap, ...style })
+        .text(left + pad, y, copy, { fontFamily: GAME_FONT, wordWrap: wrap, ...style })
         .setScale(this.uiScale);
       y += text.displayHeight + gap;
       this.variantPanelElements.push(text);
@@ -448,7 +452,7 @@ export class MenuScene extends Phaser.Scene {
     const header = line(t('ui.loadout.variant_loadout'), { fontSize: '13px', color: '#9bb6eb', fontStyle: 'bold' }, 8);
     const pageText = this.add
       .text(right - pad, header.y, `${this.carouselIndex + 1} / ${VARIANTS.length}`, {
-        fontFamily: 'monospace', fontSize: '12px', color: '#8097c2',
+        fontFamily: GAME_FONT, fontSize: '12px', color: '#8097c2',
       })
       .setOrigin(1, 0)
       .setScale(this.uiScale);
@@ -474,13 +478,13 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(1, badgeStyle.strokeColor, 1);
     const badgeLabel = fitWidth(this.add
       .text(badge.x, badge.y, badgeStyle.labelText, {
-        fontFamily: 'monospace', fontSize: '13px', color: badgeStyle.labelColor, fontStyle: 'bold',
+        fontFamily: GAME_FONT, fontSize: '13px', color: badgeStyle.labelColor, fontStyle: 'bold',
       })
       .setOrigin(0.5)
       .setScale(this.uiScale), badgeW - 8);
     const statusNote = this.add
       .text(badge.x, badge.y + 26, badgeStyle.statusText, {
-        fontFamily: 'monospace', fontSize: '11px', color: '#aab4c7', align: 'center', wordWrap: { width: badgeW },
+        fontFamily: GAME_FONT, fontSize: '11px', color: '#aab4c7', align: 'center', wordWrap: { width: badgeW },
       })
       .setOrigin(0.5, 0);
     this.variantPanelElements.push(frame, preview, badge, badgeLabel, statusNote);

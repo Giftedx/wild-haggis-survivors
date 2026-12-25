@@ -17,7 +17,7 @@
  * the e2e smoke can exercise the 4th-offered path.
  */
 import type Phaser from 'phaser';
-import { COLORS, COLORS_CSS } from '../config';
+import { COLORS, COLORS_CSS, GAME_FONT } from '../config';
 import { t } from '../core/i18n';
 import { textStyle } from './typography';
 import type { RelicDef } from '../data/relics';
@@ -204,7 +204,7 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     cur.bg.setStrokeStyle(3, 0xff6a4a, 1);
     pendingX = scene.add
       .text(cur.bg.x, cur.bg.y, '✕', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${Math.round(cur.bg.displayHeight * 0.7)}px`,
         color: '#ff4a4a',
         fontStyle: 'bold',

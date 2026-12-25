@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import type { ISceneContext } from '../core/ISceneContext';
 import { globalEventBus } from '../core/GlobalEventBus';
 import { SaveManager } from '../core/SaveManager';
@@ -226,7 +226,7 @@ export class TutorialSystem {
 
     this.eliteAffixBanner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${fontPx}px`,
         color: '#e8d4ff',
         fontStyle: 'bold',
@@ -285,7 +285,7 @@ export class TutorialSystem {
 
     this.moorMomentBanner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${fontPx}px`,
         color: '#f0d4a8',
         fontStyle: 'bold',
@@ -372,7 +372,7 @@ export class TutorialSystem {
     const { fontPx, wrap } = noteStyle(view, 14);
     const banner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${fontPx}px`,
         color: opts.textColor,
         fontStyle: 'bold',
@@ -450,7 +450,7 @@ export class TutorialSystem {
       view.y,
       t('tutorial.drift_practice'),
       {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: `${fontPx}px`,
         color: '#ffe8a0',
         fontStyle: 'bold',
@@ -670,7 +670,7 @@ export class TutorialSystem {
       .setDepth(600);
     this.bodyText = this.scene.add
       .text(x + width / 2, y + height / 2, message, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '15px',
         color: '#e8eef8',
         align: 'center',

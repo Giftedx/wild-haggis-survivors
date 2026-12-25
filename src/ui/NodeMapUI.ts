@@ -8,7 +8,7 @@
  */
 
 import * as Phaser from 'phaser';
-import { COLORS } from '../config';
+import { COLORS, GAME_FONT } from '../config';
 import { t } from '../core/i18n';
 import type { NodeMapState } from '../systems/NodeMapSystem';
 import {
@@ -49,7 +49,7 @@ export class NodeMapUI {
 
     this.label = scene.add
       .text(0, 0, '', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: '#d4a017',
       })

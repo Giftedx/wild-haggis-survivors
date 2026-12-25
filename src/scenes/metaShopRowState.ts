@@ -82,7 +82,7 @@ export const META_SHOP_PALETTE_OWNED: MetaShopRowPalette = {
   nameColor: '#73c37d', descColor: '#9ea7b9',
 };
 export const META_SHOP_PALETTE_LOCKED: MetaShopRowPalette = {
-  nameColor: '#8a7a98', descColor: '#7a7a8a',
+  nameColor: '#9483a3', descColor: '#848495',
 };
 export const META_SHOP_PALETTE_BUYABLE: MetaShopRowPalette = {
   nameColor: COLORS_CSS.WHITE, descColor: '#9ea7b9',
@@ -125,7 +125,7 @@ export function resolveMetaShopBuyButtonPalette(canAfford: boolean): MetaShopBuy
  * cooler than the row name colour it sits beside.
  */
 export const META_SHOP_OWNED_PILL_COLOR = '#73c37d';
-export const META_SHOP_LOCKED_PILL_COLOR = '#7a6a88';
+export const META_SHOP_LOCKED_PILL_COLOR = '#917ea1';
 
 /**
  * Page navigation button (prev / next) style. Both arrows share one

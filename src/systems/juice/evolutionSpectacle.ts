@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../../config';
 import * as Phaser from 'phaser';
 import type { SettingsManager } from '../../core/SettingsManager';
 import type { TimeManager } from '../TimeManager';
@@ -135,7 +136,7 @@ export function playEvolutionSpectacle(
   const text = scene.add.text(cam.width / 2, cam.height / 2 - 40,
     `✦ LEGENDARY: ${legendaryName.toUpperCase()} ✦`,
     {
-      fontFamily: 'monospace', fontSize: '22px',
+      fontFamily: GAME_FONT, fontSize: '22px',
       color: '#ffee88', fontStyle: 'bold',
       stroke: '#2a1a00', strokeThickness: 4,
     }

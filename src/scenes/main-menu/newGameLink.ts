@@ -4,6 +4,7 @@
  * The corner beside the haggis is the only spot that stays clear on every
  * phone size and text size, so the text shrinks to fit it if it must.
  */
+import { GAME_FONT } from '../../config';
 import type * as Phaser from 'phaser';
 import { t } from '../../core/i18n';
 import type { SeedLinkStyleSet } from '../seedLinkStyle';
@@ -49,7 +50,7 @@ export function createNewGameLink(
   const fit = () => fitLinkScale(uiScale, text, width - MARGIN - PAD * 2, HEIGHT - 2);
   const text = scene.add
     .text(x + MARGIN + PAD, y + MARGIN + HEIGHT / 2, line, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '13px',
       fontStyle: 'italic',
       color: style.idle.color,

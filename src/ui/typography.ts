@@ -1,3 +1,5 @@
+import { GAME_FONT } from '../config';
+
 /**
  * Typography scale — single source of truth for every text style in
  * the game. Seven roles from `display` (48px scene titles) down to
@@ -41,7 +43,7 @@ export interface TextStyleOpts {
 }
 
 export interface GameTextStyle {
-  fontFamily: 'monospace';
+  fontFamily: string;
   fontSize: string;
   color: string;
   fontStyle: 'bold' | 'italic';
@@ -60,7 +62,7 @@ export function textStyle(
 ): GameTextStyle {
   const entry = FONT_SCALE[role];
   const style: GameTextStyle = {
-    fontFamily: 'monospace',
+    fontFamily: GAME_FONT,
     fontSize: opts?.fontSize ?? entry.size,
     color: opts?.color ?? '#ffffff',
     fontStyle: entry.weight === 'italic' ? 'italic' : 'bold',

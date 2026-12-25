@@ -20,7 +20,7 @@
 import type Phaser from 'phaser';
 import type { GameScene } from '../scenes/GameScene';
 import { Enemy } from '../entities/Enemy';
-import { ENEMIES } from '../config';
+import { ENEMIES, GAME_FONT } from '../config';
 import { BALANCE } from '../core/BalanceConfig';
 import { ENEMY_TYPES } from '../data/enemies';
 import { WEAPON_DEFS } from '../data/weapons';
@@ -184,7 +184,7 @@ function updateHud(scene: GameScene): void {
   // `active` goes false when the run that made the text has ended.
   if (!hudText?.active) {
     hudText = scene.add.text(10, 10, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '14px',
       color: '#00ff00',
       backgroundColor: '#000000cc',

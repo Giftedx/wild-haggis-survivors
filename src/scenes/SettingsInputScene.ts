@@ -3,7 +3,7 @@ import { ACTION_KEYS, type ActionKey, DEFAULT_KEYBINDINGS, DEFAULT_GAMEPAD_BINDI
 import { getSettingsManager } from '../core/SettingsManager';
 import { audio } from '../systems/AudioSystem';
 import { t } from '../core/i18n';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import { addSceneBackdrop } from './sceneFade';
 import { createGameButton } from '../ui/gameButton';
 import { fitWidth, flowRows, installMenuScroll } from '../ui/smallScreen';
@@ -104,7 +104,7 @@ export class SettingsInputScene extends Phaser.Scene {
     const wrap = { width: (width - 24) / uiScale };
     const title = this.add
       .text(width / 2, 0, t('ui.inputRebind.title'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '22px',
         color: palette.titleColor,
         fontStyle: 'bold',
@@ -114,7 +114,7 @@ export class SettingsInputScene extends Phaser.Scene {
 
     const subtitle = this.add
       .text(width / 2, 0, t('ui.inputRebind.subtitle'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '13px',
         color: palette.subtitleColor,
         align: 'center',
@@ -125,7 +125,7 @@ export class SettingsInputScene extends Phaser.Scene {
 
     const hint = this.add
       .text(width / 2, 0, t('ui.inputRebind.skill_hint'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: palette.subtitleColor,
         align: 'center',
@@ -139,7 +139,7 @@ export class SettingsInputScene extends Phaser.Scene {
     // It stays on the screen, and the rows scroll under it.
     this.statusText = this.add
       .text(width / 2, headerBottom + 6, '', {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: '#ffd08a',
         align: 'center',
@@ -211,7 +211,7 @@ export class SettingsInputScene extends Phaser.Scene {
     const labelX = stacked ? 16 : 40;
     const label = this.add
       .text(labelX, y, t(`ui.inputRebind.action.${action}`), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '14px',
         color: palette.labelColor,
       })
@@ -292,7 +292,7 @@ export class SettingsInputScene extends Phaser.Scene {
 
     const txt = this.add
       .text(cx, cy, label, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '12px',
         color: capturing ? '#ffd08a' : '#c8d4ea',
         fontStyle: 'bold',

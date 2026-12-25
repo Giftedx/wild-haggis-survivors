@@ -57,6 +57,7 @@ import { ActIntermissionScene } from './scenes/ActIntermissionScene';
 import { CairnBoonPickerScene } from './scenes/CairnBoonPickerScene';
 import { installLazyProductionSceneLoader } from './scenes/lazyProductionScenes';
 import { installLivePads } from './utils/livePads';
+import { installWholeTextHeight } from './utils/wholeTextHeight';
 import { buildRenderNodesConfig } from './systems/shaders/ShaderRegistry';
 import { registerAllShaders } from './systems/shaders/registerAllShaders';
 import { applyColorblindFilterToCanvas } from './systems/accessibility/applyColorblindFilter';
@@ -70,6 +71,7 @@ import { runKeysOnce } from './input/runKeysOnce';
 registerAllShaders();
 installLazyProductionSceneLoader();
 installLivePads();
+installWholeTextHeight();
 
 /** Dev: ?export=sprites — sprite sheet. ?quickplay[&seed=n] — BootScene jumps into Game (dev build only). */
 
@@ -98,6 +100,9 @@ const config: Phaser.Types.Core.GameConfig = {
     // on some DPI/browser combinations and push fixed UI out of view.
     autoCenter: Phaser.Scale.NO_CENTER,
   },
+  // The game has its own AudioContext (systems/audioContext.ts). Phaser would start a second one
+  // that nothing plays through, and the page waits while the browser opens it.
+  audio: { noAudio: true },
   physics: {
     default: 'arcade',
     arcade: {

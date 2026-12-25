@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../config';
+import { COLORS_CSS, GAME_FONT } from '../config';
 import {
   DEFAULT_VARIANT_KEY,
   getVariantByKey,
@@ -58,6 +58,8 @@ import { bakeCroftVisitors } from '../art/sprites/croft/visitors';
 import { bakeUi } from '../art/sprites/ui';
 import { snapshotTextureKeys, outlineNewTextures } from '../art/outlinePostProcess';
 import { bakeInMemory } from '../art/memoryCanvas';
+import { addMist } from '../art/softMist';
+import moorMonoUrl from '../assets/fonts/moor-mono.woff2';
 // Side-effect imports — registers each animated enemy drawer into the
 // registry on module load; the lazy bake helper in `boot/variantAtlasBaker`
 // iterates the registry but does not own the registration.
@@ -130,17 +132,41 @@ import '../animation/frameDrawers/enemies/trafficConeTotemFrames';
  *    if you resize anything here.
  */
 export class BootScene extends Phaser.Scene {
+  /** Art that is still to be drawn, in order. */
+  private art: Array<() => void> = [];
+  /** What to do when the splash is over and all art is drawn. */
+  private onReady: (() => void) | null = null;
+
   constructor() {
     super({ key: 'Boot' });
   }
 
   preload(): void {
+    // index.html asks for this file early. If it does not come, the words use the system's font.
+    this.load.font('MoorMono', moorMonoUrl, 'woff2', { weight: '400 700' });
     bakeInMemory(this.textures);
-    this.generateAllTextures();
+  }
+
+  /**
+   * Draws the art behind the splash, about 10 ms of it for each picture. All of
+   * it at once stops the page for more than a second on a slow phone.
+   */
+  update(): void {
+    const end = performance.now() + 10;
+    while (this.art.length > 0 && performance.now() < end) this.art.shift()!();
+    if (this.art.length > 0 || !this.onReady) return;
+    const go = this.onReady;
+    this.onReady = null;
+    go();
+  }
+
+  /** For the ways into the game that skip the splash. */
+  private drawAllArt(): void {
+    for (const step of this.art.splice(0)) step();
   }
 
   create(): void {
-    validateAndRepairBootTextures(this);
+    this.art = this.artSteps();
 
     // W18 locale scaffolding — apply persisted language before any other
     // scene pulls strings. `t(...)` called before this point resolves
@@ -150,61 +176,11 @@ export class BootScene extends Phaser.Scene {
     // the dynamic import plenty of time to complete before MainMenu).
     void applyLocaleFromUserSettings(getSettingsManager().load());
 
-    // Atlas bakes must happen on every boot path — quickplay AND
-    // sprite-export included — so Game never starts with `__MISSING`
-    // textures and so the export PNG contains every Phase-0 atlas
-    // frame alongside the legacy sprites.
-    //
-    // ADR-0005 descope (2026-05-11): boot now bakes only the default
-    // variant + the saved selected variant (~13ms total instead of
-    // ~210ms for all 15 variants). Other variants bake lazily via
-    // `ensureVariantAtlas(scene, key)` in `GameScene.create()` once the
-    // active variant is resolved. The sprite-export tool below force-
-    // bakes every variant so the composite PNG stays complete.
-    const nonVariantAccessoryStart = performance.now();
-    const nonVariantAccessoryCount = bakeNonVariantAccessoryAtlas(this);
-    console.info(
-      `[BootScene] Non-variant accessory bake: +${nonVariantAccessoryCount} keys, ${(performance.now() - nonVariantAccessoryStart).toFixed(1)} ms`,
-    );
-
-    const classicReport = ensureVariantAtlas(this, DEFAULT_VARIANT_KEY);
-    console.info(
-      `[BootScene] Variant atlas bake (default ${DEFAULT_VARIANT_KEY}): +${classicReport.bakedHaggis + classicReport.bakedAccessories + classicReport.bakedMantle} keys, ${classicReport.totalMs.toFixed(1)} ms`,
-    );
-
-    // Saved-variant warmup keeps the cold-vs-Play latency invariant the
-    // ADR optimised for: a returning player who picked, say, the
-    // Cailleach last session sees zero bake hitch when they hit Play
-    // because the atlas is already in cache before MainMenu renders.
-    try {
-      const savedSave = loadSave();
-      const savedVariant = savedSave.selectedVariant;
-      if (savedVariant && savedVariant !== DEFAULT_VARIANT_KEY) {
-        const savedReport = ensureVariantAtlas(this, savedVariant);
-        console.info(
-          `[BootScene] Variant atlas bake (saved ${savedVariant}): +${savedReport.bakedHaggis + savedReport.bakedAccessories + savedReport.bakedMantle} keys, ${savedReport.totalMs.toFixed(1)} ms`,
-        );
-      }
-    } catch {
-      /* Save read failures are surfaced by `emitSaveFailure` elsewhere; the
-         classic-only fallback above keeps boot functional in the meantime. */
-    }
-
-    // ADR-0005 enemy-bake descope (2026-05-29): boot bakes only the early-
-    // appearing roster enemies (~opening minutes). Later enemies + every boss
-    // bake lazily at spawn via `ensureEnemyAtlas` (Enemy.spawn chokepoint), so
-    // the W71 animated-enemy roster can keep growing without inflating boot.
-    // The `?export` branch below force-bakes the rest for a complete PNG.
-    const enemyBakeStart = performance.now();
-    const enemyCount = bakeEagerEnemyAtlas(this);
-    console.info(
-      `[BootScene] Enemy atlas bake: +${enemyCount} keys, ${(performance.now() - enemyBakeStart).toFixed(1)} ms`,
-    );
-
     // Dev tool: skip splash and go straight to sprite export. The
     // export tool needs every variant atlas in cache (it composites
     // a single PNG over all variants), so warm the rest here.
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('export')) {
+      this.drawAllArt();
       const exportStart = performance.now();
       const exportReports = ensureAllVariantAtlases(this);
       // Lazy enemies aren't baked at boot anymore (descope) — force the full
@@ -241,6 +217,7 @@ export class BootScene extends Phaser.Scene {
         const raw = bootParams.get('seed');
         const n = raw != null && raw !== '' ? Number(raw) : NaN;
         const seed = Number.isFinite(n) ? n : undefined;
+        this.drawAllArt();
         this.scene.start('Game', seed !== undefined ? { seed } : {});
         return;
       }
@@ -265,6 +242,7 @@ export class BootScene extends Phaser.Scene {
         try {
           window.history.replaceState({}, '', window.location.pathname);
         } catch { /* ignore — best-effort URL hygiene */ }
+        this.drawAllArt();
         this.scene.start('Game', {
           seed: shared.seed,
           forceVariantKey: shared.variantKey,
@@ -302,6 +280,7 @@ export class BootScene extends Phaser.Scene {
       try {
         window.history.replaceState({}, '', window.location.pathname);
       } catch { /* ignore — best-effort URL hygiene */ }
+      this.drawAllArt();
       void import('./SporranScene').then(({ SporranScene }) => {
         const mgr = this.game.scene;
         if (!mgr.getScene('Sporran')) {
@@ -312,6 +291,8 @@ export class BootScene extends Phaser.Scene {
       return;
     }
 
+    // The splash shows the haggis, which is the first step.
+    this.art.shift()!();
     const { width, height } = this.scale;
 
     // ── Boot splash — a Highland dawn painting, not a logo screen ──
@@ -322,10 +303,10 @@ export class BootScene extends Phaser.Scene {
     const skyGfx = this.add.graphics().setAlpha(0);
     // Upper sky — deep blue-black
     skyGfx.fillGradientStyle(0x0a0a1e, 0x0a0a1e, 0x1a2a4a, 0x1a2a4a, 1);
-    skyGfx.fillRect(0, 0, width, height * 0.5);
+    skyGfx.fillRect(0, 0, width, height * 0.42);
     // Lower sky — pre-dawn glow (warm amber-orange band at horizon)
     skyGfx.fillGradientStyle(0x1a2a4a, 0x1a2a4a, 0x3a2a1a, 0x3a2a1a, 1);
-    skyGfx.fillRect(0, height * 0.4, width, height * 0.25);
+    skyGfx.fillRect(0, height * 0.42, width, height * 0.23);
 
     // ── Stars (a handful of pinpricks — it's still early) ──
     const starsGfx = this.add.graphics().setAlpha(0);
@@ -361,34 +342,27 @@ export class BootScene extends Phaser.Scene {
     mtGfx.fillRect(0, baseY, width, height - baseY);
 
     // ── Dawn light on horizon (warm amber glow bleeding through mountain gaps) ──
-    const dawnGfx = this.add.graphics().setAlpha(0);
-    dawnGfx.fillStyle(0xdd8833, 0.15);
-    dawnGfx.fillEllipse(width * 0.5, baseY, width * 0.6, 30);
-    dawnGfx.fillStyle(0xeebb55, 0.08);
-    dawnGfx.fillEllipse(width * 0.5, baseY - 5, width * 0.4, 20);
+    const dawn = addMist(this, width * 0.5, baseY, width * 1.1, 120, 0xdd8833, 0);
 
     // ── Heather wash (purple moor carpet below the mountains) ──
     const heatherWash = this.add.graphics().setAlpha(0);
     heatherWash.fillStyle(0x2a1a30, 0.2);
     heatherWash.fillRect(0, baseY, width, height - baseY);
-    heatherWash.fillStyle(0x3a2244, 0.1);
-    heatherWash.fillEllipse(width * 0.3, height * 0.78, width * 0.4, 30);
-    heatherWash.fillEllipse(width * 0.7, height * 0.82, width * 0.3, 25);
 
     // ── Mist wisps (layered haar drifting across the moor) ──
-    const mist1 = this.add.ellipse(width * 0.25, height * 0.6, 220, 25, 0xccccbb).setAlpha(0);
-    const mist2 = this.add.ellipse(width * 0.65, height * 0.57, 180, 18, 0xccddee).setAlpha(0);
-    const mist3 = this.add.ellipse(width * 0.45, height * 0.63, 140, 15, 0xbbccbb).setAlpha(0);
+    const mist1 = addMist(this, width * 0.25, height * 0.6, 480, 70, 0xccccbb, 0);
+    const mist2 = addMist(this, width * 0.65, height * 0.57, 400, 52, 0xccddee, 0);
+    const mist3 = addMist(this, width * 0.45, height * 0.63, 320, 44, 0xbbccbb, 0);
 
     // ── Title — whisky gold with warm glow ──
     const title = this.add.text(width / 2, height * 0.35, t('ui.menu.title'), {
-      fontFamily: 'monospace', fontSize: '32px', color: COLORS_CSS.WHISKY_GOLD,
+      fontFamily: GAME_FONT, fontSize: '32px', color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: 5, align: 'center',
     }).setOrigin(0.5).setAlpha(0);
 
     // ── Tagline — the soul charter in miniature ──
     const tagline = this.add.text(width / 2, height * 0.48, t('ui.menu.built_on_moor'), {
-      fontFamily: 'monospace', fontSize: '12px', color: COLORS_CSS.STATUS_TAN,
+      fontFamily: GAME_FONT, fontSize: '12px', color: COLORS_CSS.STATUS_TAN,
       fontStyle: 'italic',
     }).setOrigin(0.5).setAlpha(0);
 
@@ -397,13 +371,13 @@ export class BootScene extends Phaser.Scene {
 
     // ── Staggered fade-in: sky → stars → mountains → dawn → mist → title → mascot ──
     // The player watches the Highland dawn unfold in ~2 seconds.
-    const allFadeTargets = [skyGfx, starsGfx, mtGfx, dawnGfx, heatherWash, mist1, mist2, mist3, title, tagline, mascot];
+    const allFadeTargets = [skyGfx, starsGfx, mtGfx, dawn, heatherWash, mist1, mist2, mist3, title, tagline, mascot];
     this.tweens.add({ targets: skyGfx, alpha: 1, duration: 400 });
     this.tweens.add({ targets: starsGfx, alpha: 1, duration: 300, delay: 100 });
     this.tweens.add({ targets: mtGfx, alpha: 1, duration: 500, delay: 200 });
-    this.tweens.add({ targets: dawnGfx, alpha: 1, duration: 600, delay: 300 });
+    this.tweens.add({ targets: dawn, alpha: 0.4, duration: 600, delay: 300 });
     this.tweens.add({ targets: heatherWash, alpha: 1, duration: 400, delay: 300 });
-    this.tweens.add({ targets: [mist1, mist2, mist3], alpha: 0.06, duration: 500, delay: 400 });
+    this.tweens.add({ targets: [mist1, mist2, mist3], alpha: 0.13, duration: 500, delay: 400 });
     this.tweens.add({ targets: title, alpha: 1, duration: 400, delay: 500 });
     this.tweens.add({ targets: tagline, alpha: 1, duration: 400, delay: 700 });
     this.tweens.add({
@@ -432,7 +406,7 @@ export class BootScene extends Phaser.Scene {
           alpha: 0,
           delay: 800,
           duration: 400,
-          onComplete: () => this.maybeShowPhotosensitivityWarningThenStart(),
+          onComplete: () => { this.onReady = () => this.maybeShowPhotosensitivityWarningThenStart(); },
         });
       },
     });
@@ -493,7 +467,7 @@ export class BootScene extends Phaser.Scene {
           this.scale.height / 2,
           'Sprite export failed to load',
           {
-            fontFamily: 'monospace',
+            fontFamily: GAME_FONT,
             fontSize: '18px',
             color: COLORS_CSS.WHISKY_GOLD,
           },
@@ -502,41 +476,37 @@ export class BootScene extends Phaser.Scene {
     }
   }
 
-  private generateAllTextures(): void {
-    // Per-bake timing — atlas-export pipelines (Playwright + headless
-    // Chromium) trip a "Framebuffer Unsupported" pageerror during this
-    // method when the texture set is large. The console.info trail
-    // makes the failing bake call identifiable next time the export
-    // hangs. See `reference_atlas_export_phaser4_limit.md` in memory.
-    const bake = (label: string, fn: () => void): void => {
-      const t0 = performance.now();
-      const before = this.textures.getTextureKeys().length;
-      fn();
-      const after = this.textures.getTextureKeys().length;
-      console.info(
-        `[BootScene] bake ${label}: +${after - before} keys, ${(performance.now() - t0).toFixed(1)} ms`,
-      );
+  /**
+   * Every piece of art that is drawn at the start, in order. All of it is there
+   * on each way into the game, so no scene shows `__MISSING`.
+   */
+  private artSteps(): Array<() => void> {
+    const steps: Array<() => void> = [];
+    // The time of each step goes to the console. When an export of the sprites
+    // stops with "Framebuffer Unsupported", the last line tells which step did it.
+    const timed = (name: string, fn: () => void, outline = false): void => {
+      steps.push(() => {
+        const t0 = performance.now();
+        const before = snapshotTextureKeys(this);
+        fn();
+        if (outline) outlineNewTextures(this, before);
+        const added = this.textures.getTextureKeys().length - before.size;
+        console.info(`[BootScene] ${name}: +${added} keys, ${(performance.now() - t0).toFixed(1)} ms`);
+      });
     };
+    const bake = (label: string, fn: () => void, outline = false): void => timed(`bake ${label}`, fn, outline);
 
     // Player variants — outline each variant texture.
-    let before = snapshotTextureKeys(this);
-    bake('player-variants', () => bakePlayerVariants(this));
-    outlineNewTextures(this, before);
+    bake('player-variants', () => bakePlayerVariants(this), true);
 
     // Enemies — outline every enemy sprite (shadows excluded internally).
-    before = snapshotTextureKeys(this);
-    bake('enemies', () => bakeEnemies(this));
-    outlineNewTextures(this, before);
+    bake('enemies', () => bakeEnemies(this), true);
 
     // Projectiles — outline every projectile sprite.
-    before = snapshotTextureKeys(this);
-    bake('projectiles', () => bakeProjectiles(this));
-    outlineNewTextures(this, before);
+    bake('projectiles', () => bakeProjectiles(this), true);
 
     // Bosses — outline every boss sprite (shadows excluded internally).
-    before = snapshotTextureKeys(this);
-    bake('bosses', () => bakeBosses(this));
-    outlineNewTextures(this, before);
+    bake('bosses', () => bakeBosses(this), true);
 
     // Pickups — NO outline (glows fight with borders).
     bake('pickups', () => bakePickups(this));
@@ -571,9 +541,25 @@ export class BootScene extends Phaser.Scene {
     // sample from it: dissolve, heat-shimmer). One TextureManager entry
     // referenced by `NOISE_TEXTURE_KEY`; Phaser handles WebGL
     // context-lost restore automatically for cached entries.
-    uploadNoiseTexture(this.textures as unknown as TextureManagerLike);
+    steps.push(() => uploadNoiseTexture(this.textures as unknown as TextureManagerLike));
+    steps.push(() => validateAndRepairBootTextures(this));
+
+    // `e2e/w71-atlas-bake-budget.spec.ts` adds up the times of these four.
+    timed('Non-variant accessory bake', () => bakeNonVariantAccessoryAtlas(this));
+    // Only the classic haggis and the chosen one (ADR-0005). `GameScene.create()`
+    // draws any other with `ensureVariantAtlas`. The export draws them all.
+    timed(`Variant atlas bake (default ${DEFAULT_VARIANT_KEY})`, () => ensureVariantAtlas(this, DEFAULT_VARIANT_KEY));
+    timed('Variant atlas bake (saved)', () => {
+      try {
+        const chosen = loadSave().selectedVariant;
+        if (chosen) ensureVariantAtlas(this, chosen);
+      } catch {
+        /* `emitSaveFailure` reports a save that cannot be read. */
+      }
+    });
+    // Only the enemies of the first minutes (ADR-0005). `Enemy.spawn` draws a
+    // later one with `ensureEnemyAtlas`.
+    timed('Enemy atlas bake', () => bakeEagerEnemyAtlas(this));
+    return steps;
   }
-
-
-
 }

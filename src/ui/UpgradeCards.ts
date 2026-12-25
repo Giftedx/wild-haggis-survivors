@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { t } from '../core/i18n';
 import { audio } from '../systems/AudioSystem';
-import { COLORS, COLORS_CSS, UI } from '../config';
+import { COLORS, COLORS_CSS, UI, GAME_FONT } from '../config';
 import { UpgradeCard, RARITY_COLORS } from '../data/upgrades';
 import { getCameraViewport } from './cameraViewport';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -153,14 +153,14 @@ export class UpgradeCardsUI {
     // so a 1.4x title still has breathing room below it.
     const titleY = top + Math.round(55 * this.uiScale);
     const title = this.scene.add.text(centerX, titleY, titleStr, {
-      fontFamily: 'monospace', fontSize: this.fs(40), color: titleColor,
+      fontFamily: GAME_FONT, fontSize: this.fs(40), color: titleColor,
       fontStyle: 'bold', stroke: '#000', strokeThickness: 5,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     this.elements.push(title);
 
     const subtitleY = top + Math.round(100 * this.uiScale);
     const subtitle = this.scene.add.text(centerX, subtitleY, subtitleStr, {
-      fontFamily: 'monospace', fontSize: this.fs(18), color: subtitleColor,
+      fontFamily: GAME_FONT, fontSize: this.fs(18), color: subtitleColor,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     this.elements.push(subtitle);
     if (stacked) {
@@ -184,7 +184,7 @@ export class UpgradeCardsUI {
     // Reroll button
     if (rerollEligible) {
       const rerollBtn = this.scene.add.text(centerX, rerollY, t('ui.upgradeCards.reroll', { count: this.rerollsLeft }), {
-        fontFamily: 'monospace', fontSize: this.fs(18), color: titleColor,
+        fontFamily: GAME_FONT, fontSize: this.fs(18), color: titleColor,
         fontStyle: 'bold', stroke: '#000', strokeThickness: 3,
         backgroundColor: '#2a2a3a', padding: { x: 16, y: 8 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 3)
@@ -443,28 +443,31 @@ export class UpgradeCardsUI {
     const descColor = this.highContrastUi ? '#d8dfe8' : '#bbbbbb';
     const nameMaxH = 44 * Math.max(1, this.uiScale);
     let name = this.scene.add.text(x, y - 28, t(card.name), {
-      fontFamily: 'monospace', fontSize: this.fs(17), color: '#e8d4a0',
+      fontFamily: GAME_FONT, fontSize: this.fs(17), color: '#e8d4a0',
       fontStyle: 'bold', align: 'center', wordWrap: { width: w - 20 },
     }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     if (name.height > nameMaxH) {
       name.destroy();
       name = this.scene.add.text(x, y - 28, t(card.name), {
-        fontFamily: 'monospace', fontSize: this.fs(14), color: '#e8d4a0',
+        fontFamily: GAME_FONT, fontSize: this.fs(14), color: '#e8d4a0',
         fontStyle: 'bold', align: 'center', wordWrap: { width: w - 20 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     }
+    // A name of two lines grows down, off the frame of the picture.
+    const pictureBottom = y - 72 + (frame ? frame.displayHeight / 2 : 31);
+    name.setY(Math.max(y - 28, pictureBottom + 2 + name.height / 2));
     this.elements.push(name);
 
     // Description — shrink font if needed so body text never sits on the rarity pill.
     const rarityPillY = y + h / 2 - 14;
-    const descTop = y + 4;
+    const descTop = Math.max(y + 4, name.y + name.height / 2 + 4);
     const maxDescH = Math.max(36, rarityPillY - 14 - descTop);
     const descStr = t(card.description);
     let descFontPx = 14;
     let desc: Phaser.GameObjects.Text | undefined;
     while (descFontPx >= 11) {
       const candidate = this.scene.add.text(x, descTop, descStr, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: this.fs(descFontPx),
         color: descColor,
         align: 'center',
@@ -480,7 +483,7 @@ export class UpgradeCardsUI {
     }
     if (!desc) {
       desc = this.scene.add.text(x, descTop, descStr, {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: this.fs(11),
         color: descColor,
         align: 'center',
@@ -496,7 +499,7 @@ export class UpgradeCardsUI {
     // Rarity pill — width from measured text (i18n-safe), not char count × fixed pitch.
     const rarityText = t(`ui.common.rarity.${card.rarity}`);
     const rarityLabel = this.scene.add.text(x, rarityPillY, rarityText, {
-      fontFamily: 'monospace', fontSize: this.fs(11), fontStyle: 'bold',
+      fontFamily: GAME_FONT, fontSize: this.fs(11), fontStyle: 'bold',
       color: numberToCssColor(borderColor),
     }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2);
     const pillW = Math.max(rarityLabel.width + 20, 72);
@@ -589,7 +592,7 @@ export class UpgradeCardsUI {
     // Largest text that fits the card: shrink all three together.
     const textX = frame.x + frame.displayWidth / 2 + pad;
     const wordWrap = { width: x + w / 2 - pad - textX };
-    const base = { fontFamily: 'monospace', wordWrap };
+    const base = { fontFamily: GAME_FONT, wordWrap };
     const name = this.scene.add.text(textX, y, t(card.name), {
       ...base, color: '#e8d4a0', fontStyle: 'bold',
     });

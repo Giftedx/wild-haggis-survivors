@@ -169,6 +169,13 @@ export const UI = {
 } as const;
 
 /**
+ * The font of every word in the game. BootScene loads it, so a line has the
+ * same width on every device. `monospace` alone is a different font on each
+ * system, and on phones it is 9 % wider than the pages were made for.
+ */
+export const GAME_FONT = 'MoorMono, monospace';
+
+/**
  * CSS-string forms of the palette for Phaser text `color:` fields, which
  * want `#RRGGBB` not `0xRRGGBB`. Mirrors the hex palette above so a tweak
  * to `COLORS.WHISKY_GOLD` carries through to every gold text label on
@@ -201,7 +208,7 @@ export const COLORS_CSS = {
   /** Dusty tan — subdued body text, stats, descriptions. */
   DUSTY_TAN: '#b8a88a',
   /** Hint grey — de-emphasized labels, placeholders. */
-  HINT: '#6a7390',
+  HINT: '#7d87a9',
   /** Cool grey — neutral body text on dark panels. */
   COOL_GREY: '#c8d0e0',
 
@@ -227,7 +234,7 @@ export const COLORS_CSS = {
   /** Italic subtitles — scene context, timestamps. */
   TEXT_SUBTITLE: '#7f8ca7',
   /** Footer / fine print — dimmest readable text. */
-  TEXT_DIM: '#596780',
+  TEXT_DIM: '#7486a6',
 
   // ── Semantic accent families ──
 
@@ -240,5 +247,5 @@ export const COLORS_CSS = {
   /** Warm label tan — stat labels in GameOver. */
   LABEL_TAN: '#b69643',
   /** Status/copyright tan — muted informational text. */
-  STATUS_TAN: '#8a7a6a',
+  STATUS_TAN: '#978674',
 } as const;

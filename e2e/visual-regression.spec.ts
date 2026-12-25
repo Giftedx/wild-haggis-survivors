@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
@@ -104,6 +105,27 @@ function diffOptionsFor(browserName: string, scene: SceneTier) {
 // margin to avoid mid-animation frame captures.
 const SETTLE_MS = 600;
 
+// A click ends the splash early, but only after all art is drawn. Without this
+// wait, the picture of the menu shows the splash.
+async function waitForMenu(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as unknown as { game?: { scene: { isActive(k: string): boolean } } })
+    .game?.scene.isActive('MainMenu'), null, { timeout: 30_000 });
+  await page.waitForTimeout(800);
+}
+
+// `start` on the menu itself, as its button does. `game.scene.start` would leave
+// the menu on the screen too.
+async function openCroft(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const g = (window as unknown as { game: { scene: { getScene(k: string): { scene: { start(k: string): void } } } } }).game;
+    g.scene.getScene('MainMenu').scene.start('Croft');
+  });
+  await page.waitForFunction(() => {
+    const g = (window as unknown as { game: { scene: { isActive(k: string): boolean } } }).game;
+    return g.scene.isActive('Croft') && !g.scene.isActive('MainMenu');
+  }, null, { timeout: 5_000 });
+}
+
 // Use the shared fixture (FORCE_CANVAS + photosensitivity-warning-seen)
 // so the captures don't have to re-establish that boot state per case.
 test.describe('T408 visual regression — high-uiScale + mobile', () => {
@@ -155,7 +177,7 @@ test.describe('T408 visual regression — high-uiScale + mobile', () => {
     await expect(canvas).toBeVisible({ timeout: 60_000 });
     await canvas.click({ position: { x: 8, y: 8 } });
     await page.bringToFront();
-    await page.waitForTimeout(800);
+    await waitForMenu(page);
 
     // Capture MainMenu — write design-verify reference + thresholded diff.
     await canvas.screenshot({ path: path.join(OUT_DIR, 'main-menu-1.4x.png') });
@@ -168,18 +190,7 @@ test.describe('T408 visual regression — high-uiScale + mobile', () => {
     }
 
     // Drive into Croft and capture again.
-    await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return;
-      g.scene.start('Croft');
-      const deadline = Date.now() + 5_000;
-      while (Date.now() < deadline) {
-        if (g.scene.isActive('Croft')) return;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-    });
+    await openCroft(page);
     await page.waitForTimeout(400);
     await canvas.screenshot({ path: path.join(OUT_DIR, 'croft-1.4x.png') });
     if (compareDiff) {
@@ -207,7 +218,7 @@ test.describe('T408 visual regression — high-uiScale + mobile', () => {
     await expect(canvas).toBeVisible({ timeout: 60_000 });
     await canvas.click({ position: { x: 8, y: 8 } });
     await page.bringToFront();
-    await page.waitForTimeout(800);
+    await waitForMenu(page);
 
     await canvas.screenshot({ path: path.join(OUT_DIR, 'main-menu-mobile.png') });
     if (compareDiff) {
@@ -218,18 +229,7 @@ test.describe('T408 visual regression — high-uiScale + mobile', () => {
       );
     }
 
-    await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return;
-      g.scene.start('Croft');
-      const deadline = Date.now() + 5_000;
-      while (Date.now() < deadline) {
-        if (g.scene.isActive('Croft')) return;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-    });
+    await openCroft(page);
     await page.waitForTimeout(400);
     await canvas.screenshot({ path: path.join(OUT_DIR, 'croft-mobile.png') });
     if (compareDiff) {

@@ -17,8 +17,10 @@ import { FIRES, shared, WAVES } from './glsl.ts';
 import { HaggisModel } from './haggis.ts';
 import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
+import { atOnce, inTurns, turn } from './turns.ts';
 import { warmLit, warmShadows } from './warm.ts';
-import { paintedGeometry, World } from './world.ts';
+import { moor, paintedGeometry, World } from './world.ts';
+import type { Parts } from './world.ts';
 import { WormModel } from './worm.ts';
 import { Wraith } from './wraith.ts';
 import type { Rival } from './wraith.ts';
@@ -51,7 +53,7 @@ export class View {
   private ground: Terrain;
   /** The first world, until its map is drawn. */
   private unmapped: World | null = null;
-  private readonly folk = new Folk();
+  private readonly folk: Folk;
   /** Him, and his pal once he has had one. */
   private readonly herd: Shown[] = [];
   private readonly coach = new CoachModel();
@@ -92,15 +94,24 @@ export class View {
   shakeAmount = 1;
   private calm = true;
 
-  constructor(canvas: HTMLCanvasElement, place: PlaceId, checked: boolean) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  /** Throws if there is no 3D to be had here. */
+  static async open(canvas: HTMLCanvasElement, place: PlaceId, checked: boolean): Promise<View> {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    const view = new View(canvas, renderer, place, checked, await inTurns(moor(PLACES[place])), await inTurns(Folk.gather()));
+    await turn();
+    return view;
+  }
+
+  private constructor(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, place: PlaceId, checked: boolean, parts: Parts, folk: Folk) {
+    this.renderer = renderer;
+    this.folk = folk;
     // Asking whether each shader built makes the browser stop and wait for it, so only ask when testing.
     this.renderer.debug.checkShaderErrors = checked;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.world = new World(PLACES[place], this.renderer, true);
+    this.world = new World(PLACES[place], this.renderer, parts, true);
     this.unmapped = this.world;
     this.ground = terrain(PLACES[place]);
     this.worlds.set(place, this.world);
@@ -264,7 +275,7 @@ export class View {
     if (this.world.place !== place) {
       let w = this.worlds.get(place.id);
       if (!w) {
-        w = new World(place, this.renderer);
+        w = new World(place, this.renderer, atOnce(moor(place)));
         this.worlds.set(place.id, w);
       }
       w.setDetail(this.detail === 2);

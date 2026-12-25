@@ -8,7 +8,7 @@
  * player's current read off screen mid-sentence.
  */
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../../config';
+import { COLORS_CSS, GAME_FONT } from '../../config';
 import { CaptionManager } from './CaptionManager';
 import { getSettingsManager } from '../../core/SettingsManager';
 import { getCameraViewport } from '../../ui/cameraViewport';
@@ -113,7 +113,7 @@ export class CaptionOverlay {
       .text(0, 0, '', {
         fontSize: `${BASE_FONT_PX}px`,
         color: DEFAULT_TINT,
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
       })

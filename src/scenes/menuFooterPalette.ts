@@ -30,16 +30,16 @@ export interface MenuFooterPalette {
 export function resolveMenuFooterPalette(highContrastUi: boolean): MenuFooterPalette {
   if (highContrastUi) {
     return {
-      statsStrip: '#6a7894',
-      historyStrip: '#5a6888',
-      creditText: '#5a6888',
+      statsStrip: '#9aaed7',
+      historyStrip: '#91a7db',
+      creditText: '#91a7db',
       creditStroke: { color: '#0a0c10', thickness: 3 },
     };
   }
   return {
-    statsStrip: '#556280', // scene-specific: pinned by menuFooterPalette.test.ts (near TEXT_DIM)
-    historyStrip: '#4a5c78', // scene-specific: slightly darker than TEXT_DIM for recessive layering
-    creditText: '#445572', // scene-specific: dimmest footer tier, below TEXT_DIM
+    statsStrip: '#7b8eb9', // scene-specific: pinned by menuFooterPalette.test.ts (near TEXT_DIM)
+    historyStrip: '#6f8ab3', // scene-specific: slightly darker than TEXT_DIM for recessive layering
+    creditText: '#6b86b4', // scene-specific: dimmest footer tier, below TEXT_DIM
     creditStroke: null,
   };
 }

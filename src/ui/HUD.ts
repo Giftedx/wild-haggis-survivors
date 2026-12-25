@@ -437,7 +437,7 @@ export class HUD {
       setTextColor(this.pauseText, '#e8d4a0');
     });
     this.pauseText.on('pointerout', () => {
-      setTextColor(this.pauseText, '#666666');
+      setTextColor(this.pauseText, COLORS_CSS.DUSTY_TAN);
     });
 
     // Shield icon + dash row right of HP bar — all start hidden.
@@ -1484,7 +1484,7 @@ export class HUD {
       } else if (visualState === 'cooldown') {
         this.parryChipBg.setFillStyle(0x1a2030, 0.7);
         this.parryChipBg.setStrokeStyle(1, 0x3a4050, 0.5);
-        setTextColor(this.parryChipText, '#5a6878');
+        setTextColor(this.parryChipText, '#75879b');
         this.parryChipCooldownFill.setVisible(true);
       } else {
         // ready

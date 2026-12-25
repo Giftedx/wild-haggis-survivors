@@ -1,3 +1,4 @@
+import { GAME_FONT } from '../config';
 import * as Phaser from 'phaser';
 import { SaveManager } from '../core/SaveManager';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -17,7 +18,8 @@ import { resolveMainMenuPalette } from './mainMenuPalette';
 import { addSceneBackdrop } from './sceneFade';
 import { resolveSeedLinkStyle } from './seedLinkStyle';
 import { resolveMenuFooterPalette } from './menuFooterPalette';
-import { MAIN_MENU_HEARTH } from './mainMenuHearthPalette';
+import { addMist } from '../art/softMist';
+import { addCampfire, CAMPFIRE_HEIGHT } from './main-menu/campfire';
 import { createGameButton } from '../ui/gameButton';
 import {
   currentDailyDateKey,
@@ -112,7 +114,14 @@ export class MainMenuScene extends Phaser.Scene {
       mtGfx.fillTriangle(mx - mw / 2, horizonY + 30, mx, horizonY + 30 - mh, mx + mw / 2, horizonY + 30);
     }
 
+    // The moor itself, so that the hills stand on something.
+    mtGfx.fillGradientStyle(0x231d36, 0x231d36, 0x14111c, 0x14111c, 1);
+    mtGfx.fillRect(0, horizonY + 30, width, height - horizonY - 30);
+    // The last light behind the hills.
+    addMist(this, width * 0.5, horizonY - 30, width * 1.3, 300, 0xdd8833, 0.13).setDepth(-11);
+
     // === Layer -8: heather scatter in the foreground ===
+    const heathers: Phaser.GameObjects.Image[] = [];
     const heatherRng = new Phaser.Math.RandomDataGenerator(['menu_heather']);
     for (let i = 0; i < 28; i++) {
       const hx = heatherRng.between(10, width - 10);
@@ -120,10 +129,10 @@ export class MainMenuScene extends Phaser.Scene {
       const heather = this.add
         .image(hx, hy, 'deco_heather')
         .setDepth(-8)
-        // Fainter on a phone, where the foot lines lie over it.
-        .setAlpha(heatherRng.realInRange(0.28, 0.55) * (width < 500 ? 0.45 : 1))
+        .setAlpha(heatherRng.realInRange(0.4, 0.8))
         .setScale(heatherRng.realInRange(0.6, 1.1))
         .setFlipX(heatherRng.frac() > 0.5);
+      heathers.push(heather);
       // Very subtle breeze sway, reduced-particles OFF only
       if (!reduceParticles) {
         this.tweens.add({
@@ -141,12 +150,12 @@ export class MainMenuScene extends Phaser.Scene {
       for (let i = 0; i < 8; i++) {
         const mx = heatherRng.between(0, width);
         const my = heatherRng.between(Math.floor(horizonY - 10), Math.floor(horizonY + 40));
-        const mist = this.add.ellipse(
-          mx, my,
-          heatherRng.between(120, 220),
-          heatherRng.between(18, 32),
+        const mist = addMist(
+          this, mx, my,
+          heatherRng.between(300, 560),
+          heatherRng.between(50, 90),
           0xccddee,
-          heatherRng.realInRange(0.04, 0.09)
+          heatherRng.realInRange(0.1, 0.2)
         ).setDepth(-6);
         this.tweens.add({
           targets: mist,
@@ -185,32 +194,11 @@ export class MainMenuScene extends Phaser.Scene {
       }
     }
 
-    // === Layer -1: Sleeping haggis mascot above the title ===
-    // Faces the player with wide eyes — the game's emotional center, resting
-    // between runs. Gentle sway tween (skipped on reduceParticles).
-    const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
-    const mascot = this.add
-      .sprite(cx, uiTop + 58, mascotTexture)
-      .setScale(2.4 * uiScale)
-      .setDepth(-1);
-    if (!reduceParticles) {
-      this.tweens.add({
-        targets: mascot,
-        y: mascot.y + 4,
-        duration: 1800,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.tweens.add({
-        targets: mascot,
-        angle: { from: -3, to: 3 },
-        duration: 2600,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.cozyTweenTargets.push(mascot);
-    }
+    const tight = isTightLayout(vp.width, vp.height, uiScale);
+    const drop = tight ? 0 : Phaser.Math.Clamp(vp.height - 820, 0, 64);
 
     // === Title (bigger, bobs) ===
-    const titleY = uiTop + 116;
+    const titleY = uiTop + 116 + drop;
     const titleText = this.add
       .text(cx, titleY, t('ui.menu.title'),
         textStyle('display', { color: titleColor, align: 'center' }),
@@ -226,6 +214,37 @@ export class MainMenuScene extends Phaser.Scene {
         ...TWEEN_INFINITE_BREATHE,
       });
       this.cozyTweenTargets.push(titleText);
+    }
+
+    // === Layer -1: Haggis mascot above the title ===
+    // Faces the player with wide eyes — the game's emotional center, resting
+    // between runs. Gentle sway tween (skipped on reduceParticles).
+    // In a tall window it sits on top of the title. Where there is no room for
+    // that it looks over the title, so its legs are left out.
+    const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
+    // Its eyes end at its middle. The larger the words, the higher the title
+    // reaches, so the haggis moves up and gets smaller to keep its face free.
+    const lettersTop = titleY - titleText.displayHeight / 2 + 9 * uiScale - uiTop;
+    const mascotY = Math.min(58, lettersTop * 0.8);
+    const mascot = this.add
+      .sprite(cx, uiTop + mascotY, mascotTexture)
+      .setScale(Math.min(2.4 * uiScale, (mascotY - 5) / 17.4))
+      .setDepth(-1);
+    if (drop < 48) mascot.setCrop(0, 0, mascot.width, mascot.height * 0.74);
+    if (!reduceParticles) {
+      this.tweens.add({
+        targets: mascot,
+        y: mascot.y + 4,
+        duration: 1800,
+        ...TWEEN_INFINITE_BREATHE,
+      });
+      this.tweens.add({
+        targets: mascot,
+        angle: { from: -3, to: 3 },
+        duration: 2600,
+        ...TWEEN_INFINITE_BREATHE,
+      });
+      this.cozyTweenTargets.push(mascot);
     }
 
     // Warmer zero-state on a fresh save: "The glen stirs — yir first run awaits."
@@ -384,7 +403,7 @@ export class MainMenuScene extends Phaser.Scene {
       challengesLinkH = Math.round(22 * uiScale);
       const challengesTxt = this.add
         .text(bx, challengeLinkY, t('ui.menu.challenges', { n: challenges.length }), {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: '13px',
           color: seedLinkStyle.idle.color,
           stroke: seedLinkStyle.idle.stroke,
@@ -542,15 +561,11 @@ export class MainMenuScene extends Phaser.Scene {
     // code (or raw integer) and launches a seeded run. Uses window.prompt
     // for cross-platform simplicity — a full in-game keyboard overlay is
     // future work if mobile UX feedback demands it.
-    // P3.2 — push custom-seed link clear of the campfire embers below.
-    // Pre-fix: customSeedY = optY + 58 sat directly on the campfire glow
-    // (fireY = optY + 52); they shared the same Y band and merged
-    // visually. +14 px clearance so the text sits below the embers.
-    const customSeedY = optY + btnH42 + gapLink + Math.round(14 * uiScale);
+    const customSeedY = optY + btnH42 + gapLink;
     const seedLinkStyle = resolveSeedLinkStyle(highContrastUi, titleColor);
     const customSeedTxt = this.add
       .text(bx, customSeedY, t('ui.menu.enter_seed'), {
-        fontFamily: 'monospace',
+        fontFamily: GAME_FONT,
         fontSize: '14px',
         color: seedLinkStyle.idle.color,
         fontStyle: 'italic',
@@ -580,7 +595,7 @@ export class MainMenuScene extends Phaser.Scene {
       const rerunLastY = customSeedY + Math.round(22 * uiScale);
       const rerunTxt = this.add
         .text(bx, rerunLastY, t('ui.menu.rerun_last'), {
-          fontFamily: 'monospace',
+          fontFamily: GAME_FONT,
           fontSize: '14px',
           color: seedLinkStyle.idle.color,
           fontStyle: 'italic',
@@ -610,7 +625,6 @@ export class MainMenuScene extends Phaser.Scene {
 
     // On a phone or with larger text the lines above take more room than
     // their offsets allow for, so push down whatever would overlap.
-    const tight = isTightLayout(vp.width, vp.height, uiScale);
     const menuRows = [
       [titleText],
       [killCreditText],
@@ -648,98 +662,6 @@ export class MainMenuScene extends Phaser.Scene {
       style: seedLinkStyle,
       onActivate: goNewGame,
     });
-
-    // === Campfire hearth anchor below the buttons ===
-    // A tiny "glow" of three concentric ellipses pulsing gently, with a soft
-    // orange cone above them. Visually anchors the button cluster as a
-    // "sitting around the fire" moment. Skipped in reduceParticles.
-    if (!reduceParticles) {
-      const fireX = cx;
-      // Slightly higher + warmer core so it reads as hearth embers, not an XP orb pickup.
-      const fireY = optBtn.y + 52;
-      const fireBase = this.add
-        .ellipse(fireX, fireY + 6, 40, 8, MAIN_MENU_HEARTH.base, MAIN_MENU_HEARTH.baseAlpha)
-        .setDepth(-1);
-      const fireGlowOuter = this.add
-        .ellipse(fireX, fireY, 38, 16, MAIN_MENU_HEARTH.glowOuter, MAIN_MENU_HEARTH.glowOuterAlpha)
-        .setDepth(-1);
-      const fireGlowInner = this.add
-        .ellipse(fireX, fireY - 2, 22, 12, MAIN_MENU_HEARTH.glowInner, MAIN_MENU_HEARTH.glowInnerAlpha)
-        .setDepth(-1);
-      const fireCore = this.add
-        .ellipse(fireX, fireY - 4, 8, 6, MAIN_MENU_HEARTH.core, MAIN_MENU_HEARTH.coreAlpha)
-        .setDepth(-1);
-      // ── Layered smoke wisps (multiple, staggered, drifting) ──
-      const smokeWisps: Phaser.GameObjects.Ellipse[] = [];
-      for (let si = 0; si < 3; si++) {
-        const wisp = this.add
-          .ellipse(fireX + (si - 1) * 4, fireY - 14, 12 + si * 4, 5 + si, MAIN_MENU_HEARTH.smoke, 0.12 - si * 0.02)
-          .setDepth(-2);
-        smokeWisps.push(wisp);
-        this.tweens.add({
-          targets: wisp,
-          y: fireY - 40 - si * 8,
-          x: fireX + Phaser.Math.Between(-8, 8),
-          alpha: 0,
-          scaleX: 1.3 + si * 0.2,
-          duration: 2200 + si * 600,
-          delay: si * 700,
-          repeat: -1,
-          onRepeat: () => {
-            wisp.setPosition(fireX + Phaser.Math.Between(-3, 3), fireY - 14);
-            wisp.setAlpha(0.12 - si * 0.02);
-            wisp.setScale(1);
-          },
-        });
-      }
-      // ── Rising ember particles (tiny orange dots drifting up) ──
-      const embers: Phaser.GameObjects.Arc[] = [];
-      for (let ei = 0; ei < 4; ei++) {
-        const ember = this.add
-          .circle(fireX, fireY - 6, 1.5, MAIN_MENU_HEARTH.ember, MAIN_MENU_HEARTH.emberAlpha)
-          .setDepth(-1);
-        embers.push(ember);
-        this.tweens.add({
-          targets: ember,
-          y: fireY - 28 - ei * 6,
-          x: fireX + Phaser.Math.Between(-12, 12),
-          alpha: 0,
-          duration: 1200 + ei * 300,
-          delay: ei * 400,
-          repeat: -1,
-          onRepeat: () => {
-            ember.setPosition(fireX + Phaser.Math.Between(-6, 6), fireY - 6);
-            ember.setAlpha(0.6 + Math.random() * 0.3);
-          },
-        });
-      }
-      // ── Pulsing flicker (fire breathes) ──
-      this.tweens.add({
-        targets: [fireGlowOuter, fireGlowInner, fireCore],
-        alpha: { from: 0.55, to: 0.95 },
-        duration: 520,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.tweens.add({
-        targets: [fireGlowOuter, fireGlowInner, fireCore],
-        scaleX: { from: 0.92, to: 1.08 },
-        scaleY: { from: 0.96, to: 1.04 },
-        duration: 720,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      // ── Warm ground glow (fire lights the ground around it) ──
-      const groundGlow = this.add
-        .ellipse(fireX, fireY + 10, 60, 12, 0xff6a10, 0.08)
-        .setDepth(-2);
-      this.tweens.add({
-        targets: groundGlow,
-        alpha: { from: 0.06, to: 0.12 },
-        scaleX: { from: 0.95, to: 1.05 },
-        duration: 600,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.cozyTweenTargets.push(fireBase, fireGlowOuter, fireGlowInner, fireCore, groundGlow, ...smokeWisps, ...embers);
-    }
 
     // === Stats summary for returning players ===
     // Two lines: existing bests strip + richer history summary with win rate
@@ -811,6 +733,28 @@ export class MainMenuScene extends Phaser.Scene {
       if (lift > 0) for (const [line] of footerRows) line!.y -= lift;
       const contentBottom = stackRows([...menuRows, ...footerRows], 2);
       installMenuScroll(this, { contentBottom: contentBottom + 8 });
+    }
+
+    const words = [...menuRows, ...footerRows, [creditBuilt], [creditVer]].flat().map((o) => o.getBounds());
+    const lightFire = (x: number, y: number): void => {
+      this.cozyTweenTargets.push(...addCampfire(this, x, y));
+      words.push(new Phaser.Geom.Rectangle(x - 34, y - 100, 68, 108));
+    };
+    if (!reduceParticles) {
+      // The campfire burns in the gap above the foot lines. In a low, wide
+      // window it burns on the moor beside the buttons.
+      const gapTop = Math.max(...menuRows.flat().map((o) => o.getBounds().bottom));
+      const gap = Math.min(uiBottom, ...footerRows.map(([line]) => line!.getBounds().top)) - gapTop;
+      if (gap >= CAMPFIRE_HEIGHT + 24) {
+        lightFire(cx, gapTop + (gap + CAMPFIRE_HEIGHT) / 2);
+      } else if (vp.width >= 760) {
+        lightFire(cx + btnW / 2 + 110, Math.max(horizonY + 60, optBtn.y + 20));
+      }
+    }
+    // No heather under the words, nor in the fire and its smoke.
+    for (const h of heathers) {
+      const b = Phaser.Geom.Rectangle.Inflate(h.getBounds(), 4, 4);
+      if (words.some((w) => Phaser.Geom.Intersects.RectangleToRectangle(w, b))) h.setVisible(false);
     }
 
     // Ambient moor wind — cozy between storms

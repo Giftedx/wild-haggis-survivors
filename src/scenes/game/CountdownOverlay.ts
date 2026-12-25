@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS_CSS } from '../../config';
+import { COLORS_CSS, GAME_FONT } from '../../config';
 import { audio } from '../../systems/AudioSystem';
 import type { TimeManager } from '../../systems/TimeManager';
 import type { UpdateTickers } from '../../utils/UpdateTickers';
@@ -44,7 +44,7 @@ export function showCountdown(
     const label = steps[i];
     const isFinal = i === steps.length - 1;
     const text = scene.add.text(x + width / 2, y + height / 2, label, {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: isFinal ? '40px' : '64px',
       color: isFinal ? COLORS_CSS.WHISKY_GOLD : COLORS_CSS.WHITE,
       fontStyle: 'bold',

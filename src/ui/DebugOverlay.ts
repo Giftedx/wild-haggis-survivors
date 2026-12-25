@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { ENEMIES } from '../config';
+import { ENEMIES, GAME_FONT } from '../config';
 import { SpawnSystem } from '../systems/SpawnSystem';
 import { WeaponSystem } from '../systems/WeaponSystem';
 import { TimeManager } from '../systems/TimeManager';
@@ -50,7 +50,7 @@ export class DebugOverlay {
       .setVisible(false);
 
     this.text = scene.add.text(panelX + 6, panelY + 4, '', {
-      fontFamily: 'monospace',
+      fontFamily: GAME_FONT,
       fontSize: '13px',
       color: '#cfe9ff',
       align: 'left',
