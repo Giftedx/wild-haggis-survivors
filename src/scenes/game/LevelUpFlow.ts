@@ -25,6 +25,7 @@ import type { TimeManager } from '../../systems/TimeManager';
 import type { UpgradeCardsUI } from '../../ui/UpgradeCards';
 import type { RNG } from '../../utils/rng';
 import { XP, PLAYER, COLORS_CSS, GAME_FONT } from '../../config';
+import { placeNote } from '../../ui/hudSpots';
 import {
   buildCardPool,
   drawCards,
@@ -146,13 +147,18 @@ export class LevelUpFlow {
     juice.flashWhite();
     juice.hideCombo();
 
-    const { x, y, width } = this.hooks.getUiViewport();
+    const view = this.hooks.getUiViewport();
+    const { x, y, width } = view;
     const banner = scene.add.text(x + width / 2, y + 140, t('ui.game.level_banner', { level: newLevel }), {
       fontFamily: GAME_FONT, fontSize: '36px', color: COLORS_CSS.WHISKY_GOLD,
       fontStyle: 'bold', stroke: '#000', strokeThickness: 5,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(199).setAlpha(0);
     // At its biggest (1.3) the banner still fits the screen.
     const fit = Math.min(1, (width - 24) / (banner.width * 1.3)) || 1;
+    // Under the panel, and clear of the notes that are there.
+    const note = { y: 0, height: banner.height * 1.3 * fit, get active() { return banner.active; } };
+    placeNote(scene, note, view);
+    banner.setY(note.y + note.height / 2);
     banner.setScale(0.5 * fit);
     scene.tweens.add({
       targets: banner, alpha: 1, scale: 1.1 * fit, duration: 300, ease: 'Back.easeOut',

@@ -453,11 +453,14 @@ export class UpgradeCardsUI {
         fontStyle: 'bold', align: 'center', wordWrap: { width: w - 20 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 1);
     }
+    // A name of two lines grows down, off the frame of the picture.
+    const pictureBottom = y - 72 + (frame ? frame.displayHeight / 2 : 31);
+    name.setY(Math.max(y - 28, pictureBottom + 2 + name.height / 2));
     this.elements.push(name);
 
     // Description — shrink font if needed so body text never sits on the rarity pill.
     const rarityPillY = y + h / 2 - 14;
-    const descTop = y + 4;
+    const descTop = Math.max(y + 4, name.y + name.height / 2 + 4);
     const maxDescH = Math.max(36, rarityPillY - 14 - descTop);
     const descStr = t(card.description);
     let descFontPx = 14;
