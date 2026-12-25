@@ -22,7 +22,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 /* Gold is for what is chosen, so what has the keyboard is something else: ink on paper, white on the moor. */
 .sheet :focus-visible { outline-color: var(--ink); }
-.card:focus-visible { outline: 4px solid var(--ink); outline-offset: -8px; }
+/* Outside the card: inside it the picture hides the top half. */
+.card:focus-visible { outline: 4px solid #fff; outline-offset: 5px; }
 .title :focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
 [hidden] { display: none !important; }
 

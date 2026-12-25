@@ -57,6 +57,7 @@ import { ActIntermissionScene } from './scenes/ActIntermissionScene';
 import { CairnBoonPickerScene } from './scenes/CairnBoonPickerScene';
 import { installLazyProductionSceneLoader } from './scenes/lazyProductionScenes';
 import { installLivePads } from './utils/livePads';
+import { installWholeTextHeight } from './utils/wholeTextHeight';
 import { buildRenderNodesConfig } from './systems/shaders/ShaderRegistry';
 import { registerAllShaders } from './systems/shaders/registerAllShaders';
 import { applyColorblindFilterToCanvas } from './systems/accessibility/applyColorblindFilter';
@@ -70,6 +71,7 @@ import { runKeysOnce } from './input/runKeysOnce';
 registerAllShaders();
 installLazyProductionSceneLoader();
 installLivePads();
+installWholeTextHeight();
 
 /** Dev: ?export=sprites — sprite sheet. ?quickplay[&seed=n] — BootScene jumps into Game (dev build only). */
 

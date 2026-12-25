@@ -41,7 +41,7 @@ export function addLocaleRow(ctx: SettingsRowContext, deps: AddLocaleRowDeps): v
     .text(cx, cy, localeLabel(), {
       fontFamily: GAME_FONT,
       fontSize: '12px',
-      color: '#d4c2e8',
+      color: '#e8dcf4',
       fontStyle: 'bold',
     })
     .setOrigin(0.5)
