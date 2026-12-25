@@ -28,11 +28,16 @@ function build(parts: Part[], sort = 0): THREE.BufferGeometry {
     const c = new THREE.Color(p.color);
     const col = new Float32Array(n * 4);
     const limb = new Float32Array(n * 4);
+    const y = g.attributes.position!;
+    // Half way between painted and tinted is skin, which comes in every shade.
+    const tint = p.tint ? 1 : p.color === SKIN ? 0.5 : 0;
     for (let i = 0; i < n; i++) {
-      const k = stands ? 0.6 + 0.4 * Math.min(1, Math.max(0, g.attributes.position!.getY(i) / 1.15)) : 1;
-      // Half way between painted and tinted is skin, which comes in every shade.
-      col.set([c.r * k, c.g * k, c.b * k, p.tint ? 1 : p.color === SKIN ? 0.5 : 0], i * 4);
-      limb.set(p.limb ?? [0, 0, 0, 0], i * 4);
+      const k = stands ? 0.6 + 0.4 * Math.min(1, Math.max(0, y.getY(i) / 1.15)) : 1;
+      col[i * 4] = c.r * k;
+      col[i * 4 + 1] = c.g * k;
+      col[i * 4 + 2] = c.b * k;
+      col[i * 4 + 3] = tint;
+      if (p.limb) limb.set(p.limb, i * 4);
     }
     g.setAttribute('aCol', new THREE.BufferAttribute(col, 4));
     g.setAttribute('aLimb', new THREE.BufferAttribute(limb, 4));
@@ -411,9 +416,19 @@ export class Folk {
   private readonly lots = {} as Record<Body, Lot[]>;
   private readonly all: Lot[] = [];
   private readonly coats = {} as Record<Body, THREE.Color[]>;
+  private readonly mat = new THREE.MeshLambertMaterial();
 
-  constructor() {
-    const mat = new THREE.MeshLambertMaterial();
+  static *gather(): Generator<void, Folk> {
+    const folk = new Folk();
+    for (const k of BODIES) {
+      folk.welcome(k);
+      yield;
+    }
+    return folk;
+  }
+
+  private constructor() {
+    const { mat } = this;
     mat.onBeforeCompile = (s) => {
       s.uniforms.uRim = shared.uRim;
       s.vertexShader = s.vertexShader
@@ -438,25 +453,25 @@ export class Folk {
           float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
           totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*(0.45 + rim*1.7);`);
     };
-    for (const k of BODIES) {
-      this.coats[k] = COATS[k].map((c) => new THREE.Color(c));
-      this.lots[k] = Array.from({ length: SORTED.includes(k) ? SORTS : 1 }, (_, sort) => {
-        const geo = MODELS[k](sort);
-        const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-        const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-        geo.setAttribute('iFx', fx);
-        geo.setAttribute('iTint', tint);
-        const mesh = new THREE.InstancedMesh(geo, mat, CAP);
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.castShadow = k !== 'midge' && k !== 'puffin';
-        mesh.receiveShadow = false;
-        mesh.frustumCulled = false;
-        this.root.add(mesh);
-        const lot = { mesh, fx, tint, n: 0 };
-        this.all.push(lot);
-        return lot;
-      });
-    }
+  }
+  private welcome(k: Body): void {
+    this.coats[k] = COATS[k].map((c) => new THREE.Color(c));
+    this.lots[k] = Array.from({ length: SORTED.includes(k) ? SORTS : 1 }, (_, sort) => {
+      const geo = MODELS[k](sort);
+      const fx = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const tint = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      geo.setAttribute('iFx', fx);
+      geo.setAttribute('iTint', tint);
+      const mesh = new THREE.InstancedMesh(geo, this.mat, CAP);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = k !== 'midge' && k !== 'puffin';
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      this.root.add(mesh);
+      const lot = { mesh, fx, tint, n: 0 };
+      this.all.push(lot);
+      return lot;
+    });
   }
   begin(): void {
     for (const l of this.all) l.n = 0;

@@ -128,7 +128,7 @@ async function start(): Promise<void> {
   await speakUp();
   let view: View;
   try {
-    view = new View(canvas, choice.place, import.meta.env.DEV || TEST);
+    view = await View.open(canvas, choice.place, import.meta.env.DEV || TEST);
   } catch {
     ui.sorry();
     return;

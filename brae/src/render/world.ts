@@ -6,6 +6,7 @@ import type { Place } from '../sim/terrain.ts';
 import { cloudy, LOOKUP, MoorMap } from './bake.ts';
 import { burns, gates, plan, verge } from './tracks.ts';
 import { HEIGHT, heightTexture, lin, NOISE, PAINT, shared } from './glsl.ts';
+import { Heap, shape } from './heap.ts';
 
 export function paintedGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -365,126 +366,89 @@ function sky(): THREE.Mesh {
   return m;
 }
 
-/** One of each shape that a moor has hundreds or thousands of. Copying one is far quicker than working it out again. */
-const BALL = new THREE.IcosahedronGeometry(1, 1).deleteAttribute('uv');
-const CONE = new THREE.ConeGeometry(1, 1, 3, 1, true).toNonIndexed().deleteAttribute('uv');
-const [place4, step4] = [new THREE.Matrix4(), new THREE.Matrix4()];
-const turn3 = new THREE.Matrix3();
-function copyOf(shape: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
-  const { position, normal } = shape.attributes;
-  return new THREE.BufferGeometry()
-    .setAttribute('position', (position as THREE.BufferAttribute).clone().applyMatrix4(m))
-    .setAttribute('normal', (normal as THREE.BufferAttribute).clone().applyNormalMatrix(turn3.getNormalMatrix(m)));
+/** One of each shape that a moor has hundreds or thousands of. */
+const BALL = shape(new THREE.IcosahedronGeometry(1, 1));
+const CONE = shape(new THREE.ConeGeometry(1, 1, 3, 1, true));
+const BOX = shape(new THREE.BoxGeometry());
+const FLOWER = shape(new THREE.TetrahedronGeometry(1));
+/** For what is made where it stands. */
+const STILL = new THREE.Matrix4();
+const [here, step] = [new THREE.Matrix4(), new THREE.Matrix4()];
+/** Where a thing goes: grown, tipped, turned, then moved. */
+function spot(x: number, y: number, z: number, wide: number, high: number, deep: number, turn = 0, lean = 0): THREE.Matrix4 {
+  here.makeTranslation(x, y, z);
+  if (lean) here.multiply(step.makeRotationZ(lean));
+  if (turn) here.multiply(step.makeRotationY(turn));
+  return here.multiply(step.makeScale(wide, high, deep));
 }
 
-function wobbleRock(r: number, seed: number, sy = 1): THREE.BufferGeometry {
-  const g = copyOf(BALL, place4.makeScale(r, r, r));
-  const p = g.attributes.position!;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + 0.16 * Math.sin(x * 5 / r + seed) * Math.cos(z * 4 / r + seed * 2) + 0.1 * Math.sin(y * 6 / r + seed);
-    p.setXYZ(i, x * k, y * k * sy, z * k);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Paints every face of a rock, and gives the ones that face the sky another colour: moss, snow, or the sun on pine needles. */
-function capped(geo: THREE.BufferGeometry, hex: number, cap: number, from = 0.45): THREE.BufferGeometry {
-  const g = paintedGeometry(geo, hex);
-  const p = g.attributes.position!;
-  const col = g.attributes.color!;
-  const c = new THREE.Color(cap);
-  const side = new THREE.Color();
-  const [u, v, w] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (let i = 0; i < p.count; i += 3) {
-    u.fromBufferAttribute(p, i);
-    v.fromBufferAttribute(p, i + 1).sub(u);
-    w.fromBufferAttribute(p, i + 2).sub(u);
-    // Every face its own shade, the ones underneath darkest, and the top creeping down over the shoulders.
-    const up = v.cross(w).normalize().y;
-    const k = 0.82 + 0.18 * Math.min(1, up + 0.8) + ((i * 0.618) % 1 - 0.5) * 0.16;
-    side.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(c, Math.min(1, Math.max(0, (up - from) * 5 + 0.5))).multiplyScalar(k);
-    for (let j = 0; j < 3; j++) col.setXYZ(i + j, side.r, side.g, side.b);
-  }
-  return g;
-}
-
-/** A spike from the middle of a plant out past its edge. `up` is how steeply it points, `wide` and `long` are its size. */
-function spike(a: number, up: number, from: number, wide: number, long: number, flat = 1): THREE.BufferGeometry {
-  place4.makeRotationY(a).multiply(step4.makeRotationZ(up - Math.PI / 2)).multiply(step4.makeTranslation(0, from + long / 2, 0));
-  return copyOf(CONE, place4.multiply(step4.makeScale(wide, long, wide * flat)));
+/** A spike from the middle of a plant at `x y z` out past its edge. `up` is how steeply it points, `wide` and `long` are its size, and `squash` flattens it. */
+function spike(x: number, y: number, z: number, a: number, up: number, from: number, wide: number, long: number, squash = 1): THREE.Matrix4 {
+  here.makeTranslation(x, y, z).multiply(step.makeScale(1, squash, 1)).multiply(step.makeRotationY(a)).multiply(step.makeRotationZ(up - Math.PI / 2));
+  return here.multiply(step.makeTranslation(0, from + long / 2, 0)).multiply(step.makeScale(wide, long, wide));
 }
 /** Whin: all jags, and yellow with flowers nearly all year. Or juniper, with snow lying on it. */
-function bush(r: number, seed: number, snow: boolean): THREE.BufferGeometry[] {
-  const out = [capped(copyOf(BALL, place4.makeTranslation(0, r * 0.35, 0).multiply(step4.makeScale(r * 0.8, r * 0.64, r * 0.8))), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3)];
+function bush(heap: Heap, x: number, y: number, z: number, r: number, seed: number, snow: boolean): void {
+  y += r * 0.35;
+  heap.cap(BALL, spot(x, y, z, r * 0.8, r * 0.64, r * 0.8), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3);
   for (let i = 0; i < 24; i++) {
     const a = i * 2.4 + seed;
     // Evenly all over a dome.
     const up = Math.asin((i + 0.6) / 24);
-    const s = spike(a, up, r * 0.55, r * 0.17, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)).translate(0, r * 0.35, 0);
-    out.push(paintedGeometry(s, snow ? (i % 4 ? 0x5c7f78 : 0xf0f5fa) : i % 3 ? 0x4d6a30 : 0x6a8a3c));
+    heap.add(CONE, spike(x, y, z, a, up, r * 0.55, r * 0.17, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)), snow ? (i % 4 ? 0x5c7f78 : 0xf0f5fa) : i % 3 ? 0x4d6a30 : 0x6a8a3c);
     if (snow || i % 5 === 4) continue;
     const d = r * (0.93 + (i % 3) * 0.07);
-    out.push(paintedGeometry(new THREE.TetrahedronGeometry(r * (0.17 + (i % 4) * 0.02)).translate(Math.cos(a) * Math.cos(up) * d, r * 0.35 + Math.sin(up) * d, -Math.sin(a) * Math.cos(up) * d), i % 4 ? 0xf0c22e : 0xffdf5a));
+    const big = r * (0.17 + (i % 4) * 0.02);
+    heap.add(FLOWER, spot(x + Math.cos(a) * Math.cos(up) * d, y + Math.sin(up) * d, z - Math.sin(a) * Math.cos(up) * d, big, big, big), i % 4 ? 0xf0c22e : 0xffdf5a);
   }
-  return out;
 }
 /** Bracken on the turn: fronds arching out of the one spot. */
-function bracken(r: number, seed: number): THREE.BufferGeometry[] {
-  const out: THREE.BufferGeometry[] = [];
+function bracken(heap: Heap, x: number, y: number, z: number, r: number, seed: number): void {
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + seed;
     const up = 0.35 + (i % 3) * 0.32;
     const long = r * (1.5 - (i % 3) * 0.2);
     const tone = [0xb9793a, 0x9a5c26, 0xc98f3e, 0x7c7a34][(i + seed) % 4]!;
-    out.push(paintedGeometry(spike(a, up, 0, r * 0.06, long, 1), 0x6e4420));
+    heap.add(CONE, spike(x, y, z, a, up, 0, r * 0.06, long), 0x6e4420);
     // Leaves in pairs, shorter all the way up.
     for (let k = 1; k < 4; k++) for (const side of [-1, 1]) {
       const at = (long * k) / 4.3;
-      place4.makeRotationY(a).multiply(step4.makeRotationZ(up)).multiply(step4.makeTranslation(at, 0, 0)).multiply(step4.makeRotationY(side > 0 ? 0.5 : Math.PI - 0.5)).multiply(step4.makeRotationX(Math.PI / 2));
-      place4.multiply(step4.makeTranslation(0, r * (0.29 - k * 0.055), 0)).multiply(step4.makeScale(r * 0.13, r * (0.58 - k * 0.11), r * 0.13 * 0.35));
-      out.push(paintedGeometry(copyOf(CONE, place4), tone));
+      here.makeTranslation(x, y, z).multiply(step.makeRotationY(a)).multiply(step.makeRotationZ(up)).multiply(step.makeTranslation(at, 0, 0)).multiply(step.makeRotationY(side > 0 ? 0.5 : Math.PI - 0.5)).multiply(step.makeRotationX(Math.PI / 2));
+      here.multiply(step.makeTranslation(0, r * (0.29 - k * 0.055), 0)).multiply(step.makeScale(r * 0.13, r * (0.58 - k * 0.11), r * 0.13 * 0.35));
+      heap.add(CONE, here, tone);
     }
   }
-  return out;
 }
 
 function standing(place: Place): THREE.Mesh {
   const g = terrain(place);
   const { winter: snow, tidal } = place;
-  const parts: THREE.BufferGeometry[] = [];
+  const heap = new Heap();
   for (const [i, o] of place.obstacles.entries()) {
     const y = g.height(o.x, o.z);
     if (o.kind === 'stone') {
       const h = 3 + (i % 3) * 0.7;
-      const s = wobbleRock(0.85, i, 1).scale(0.95, h / 1.5, 0.55).rotateY(i * 1.7).rotateZ(((i % 3) - 1) * 0.07);
-      parts.push(capped(s.translate(o.x, y + h * 0.42, o.z), snow ? 0xb4bac8 : i % 2 ? 0xaaa69e : 0x9b9ba0, snow ? 0xf2f6fa : 0x8f9a58, 0.5));
+      heap.rock(BALL, 0.85, i, 1, spot(o.x, y + h * 0.42, o.z, 0.95, h / 1.5, 0.55, i * 1.7, ((i % 3) - 1) * 0.07), snow ? 0xb4bac8 : i % 2 ? 0xaaa69e : 0x9b9ba0, snow ? 0xf2f6fa : 0x8f9a58, 0.5);
     } else if (o.kind === 'pine') {
       const h = 6.5 + ((i * 7) % 5) * 0.7;
       const lean = ((i * 13) % 7) / 7 - 0.4;
-      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0).rotateZ(lean * 0.12).translate(o.x, y - 0.2, o.z), snow ? 0xb88468 : 0xa8653f));
+      heap.add(shape(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0)), spot(o.x, y - 0.2, o.z, 1, 1, 1, 0, lean * 0.12), snow ? 0xb88468 : 0xa8653f);
       for (let k = 0; k < 6; k++) {
         const a = k * 2.4 + i;
         const rr = 1.55 - k * 0.16;
+        const [x, up, z] = [o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95];
         // Needles, in bunches, all round the edge of each layer.
         for (let n = 0; n < 16; n++) {
-          const b = n * 2.4 + k;
-          const s = spike(b, 0.15 + (n % 4) * 0.28, rr * 0.55, rr * 0.13, rr * 0.75).scale(1, 0.62, 1).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09) + 0.1, o.z + Math.sin(a) * 0.95);
-          parts.push(paintedGeometry(s, snow ? (n % 3 ? 0x6f9088 : 0xf0f5fa) : n % 3 ? 0x56803f : 0x86a052));
+          heap.add(CONE, spike(x, up + 0.1, z, n * 2.4 + k, 0.15 + (n % 4) * 0.28, rr * 0.55, rr * 0.13, rr * 0.75, 0.62), snow ? (n % 3 ? 0x6f9088 : 0xf0f5fa) : n % 3 ? 0x56803f : 0x86a052);
         }
-        parts.push(
-          capped(
-            wobbleRock(rr * 0.86, i + k, 0.42).translate(o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95),
-            snow ? (k % 2 ? 0x6f9088 : 0x7d9c8c) : k % 2 ? 0x47704a : 0x567e4a, snow ? 0xf0f5fa : k % 2 ? 0x6f8c48 : 0x86a052, snow ? 0.3 : 0.55,
-          ),
-        );
+        heap.rock(BALL, rr * 0.86, i + k, 0.42, spot(x, up, z, 1, 1, 1), snow ? (k % 2 ? 0x6f9088 : 0x7d9c8c) : k % 2 ? 0x47704a : 0x567e4a, snow ? 0xf0f5fa : k % 2 ? 0x6f8c48 : 0x86a052, snow ? 0.3 : 0.55);
       }
     }
   }
   const post = (x: number, z: number, h: number, c: number, top: number): void => {
     const y = g.height(x, z);
-    parts.push(paintedGeometry(new THREE.CylinderGeometry(0.07, 0.08, h, 5).translate(x, y + h / 2, z), c), paintedGeometry(new THREE.CylinderGeometry(0.085, 0.085, h * 0.24, 5).translate(x, y + h * 0.8, z), top));
+    heap.add(shape(new THREE.CylinderGeometry(0.07, 0.08, h, 5).translate(x, y + h / 2, z)), STILL, c);
+    heap.add(shape(new THREE.CylinderGeometry(0.085, 0.085, h * 0.24, 5).translate(x, y + h * 0.8, z)), STILL, top);
   };
   const clear = (x: number, z: number, r: number): boolean => Math.hypot(x, z) < WORLD_R - 3 && !place.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r);
   // Snow poles up here, so the plough can find the road. Down there, a diamond for every passing place.
@@ -492,7 +456,7 @@ function standing(place: Place): THREE.Mesh {
     if (!clear(v.x, v.z, 1)) return;
     if (snow) return post(v.x, v.z, 2.3, 0xd23a34, 0xf6f4ee);
     post(v.x, v.z, 2, 0xe8e4da, 0x2b2028);
-    parts.push(paintedGeometry(new THREE.BoxGeometry(0.78, 0.78, 0.07).rotateZ(Math.PI / 4).rotateY(i % 2 ? 0.25 : -0.25).translate(v.x, g.height(v.x, v.z) + 2.25, v.z), 0xf8f6f0));
+    heap.add(shape(new THREE.BoxGeometry(0.78, 0.78, 0.07).rotateZ(Math.PI / 4).rotateY(i % 2 ? 0.25 : -0.25).translate(v.x, g.height(v.x, v.z) + 2.25, v.z)), STILL, 0xf8f6f0);
   });
   let s = 99;
   const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -510,7 +474,8 @@ function standing(place: Place): THREE.Mesh {
       const y = g.height(x, z);
       const r = 0.34 + rnd() * 0.4;
       if (y < (tidal ? 1.1 : -0.35) || !clear(x, z, 1.2) || place.tracks.some((t) => t.along.some(([px, pz]) => Math.hypot(px - x, pz - z) < t.wide * 0.8))) continue;
-      parts.push(...(snow || whin ? bush(r, i * 7 + k, snow) : bracken(r * 1.25, i * 7 + k)).map((p) => p.translate(x, y, z)));
+      if (snow || whin) bush(heap, x, y, z, r, i * 7 + k, snow);
+      else bracken(heap, x, y, z, r * 1.25, i * 7 + k);
     }
   }
   for (let i = 0; i < 170; i++) {
@@ -528,14 +493,14 @@ function standing(place: Place): THREE.Mesh {
       const kind = i % 4;
       if (kind === 0) {
         const star = Array.from({ length: 5 }, (_, k) => new THREE.ConeGeometry(0.11, 0.42, 4).scale(1, 1, 0.5).translate(0, 0.19, 0).rotateX(Math.PI / 2).rotateY((k / 5) * 6.283));
-        parts.push(paintedGeometry(mergeGeometries(star)!.rotateY(i).translate(x, y + 0.06, z), dark ? 0xe0683a : 0xb8486a));
-      } else if (kind === 1) parts.push(paintedGeometry(new THREE.CylinderGeometry(0.06, 0.1, 1.1 + big, 5).rotateZ(1.5).rotateY(i).translate(x, y + 0.1, z), 0xb7a58c));
-      else parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.12, z), dark ? 0x7d7a74 : 0x6e6c6a, 0x5f7034, 0.6));
+        heap.add(shape(mergeGeometries(star)!.rotateY(i).translate(x, y + 0.06, z)), STILL, dark ? 0xe0683a : 0xb8486a);
+      } else if (kind === 1) heap.add(shape(new THREE.CylinderGeometry(0.06, 0.1, 1.1 + big, 5).rotateZ(1.5).rotateY(i).translate(x, y + 0.1, z)), STILL, 0xb7a58c);
+      else heap.rock(BALL, r, i, 0.7, spot(x, y + r * 0.12, z, 1, 1, 1), dark ? 0x7d7a74 : 0x6e6c6a, 0x5f7034, 0.6);
       continue;
     }
-    parts.push(capped(wobbleRock(r, i, 0.7).translate(x, y + r * 0.15, z), snow ? (dark ? 0xc0c6d2 : 0xaeb4c2) : dark ? 0x9a958a : 0x878279, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7));
+    heap.rock(BALL, r, i, 0.7, spot(x, y + r * 0.15, z, 1, 1, 1), snow ? (dark ? 0xc0c6d2 : 0xaeb4c2) : dark ? 0x9a958a : 0x878279, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7);
   }
-  const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const m = new THREE.Mesh(heap.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   m.castShadow = m.receiveShadow = true;
   return m;
 }
@@ -554,7 +519,7 @@ function dyke(place: Place): THREE.Group {
   const cap = snow ? 0xf4f8fc : 0x8f9a58;
   const n = 360;
   for (let arc = 0; arc < ARCS; arc++) {
-    const parts: THREE.BufferGeometry[] = [];
+    const heap = new Heap();
     for (let i = (arc * n) / ARCS; i < ((arc + 1) * n) / ARCS; i++) {
       const a = (i / n) * Math.PI * 2;
       const near = gap(a);
@@ -566,7 +531,7 @@ function dyke(place: Place): THREE.Group {
         if (i % 2 || luck > 0.86) continue;
         const [x, z] = [Math.cos(a) * EDGE, Math.sin(a) * EDGE];
         const h = 1.7 + wild * 0.8;
-        parts.push(capped(new THREE.CylinderGeometry(0.17, 0.2, h, 6).rotateX((wild - 0.5) * 0.2).rotateZ((luck - 0.5) * 0.2).translate(x, g.height(x, z) + h / 2 - 0.2, z), 0x6d5a48, 0x9b8a72, 0.5));
+        heap.cap(shape(new THREE.CylinderGeometry(0.17, 0.2, h, 6).rotateX((wild - 0.5) * 0.2)), spot(x, g.height(x, z) + h / 2 - 0.2, z, 1, 1, 1, 0, (luck - 0.5) * 0.2), 0x6d5a48, 0x9b8a72, 0.5);
         continue;
       }
       // A bit has come down here and there, as they do.
@@ -575,7 +540,8 @@ function dyke(place: Place): THREE.Group {
         const at = a + along / EDGE;
         const r = EDGE + out;
         const [x, z] = [Math.cos(at) * r, Math.sin(at) * r];
-        parts.push(capped(new THREE.BoxGeometry(deep, high, long).rotateX(turn).rotateY(-at).translate(x, g.height(x, z) + up, z), c, on, 0.4));
+        here.makeTranslation(x, g.height(x, z) + up, z).multiply(step.makeRotationY(-at)).multiply(step.makeRotationX(turn)).multiply(step.makeScale(deep, high, long));
+        heap.cap(BOX, here, c, on, 0.4);
       };
       const hue = (k: number): number => grey[Math.floor(Math.abs(Math.sin(i * 3.7 + k * 9.1)) * 2.99)]!;
       if (fallen) {
@@ -594,9 +560,9 @@ function dyke(place: Place): THREE.Group {
       if (Math.floor((((at / (Math.PI * 2)) % 1 + 1) % 1) * ARCS) !== arc) continue;
       const x = Math.cos(at) * EDGE;
       const z = Math.sin(at) * EDGE;
-      parts.push(capped(wobbleRock(0.55, arc + k, 1).scale(0.8, 1.9, 0.8).translate(x, g.height(x, z) + 0.8, z), grey[0]!, cap, 0.5));
+      heap.rock(BALL, 0.55, arc + k, 1, spot(x, g.height(x, z) + 0.8, z, 0.8, 1.9, 0.8), grey[0]!, cap, 0.5);
     }
-    const m = new THREE.Mesh(mergeGeometries(parts)!, mat);
+    const m = new THREE.Mesh(heap.geometry(), mat);
     m.castShadow = m.receiveShadow = true;
     root.add(m);
   }
@@ -608,45 +574,47 @@ export interface Croft { root: THREE.Group; arm: THREE.Mesh; gran: THREE.Group; 
 function croft(place: Place): Croft {
   const g = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number): THREE.BufferGeometry =>
-    paintedGeometry(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
+  const heap = new Heap();
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number): void => heap.add(BOX, spot(x, y, z, w, h, d), c);
   /** A long roof shape: half as wide as `w`, from `y` up to `y + h`, `l` long. */
-  const ridge = (w: number, h: number, l: number, y: number, c: number, cap: number): THREE.BufferGeometry => {
+  const ridge = (w: number, h: number, l: number, y: number, c: number, cap: number): void => {
     const s = new THREE.Shape([new THREE.Vector2(-w, 0), new THREE.Vector2(-w * 0.94, -0.24), new THREE.Vector2(w * 0.94, -0.24), new THREE.Vector2(w, 0), new THREE.Vector2(w * 0.55, h * 0.62), new THREE.Vector2(0, h), new THREE.Vector2(-w * 0.55, h * 0.62)]);
-    return capped(new THREE.ExtrudeGeometry(s, { depth: l, bevelEnabled: false }).translate(0, 0, -l / 2).rotateY(Math.PI / 2).translate(0, y, 0), c, cap, 0.86);
+    heap.cap(shape(new THREE.ExtrudeGeometry(s, { depth: l, bevelEnabled: false }).translate(0, 0, -l / 2)), spot(0, y, 0, 1, 1, 1, Math.PI / 2), c, cap, 0.86);
   };
   const thatch = place.winter ? 0xe4ebf2 : 0x9a8048;
-  const parts = [
-    box(6.4, 2.5, 3.5, 0, 1.0, 0, 0xf0e9da),
-    box(6.6, 0.5, 3.7, 0, 0.05, 0, 0x8a857c),
-    ridge(1.72, 1.55, 6.0, 2.2, 0xe4dccb, 0xe4dccb),
-    ridge(2.25, 1.75, 6.9, 2.3, thatch, place.winter ? 0xfafcff : 0xb89a58),
-    box(0.8, 1.1, 0.8, -2.5, 4.35, 0, 0xcfc6b4),
-    box(0.95, 0.18, 0.95, -2.5, 4.92, 0, 0x8a857c),
-    box(0.8, 0.9, 0.8, 2.5, 4.25, 0, 0xcfc6b4),
-    box(1.15, 1.95, 0.12, 0, 0.88, 1.76, 0x8f8a80),
-    box(0.92, 1.75, 0.16, 0, 0.8, 1.79, 0xb3224a),
-    box(0.08, 0.08, 0.1, 0.32, 0.8, 1.9, 0xffc840),
-    box(1.7, 0.14, 0.9, 0, 0.02, 2.3, 0x9a948a),
-  ];
-  for (const x of [-1.95, 1.95]) parts.push(box(1.1, 1.05, 0.1, x, 1.3, 1.75, 0x6a4a30), box(1.2, 0.12, 0.3, x, 0.74, 1.84, 0x8f8a80));
+  box(6.4, 2.5, 3.5, 0, 1.0, 0, 0xf0e9da);
+  box(6.6, 0.5, 3.7, 0, 0.05, 0, 0x8a857c);
+  ridge(1.72, 1.55, 6.0, 2.2, 0xe4dccb, 0xe4dccb);
+  ridge(2.25, 1.75, 6.9, 2.3, thatch, place.winter ? 0xfafcff : 0xb89a58);
+  box(0.8, 1.1, 0.8, -2.5, 4.35, 0, 0xcfc6b4);
+  box(0.95, 0.18, 0.95, -2.5, 4.92, 0, 0x8a857c);
+  box(0.8, 0.9, 0.8, 2.5, 4.25, 0, 0xcfc6b4);
+  box(1.15, 1.95, 0.12, 0, 0.88, 1.76, 0x8f8a80);
+  box(0.92, 1.75, 0.16, 0, 0.8, 1.79, 0xb3224a);
+  box(0.08, 0.08, 0.1, 0.32, 0.8, 1.9, 0xffc840);
+  box(1.7, 0.14, 0.9, 0, 0.02, 2.3, 0x9a948a);
+  for (const x of [-1.95, 1.95]) {
+    box(1.1, 1.05, 0.1, x, 1.3, 1.75, 0x6a4a30);
+    box(1.2, 0.12, 0.3, x, 0.74, 1.84, 0x8f8a80);
+  }
   for (const k of [0, 1, 2, 3]) {
     const x = -2.4 + k * 1.6;
     // Rope over the thatch, with a stone on the end of it.
     for (const s of [-1, 1]) {
-      parts.push(paintedGeometry(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 4).rotateX(s * 0.88).translate(x, 3.42, s * 1.3), 0x5a4a34));
-      parts.push(paintedGeometry(wobbleRock(0.17, k, 1).translate(x, 2.25, s * 2.24), 0x86827a));
+      heap.add(shape(new THREE.CylinderGeometry(0.035, 0.035, 2.1, 4).rotateX(s * 0.88)), spot(x, 3.42, s * 1.3, 1, 1, 1), 0x5a4a34);
+      heap.rock(BALL, 0.17, k, 1, spot(x, 2.25, s * 2.24, 1, 1, 1), 0x86827a, 0x86827a);
     }
   }
   // Peats stacked for the winter, and a dyke round the front.
-  for (let i = 0; i < 18; i++) parts.push(box(0.5, 0.2, 0.34, 3.75 + (i % 3) * 0.1, 0.1 + Math.floor(i / 6) * 0.21, -1.1 + (i % 6) * 0.38, i % 2 ? 0x3a2818 : 0x4a2e18));
-  for (let i = 0; i < 14; i++) if (i !== 6 && i !== 7) parts.push(capped(wobbleRock(0.45, i, 0.8).translate(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12), place.winter ? 0xb8bcc6 : 0x968f84, place.winter ? 0xf4f8fc : 0x8a9350, 0.6));
+  for (let i = 0; i < 18; i++) box(0.5, 0.2, 0.34, 3.75 + (i % 3) * 0.1, 0.1 + Math.floor(i / 6) * 0.21, -1.1 + (i % 6) * 0.38, i % 2 ? 0x3a2818 : 0x4a2e18);
+  for (let i = 0; i < 14; i++) if (i !== 6 && i !== 7) heap.rock(BALL, 0.45, i, 0.8, spot(-5.4 + i * 0.86, 0.15, 4.2 + Math.sin(i) * 0.12, 1, 1, 1), place.winter ? 0xb8bcc6 : 0x968f84, place.winter ? 0xf4f8fc : 0x8a9350, 0.6);
   if (place.tidal) {
-    for (let i = 0; i < 4; i++) parts.push(paintedGeometry(new THREE.CylinderGeometry(1.2 - i * 0.12, 1.32 - i * 0.12, 2.1, 12).translate(-2.2, 1 + i * 2.1, -2.9), i % 2 ? 0xc42a34 : 0xf6f2e8));
-    parts.push(paintedGeometry(new THREE.CylinderGeometry(1.15, 1.0, 0.25, 12).translate(-2.2, 8.5, -2.9), 0x2b2830), paintedGeometry(new THREE.ConeGeometry(0.95, 0.9, 10).translate(-2.2, 10.15, -2.9), 0xc42a34));
-    for (let i = 0; i < 3; i++) parts.push(paintedGeometry(new THREE.TorusGeometry(0.34, 0.05, 5, 10).rotateY(1.5).translate(3.4 + i * 0.32, 0.35, 1.9), i % 2 ? 0xe08a24 : 0x2f6f8f));
+    for (let i = 0; i < 4; i++) heap.add(shape(new THREE.CylinderGeometry(1.2 - i * 0.12, 1.32 - i * 0.12, 2.1, 12)), spot(-2.2, 1 + i * 2.1, -2.9, 1, 1, 1), i % 2 ? 0xc42a34 : 0xf6f2e8);
+    heap.add(shape(new THREE.CylinderGeometry(1.15, 1.0, 0.25, 12)), spot(-2.2, 8.5, -2.9, 1, 1, 1), 0x2b2830);
+    heap.add(shape(new THREE.ConeGeometry(0.95, 0.9, 10)), spot(-2.2, 10.15, -2.9, 1, 1, 1), 0xc42a34);
+    for (let i = 0; i < 3; i++) heap.add(shape(new THREE.TorusGeometry(0.34, 0.05, 5, 10)), spot(3.4 + i * 0.32, 0.35, 1.9, 1, 1, 1, 1.5), i % 2 ? 0xe08a24 : 0x2f6f8f);
   }
-  const m = new THREE.Mesh(mergeGeometries(parts)!, mat);
+  const m = new THREE.Mesh(heap.geometry(), mat);
   m.castShadow = m.receiveShadow = true;
   g.add(m);
   const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc36b).multiplyScalar(1.9) });
@@ -743,10 +711,10 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
         gl_FragColor = vec4(c * heat * 1.7, 1.0);
       }`,
   });
-  const shape = new THREE.LatheGeometry([[0.02, 0], [0.42, 0.12], [0.6, 0.45], [0.52, 0.9], [0.3, 1.4], [0.02, 2]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
+  const blaze = new THREE.LatheGeometry([[0.02, 0], [0.42, 0.12], [0.6, 0.45], [0.52, 0.9], [0.3, 1.4], [0.02, 2]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
   return place.hills.map((h, i) => {
     const y = terrain(place).height(h.x, h.z);
-    const parts: THREE.BufferGeometry[] = [];
+    const heap = new Heap();
     let at = 0;
     // Flat stones, laid by hand, each a bit off the one below.
     for (let k = 0; k < 9; k++) {
@@ -756,16 +724,16 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
       for (let j = 0; j < n; j++) {
         const a = (j / n) * 6.283 + k * 1.3 + i;
         const d = n > 1 ? r * 0.52 : 0.09;
-        const stone = wobbleRock(1, i * 9 + k * 3 + j, 1).scale(n > 1 ? r * 0.66 : r, tall * 0.62, (n > 1 ? r * 0.6 : r) * 0.86).rotateY(a * 2).rotateZ(Math.sin(k * 2 + j + i) * 0.07);
-        parts.push(capped(stone.translate(Math.cos(a) * d, at + tall * 0.45, Math.sin(a) * d), (place.winter ? [0xc4c8d4, 0xb2b8c6, 0xd0ccd0] : [0xb4ad9e, 0x9c958c, 0xaa9c8c])[(j + k + i) % 3]!, place.winter ? 0xeef3f8 : k < 3 ? 0x98a060 : 0xb4ada0, 0.75));
+        const lie = spot(Math.cos(a) * d, at + tall * 0.45, Math.sin(a) * d, n > 1 ? r * 0.66 : r, tall * 0.62, (n > 1 ? r * 0.6 : r) * 0.86, a * 2, Math.sin(k * 2 + j + i) * 0.07);
+        heap.rock(BALL, 1, i * 9 + k * 3 + j, 1, lie, (place.winter ? [0xc4c8d4, 0xb2b8c6, 0xd0ccd0] : [0xb4ad9e, 0x9c958c, 0xaa9c8c])[(j + k + i) % 3]!, place.winter ? 0xeef3f8 : k < 3 ? 0x98a060 : 0xb4ada0, 0.75);
       }
       at += tall;
     }
-    const m = new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const m = new THREE.Mesh(heap.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     m.position.set(h.x, y, h.z);
     m.castShadow = m.receiveShadow = true;
     root.add(m);
-    const flame = new THREE.Mesh(shape, fire);
+    const flame = new THREE.Mesh(blaze, fire);
     flame.position.set(h.x, y + at - 0.1, h.z);
     flame.visible = false;
     flame.renderOrder = 6;
@@ -834,6 +802,23 @@ function snowfall(n: number): THREE.Points {
   return pts;
 }
 
+/** What takes long to work out for a moor. */
+export interface Parts { land: ReturnType<typeof ground>; wall: THREE.Group; things: THREE.Mesh; home: Croft; cairns: Cairn[] }
+export function* moor(place: Place): Generator<void, Parts> {
+  yield;
+  terrain(place);
+  yield;
+  const land = ground(place);
+  yield;
+  const wall = dyke(place);
+  yield;
+  const things = standing(place);
+  yield;
+  const home = croft(place);
+  yield;
+  return { land, wall, things, home, cairns: cairns(place, wall) };
+}
+
 export class World {
   readonly place: Place;
   private readonly snow: THREE.Points | null;
@@ -853,10 +838,9 @@ export class World {
   readonly dir = new THREE.Vector3();
 
   /** The first world of all has no shader for its map yet. It waits for `warm` with the map. */
-  constructor(place: Place, renderer: THREE.WebGLRenderer, first = false) {
+  constructor(place: Place, renderer: THREE.WebGLRenderer, { land, wall, things, home, cairns }: Parts, first = false) {
     this.place = place;
     this.renderer = renderer;
-    const land = ground(place);
     this.map = new MoorMap(land.whole, matchMedia('(pointer: coarse)').matches ? 1024 : 2048, plan(place));
     land.map.value = this.map.target.texture;
     if (!first) this.bake();
@@ -864,11 +848,11 @@ export class World {
     this.loch = water(place);
     this.snow = place.winter ? snowfall(1500) : null;
     if (this.snow) this.root.add(this.snow);
-    this.croft = croft(place);
+    this.croft = home;
     this.streams = burns(place);
     if (this.streams) this.root.add(this.streams);
-    this.root.add(dyke(place), land.tiles, this.grass.mesh, this.loch, this.dome, standing(place), this.croft.root, this.fill, this.sun, this.sun.target, ...this.fires);
-    this.cairns = cairns(place, this.root);
+    this.root.add(wall, land.tiles, this.grass.mesh, this.loch, this.dome, things, this.croft.root, this.fill, this.sun, this.sun.target, ...this.fires);
+    this.cairns = cairns;
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
