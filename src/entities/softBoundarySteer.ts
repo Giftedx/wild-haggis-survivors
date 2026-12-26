@@ -1,7 +1,7 @@
 /**
  * Pure soft-boundary steering for the player.
  *
- * Wild Haggis Survivors has no hard world walls — when the player
+ * When the player
  * nears the edge they slow down and get a gentle push back toward
  * the centre. This avoids the "bounce off a brick wall" feel while
  * still keeping the run on-map. Two effects are layered:
@@ -16,9 +16,8 @@
  *                toward the centre. Separate from edgeMul so the
  *                drift + momentum feel stays predictable.
  *
- * Lifted verbatim out of Player.update() so it can be unit-tested
- * without a Phaser scene. The same math ran fine for a year; extracting
- * it doesn't change behaviour.
+ * Wind must slow with the walker. Otherwise even an inward step can
+ * lose to the Orkney westerly. Fade the wind to zero at the push zone.
  */
 
 export const EDGE_MARGIN = 150;
@@ -40,6 +39,8 @@ export function softBoundarySteer(
   y: number,
   worldWidth: number,
   worldHeight: number,
+  windX = 0,
+  windY = 0,
 ): SoftBoundarySteer {
   let edgeMul = 1;
   if (x < EDGE_MARGIN) edgeMul = Math.min(edgeMul, x / EDGE_MARGIN);
@@ -48,8 +49,9 @@ export function softBoundarySteer(
   if (y > worldHeight - EDGE_MARGIN) edgeMul = Math.min(edgeMul, (worldHeight - y) / EDGE_MARGIN);
   edgeMul = Math.max(MIN_EDGE_MUL, edgeMul);
 
-  let pushX = 0;
-  let pushY = 0;
+  const shelter = Math.max(0, (edgeMul - MIN_EDGE_MUL) / (1 - MIN_EDGE_MUL));
+  let pushX = windX * shelter;
+  let pushY = windY * shelter;
   if (x < PUSH_THRESHOLD) pushX = PUSH_STRENGTH;
   if (x > worldWidth - PUSH_THRESHOLD) pushX = -PUSH_STRENGTH;
   if (y < PUSH_THRESHOLD) pushY = PUSH_STRENGTH;
