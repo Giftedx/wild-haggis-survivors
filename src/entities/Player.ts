@@ -486,8 +486,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
 
     this.refreshSkillKeyBindings(scene);
-    // Soft boundary — no hard wall, player slows near edges
-    this.setCollideWorldBounds(false);
+    // Soft steering handles walking. Keep the hitbox on the map even
+    // when knockback, a lure or a dash overpowers the inward push.
+    this.setCollideWorldBounds(true);
     const body = this.body as Phaser.Physics.Arcade.Body;
     // Dynamic offset so the hitbox stays centered regardless of texture size
     // (haggis texture grew from 48 → 56 in the art pass).
@@ -1018,8 +1019,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.fireBeithirExpired();
     }
 
+    const { edgeMul, pushX, pushY } = softBoundarySteer(
+      this.x, this.y, GAME.WORLD_WIDTH, GAME.WORLD_HEIGHT, this.biomeWindX, this.biomeWindY,
+    );
     if (dir.x === 0 && dir.y === 0) {
-      this.setVelocity(lureVector.pullX + this.biomeWindX, lureVector.pullY + this.biomeWindY);
+      this.setVelocity(lureVector.pullX + pushX, lureVector.pullY + pushY);
       this.tickAnimationAndSync(scaledDelta);
       return;
     }
@@ -1033,11 +1037,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const drifted = driftMasteryResult.driftCancelLerp === 0
       ? this.assignScratch(dir.x, dir.y)
       : rotateVectorIntoPrecomputed(this.driftScratch, dir.x, dir.y, this.driftCos, this.driftSin);
-
-    // Soft boundary — slow down near edges + gentle push-back near the wall.
-    const { edgeMul, pushX, pushY } = softBoundarySteer(
-      this.x, this.y, GAME.WORLD_WIDTH, GAME.WORLD_HEIGHT,
-    );
 
     // Burn Leap immunity suppresses slick slow while the iframe window is
     // open — the patch visuals still render so the player keeps the spatial
@@ -1061,8 +1060,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // muls + allStats); identity when no rune is active.
     const speed = this.getMoveSpeed();
     this.setVelocity(
-      drifted.x * speed * edgeMul * this.biomeSpeedMul * slickMul * leapBoostMul * stumbleMul * gripBurstMul * stanceSpeedMul + pushX + lureVector.pullX + this.biomeWindX,
-      drifted.y * speed * edgeMul * this.biomeSpeedMul * slickMul * leapBoostMul * stumbleMul * gripBurstMul * stanceSpeedMul + pushY + lureVector.pullY + this.biomeWindY
+      drifted.x * speed * edgeMul * this.biomeSpeedMul * slickMul * leapBoostMul * stumbleMul * gripBurstMul * stanceSpeedMul + pushX + lureVector.pullX,
+      drifted.y * speed * edgeMul * this.biomeSpeedMul * slickMul * leapBoostMul * stumbleMul * gripBurstMul * stanceSpeedMul + pushY + lureVector.pullY
     );
 
     // Rotate sprite to face movement direction

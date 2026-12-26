@@ -79,6 +79,21 @@ describe('softBoundarySteer — push force', () => {
 });
 
 describe('softBoundarySteer — invariants', () => {
+  it('lets a walker leave the east edge against the Orkney wind', () => {
+    let x = W - 20;
+    for (let frame = 0; frame < 180; frame++) {
+      const { edgeMul, pushX } = softBoundarySteer(x, H / 2, W, H, 65, 10);
+      x += (-160 * edgeMul + pushX) / 60;
+    }
+    expect(x).toBeLessThan(W - EDGE_MARGIN);
+  });
+
+  it('shelters the downwind edge even with no player input', () => {
+    expect(softBoundarySteer(W - 20, H / 2, W, H, 65, 10).pushX).toBeLessThanOrEqual(0);
+    expect(softBoundarySteer(W / 2, H - 20, W, H, 65, 10).pushY).toBeLessThanOrEqual(0);
+    expect(softBoundarySteer(W / 2, H / 2, W, H, 65, 10)).toMatchObject({ pushX: 65, pushY: 10 });
+  });
+
   it('edgeMul stays in [MIN_EDGE_MUL, 1] for every sampled position', () => {
     for (let tx = 0; tx <= 1; tx += 0.05) {
       for (let ty = 0; ty <= 1; ty += 0.05) {
