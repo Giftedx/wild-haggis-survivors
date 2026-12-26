@@ -73,6 +73,24 @@ export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
       dot(u + 2, v - h + 1, bloom ? heather.mid : gold.aged, 0.4);
     }
   }
+  // Broken rings of old drystone foundations. Offset courses, a dark foot
+  // and a grassy cap suggest height without implying a collision wall.
+  for (const [cx, cy, radius] of [[61, 90, 34], [313, 195, 24], [184, 370, 42]]) {
+    for (let i = 0; i < 28; i++) {
+      if ((i + cy) % 11 < 4) continue;
+      const angle = i * Math.PI / 14;
+      const x = cx + Math.round(Math.cos(angle) * radius);
+      const y = cy + Math.round(Math.sin(angle) * radius * .65);
+      const span = 2 + (i % 3);
+      for (let j = -span; j <= span; j++) {
+        dot(x + j - 1, y + 3, peat.shadow, .54);
+        dot(x + j, y + 2, stone.shadow, .72);
+        dot(x + j, y + 1, stone.shadow, .56);
+        dot(x + j, y, i % 4 ? 0x8b8967 : 0x6e7651, .76);
+        if (j > -span) dot(x + j, y - 1, 0xbda378, .52);
+      }
+    }
+  }
   // Roots, blades bent east, and small clusters of purple flowers.
   for (let i = 0; i < 640; i++) {
     const x = rng.int(0, size - 1);

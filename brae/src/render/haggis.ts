@@ -181,6 +181,13 @@ export class HaggisModel {
     for (const s of [-1, 1]) {
       bonnet.push([new THREE.BoxGeometry(0.105, 0.028, 0.35).rotateX(-0.35).rotateY(s * 0.32).translate(-s * 0.08, -0.016, -0.59), look.hat]);
     }
+    // A pleated rosette sits above the checked band. Its brass ring
+    // catches a highlight from the rear camera as well as in the portrait.
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      bonnet.push([new THREE.SphereGeometry(0.06, 6, 4).scale(0.6, 1, 1.65).translate(0, 0.352, 0.157).rotateY(a).translate(0.03, 0, 0), i % 2 ? 0xffb442 : 0xad4027]);
+    }
+    bonnet.push([new THREE.TorusGeometry(.246, .014, 4, 20).rotateX(Math.PI / 2).translate(.03,.334,0),0xf2c872]);
     solid(bonnet, 0, 0, 0, hat);
     add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
     if (feather) {
@@ -250,7 +257,7 @@ export class HaggisModel {
           vS = aShell; vP = position;
           vec3 bend = uWind + vec3(0.0, -0.1, 0.0) + 0.03*vec3(sin(uTime*5.0 + position.z*6.0), 0.0, cos(uTime*4.0 + position.x*6.0));
           // Short on the face, and longer the further back it goes, so he looks fast standing still.
-          float shag = 0.2 + 0.15*smoothstep(0.45, -0.75, position.z) + 0.05*smoothstep(0.1, 0.6, position.y);
+          float shag = 0.2 + 0.15*(1.0 - smoothstep(-0.75, 0.45, position.z)) + 0.05*smoothstep(0.1, 0.6, position.y);
           vec3 transformed = position + (normal*shag + bend*aShell*(0.55 + shag*1.6)) * aShell;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
@@ -268,7 +275,7 @@ export class HaggisModel {
           tip *= 0.74 + 0.49*strand;
           tip = mix(tip, ${lin(0xffdda2)}, 0.24*smoothstep(0.35, 0.65, vP.y)*patchy);
           // Paler underneath and round the face, the way most small beasts are.
-          tip = mix(tip, uTip2*1.12, 0.6*max(smoothstep(0.0, -0.5, vP.y), smoothstep(0.72, 0.95, vP.z)));
+          tip = mix(tip, uTip2*1.12, 0.6*max((1.0 - smoothstep(-0.5, 0.0, vP.y)), smoothstep(0.72, 0.95, vP.z)));
           diffuseColor.rgb = mix(root, tip, pow(vS, 0.62)) * (0.86 + 0.3*strand);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.0);
