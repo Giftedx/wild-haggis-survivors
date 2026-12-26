@@ -150,10 +150,10 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
       // Whole arrows around the circumference. Round only the hill's
       // fixed radius: running across the hillside must not rephase them.
       float count = max(8.0, floor(hill.z * 1.9 + 0.5));
-      float ch = fract(ang * (count / 6.28318) + off * .26 - uTime * .68);
+      float ch = fract(ang * (count / 6.28318) + off * .37 - uTime * .68);
       float chev = (1.0 - smoothstep(.26, .34, ch)) * smoothstep(.0, .065, ch) * (1.0 - smoothstep(.69, .84, off));
       float line = 1.0 - smoothstep(.045,.125,off);
-      c += ahead0 * (chev * lap.z * .94 + line * .26) * (1.0 - done) * near;
+      c += ahead0 * (chev * lap.z * 1.30 + line * .18) * (1.0 - done) * near;
     }
   }
   return c;

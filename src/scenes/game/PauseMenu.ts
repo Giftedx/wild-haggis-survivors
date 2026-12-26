@@ -16,6 +16,8 @@
  * gold text tint on SFX/Music toggles, pointer-hover syncs the index.
  */
 import * as Phaser from 'phaser';
+import { pacePause } from './pauseClock';
+import { paintPauseGlen } from './pauseGlen';
 import { COLORS, COLORS_CSS } from '../../config';
 import type { GameScene } from '../GameScene';
 import { t } from '../../core/i18n';
@@ -119,6 +121,7 @@ export interface PauseMenuHooks {
 }
 
 export class PauseMenu {
+  private restorePace?: () => void;
   private elements: Phaser.GameObjects.GameObject[] = [];
   private readonly settings = getSettingsManager();
   /** T407 — visually hidden DOM mirror for pause actions (screen readers / Tab). */
@@ -142,6 +145,7 @@ export class PauseMenu {
   }
 
   open(): void {
+    this.restorePace ??= pacePause(this.scene.game.loop);
     this.stopWatchingSize = onViewportResize(this.scene, () => {
       this.close();
       this.open();
@@ -263,7 +267,7 @@ export class PauseMenu {
     addTo(statusRows,
       scene.add.text(x + width / 2, y + height * 0.34, statLines.join('\n'), {
         ...textStyle('body', { fontSize: '14px', color: COLORS_CSS.COOL_GREY, align: 'center', ...tightWrap }),
-        lineSpacing: 6,
+        lineSpacing: tight ? 6 : 2,
       }).setOrigin(0.5).setScrollFactor(0).setDepth(d + 1).setScale(uiScale)
     );
 
@@ -332,14 +336,14 @@ export class PauseMenu {
     this.elements.push(resumeBtn);
     this.elements.push(resumeLabel);
     addTo(referenceRows,
-      scene.add.text(x + width / 2, resumeY + Math.round(30 * uiScale), t('ui.pause.keys_resume'),
-        textStyle('small', { color: COLORS_CSS.TEXT_SUBTITLE, align: 'center', ...tightWrap }),
+      scene.add.text(x + width / 2, resumeY + Math.round(36 * uiScale), t('ui.pause.keys_resume'),
+        textStyle('small', { color: COLORS_CSS.STATUS_TAN, align: 'center', ...tightWrap }),
       ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 2).setScale(uiScale)
     );
 
     const passives = this.hooks.getOwnedPassives();
     // Bottom-anchored controls so END RUN / audio never clip off short viewports (mobile landscape, etc.).
-    const quitY = y + height - 33;
+    const quitY = y + height - 36;
     const captureEnabled = this.settings.load().captureEnabled;
     const clipRecorder = (scene as GameScene).getClipRecorder();
     const clipAvailable = captureEnabled && clipRecorder != null && clipRecorder.isAvailable();
@@ -502,6 +506,12 @@ export class PauseMenu {
 
     // The fixed positions of the desktop layout do not know how tall the texts
     // are. Stack them above RESUME, or use the phone layout if they do not fit.
+    if (!hc && !tight) {
+      const glen = scene.add.graphics().setScrollFactor(0).setDepth(d);
+      const panel = Math.max(...[...statusRows, ...referenceRows].map(row => row.displayWidth)) + 48;
+      paintPauseGlen(glen, x, y, width, height, panel);
+      this.elements.push(glen);
+    }
     const aboveResume = [...statusRows.map((text) => [text]), ...relicRows];
     const stackTop = resumeBtn.y - resumeBtn.displayHeight / 2 - 8
       - aboveResume.reduce((h, row) => h + Math.max(...row.map((o) => o.displayHeight)) + 4, 0);
@@ -524,11 +534,12 @@ export class PauseMenu {
         ...statusRows.map((text) => [text]),
         ...relicRows,
         [resumeBtn, resumeLabel],
+        [referenceRows[0]!], // Navigation belongs with Resume, even when the kit scrolls.
         [sfxText, musicText],
         ...buttonRows,
-        ...referenceRows.map((text) => [text]),
+        ...referenceRows.slice(1).map((text) => [text]),
       ];
-      const contentBottom = flowRows(rows, y + 14, 10) + 12;
+      const contentBottom = flowRows(rows, y + 14, tight ? 10 : 6) + 12;
       const spare = y + height - contentBottom;
       if (spare > 0) for (const row of rows) for (const o of row) o.y += spare / 2;
       const moving = rows.flat().map((o) => ({ o, y: o.y }));
@@ -792,6 +803,8 @@ export class PauseMenu {
   }
 
   close(): void {
+    this.restorePace?.();
+    this.restorePace = undefined;
     this.stopWatchingSize?.();
     this.menuScroll?.destroy();
     this.menuScroll = null;

@@ -649,9 +649,10 @@ export class View {
       const cz = h.z + Math.sin(a) * r;
       const pos = tmp.set(cx, Math.max(this.ground.height(cx, cz) + 1.7, y - 0.3), cz);
       cam.position.lerp(pos, this.fresh ? 1 : Math.min(1, dt * 3));
-      const wide = this.w > this.h ? 0.34 : 0;
+      const wide = this.w > this.h ? 0.30 : 0;
       cam.lookAt(x + (z - cz) * wide, y + (wide ? 1.4 : -1.45), z - (x - cx) * wide);
-      this.setFov(wide ? 42 : 72, 1);
+      // Leave room above the bonnet for the Back button on a phone.
+      this.setFov(wide ? 42 : 84, 1);
       return;
     }
     const lead = sim.over ? 0 : 0.32;

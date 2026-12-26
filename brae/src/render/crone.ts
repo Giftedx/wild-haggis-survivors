@@ -28,7 +28,7 @@ export class CroneModel {
           .replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uTime, uSway, uWalk;')
           .replace('#include <begin_vertex>', /* glsl */ `
             vec3 transformed = position; vP = position;
-            float an = atan(position.z, position.x), low = smoothstep(4.6, 0.0, position.y);
+            float an = atan(position.z, position.x), low = (1.0 - smoothstep(0.0, 4.6, position.y));
             float fold = sin(an*9.0)*0.13 + sin(an*4.0 + uTime*1.3)*0.1;
             transformed.xz *= 1.0 + fold*low*uSway;
             transformed.z -= low*low*uSway*(0.5*uWalk + 0.12*sin(uTime*1.7 + position.x));
@@ -41,7 +41,7 @@ export class CroneModel {
             float ta = step(0.72, fract(an)) + step(0.72, fract(vP.y*1.35)), tl = step(0.93, fract(an + 0.35)) + step(0.93, fract(vP.y*1.35 + 0.35));
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*0.55 + ${lin(0x16243c)}*0.4, ta*0.4*uPlaid);
             diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xc9dcec)}, tl*0.4*uPlaid);
-            float frost = smoothstep(0.42, 0.7, fbm(vP.xy*1.6 + vP.z)) * smoothstep(4.0, 0.0, vP.y);
+            float frost = smoothstep(0.42, 0.7, fbm(vP.xy*1.6 + vP.z)) * (1.0 - smoothstep(0.0, 4.0, vP.y));
             diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xe6f4ff)}, frost*(1.0 - uThaw)*0.85);`)
           .replace('#include <emissivemap_fragment>', /* glsl */ `
             float rim = pow(1.0 - min(1.0, abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.4);

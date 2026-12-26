@@ -86,7 +86,7 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= overcast(vW.xz);')
       .replace('#include <emissivemap_fragment>', 'if (vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
-        float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
+        float low = (1.0 - smoothstep(-0.9, 1.3, vW.y)) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.1 : 0.3));
         #include <fog_fragment>
         // A cold silhouette above the bank of warm mist.
@@ -211,6 +211,20 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         size *= grows * (1.0 - smoothstep(0.86, 1.0, perimeter));
         if (size < 0.02) return;
 
+        // Lay down the grass along each active lap so tall heather cannot
+        // hide an arrow. Use the same contour distance as the ground paint.
+        float lane = 0.0;
+        for (int i = 0; i < 2; i++) {
+          if (i == 1 && uPair < 0.5) break;
+          vec4 hill = uHill[i];
+          if (hill.w < 0.01) continue;
+          vec2 gap = gp - hill.xy;
+          float edge = dot(gap,gap) / (hill.z*hill.z);
+          if (edge > 1.28) continue;
+          float off = abs(root.y-uPlay[i].y) / max(slope, 0.16);
+          lane = max(lane, hill.w * (1.0-smoothstep(0.75,1.32,off)) * (1.0-smoothstep(0.98,1.28,edge)));
+        }
+        size *= 1.0 - 0.94*lane;
         float ca = cos(luck.z*40.0), sa = sin(luck.z*40.0);
         vec3 b = position; b.xz = mat2(ca, -sa, sa, ca) * b.xz;
         b.xz *= mix(1.0, 1.7, heath); b.y *= mix(1.0, 0.72, heath);
@@ -222,7 +236,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         float press = (1.0 - smoothstep(0.3, 1.7, ad)) * step(abs(root.y - by), 0.9);
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
 
-        vec3 base = moor.rgb;
+        vec3 base = moor.rgb * (1.0 - 0.36 * lane);
         vec3 top = mix(base*1.55 + ${lin(0x2c3616)}, mix(${lin(0x8f6ab4)}, ${lin(0xca91d6)}, luck.z), heath*0.85);
         if (uTidal > 0.5) top = mix(base*1.4 + ${lin(0x2c3010)}, ${lin(0xd8cf94)}, luck.z*luck.z*0.7);
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
@@ -257,7 +271,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         #endif
         // A thin blade catches light at the tip; its root shades its neighbours.
         float sheen = aTip * sun * (0.03 + 0.08*luck.z);
-        vCol = mix(base*0.49, top*(1.0 + sheen), aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
+        vCol = mix(base*0.43, top*(1.0 + sheen) * (0.74 + 0.36*luck.z), aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
         vCol = mix(vCol, fogColor, smoothstep(fogNear, fogFar, -mv.z));
         gl_Position = projectionMatrix * mv;
       }`,
@@ -299,7 +313,7 @@ function water(place: Place): THREE.Mesh {
           float n = fbm(p*0.35);
           vec3 c = mix(${lin(0x3f7ea6)}, ${lin(0xa9d3e6)}, smoothstep(0.3, 0.75, n));
           c = mix(c, uSky, 0.3);
-          c += ${lin(0xdff4ff)} * (smoothstep(0.05, 0.0, crack(p*0.23 + n))*0.55 + smoothstep(0.035, 0.0, crack(p*0.8 + 5.0))*0.16);
+          c += ${lin(0xdff4ff)} * ((1.0 - smoothstep(0.0, 0.05, crack(p*0.23 + n)))*0.55 + (1.0 - smoothstep(0.0, 0.035, crack(p*0.8 + 5.0)))*0.16);
           c += uRim * smoothstep(0.66, 0.9, vnoise(p*vec2(0.6, 2.2)))*0.18;
           c = mix(c, ${lin(0xe6edf4)}, smoothstep(0.52, 0.72, fbm(p*0.2 + 9.0))*0.6);
           // Ice is opaque. Draw the hail warnings, frost rings and each
@@ -319,7 +333,7 @@ function water(place: Place): THREE.Mesh {
         float fresnel = pow(1.0 - clamp(eye.y, 0.0, 1.0), 3.0);
         c = mix(c, uSky, clamp(0.08 + fresnel*0.78 + swell*0.13, 0.0, 1.0));
         // Fine bright threads where the two are level, broken up so they twinkle.
-        float glint = smoothstep(0.05, 0.0, abs(a - b)) * smoothstep(0.46, 0.66, cloudy(p*vec2(1.3, 2.9) + vec2(uTime*0.5, 0.0)));
+        float glint = (1.0 - smoothstep(0.0, 0.05, abs(a - b))) * smoothstep(0.46, 0.66, cloudy(p*vec2(1.3, 2.9) + vec2(uTime*0.5, 0.0)));
         // And where the light catches the chop, a scatter of sparks.
         float chop = cloudy(p*vec2(2.1, 3.7) + vec2(uTime*0.35, -uTime*0.22)) * cloudy(p*vec2(3.3, 2.3) - vec2(uTime*0.28, uTime*0.4) + 3.0);
         c += (uRim*0.6 + uSunny*0.4) * smoothstep(0.4, 0.56, chop) * (0.15 + 0.35*body);
@@ -332,11 +346,11 @@ function water(place: Place): THREE.Mesh {
         float lace = cloudy(p*3.1 + vec2(0.0, uTime*0.2));
         float foam = (1.0 - smoothstep(0.02, 0.13, reach)) * smoothstep(0.35, 0.62, lace + 0.05);
         float come = fract(deep*1.5 + uTime*0.16 + a*0.35);
-        foam += smoothstep(0.86, 0.97, come) * smoothstep(1.0, 0.985, come) * smoothstep(0.75, 0.1, deep) * smoothstep(3.2, 1.2, out1) * smoothstep(0.42, 0.62, lace) * 0.7;
+        foam += smoothstep(0.86, 0.97, come) * (1.0 - smoothstep(0.985, 1.0, come)) * (1.0 - smoothstep(0.1, 0.75, deep)) * (1.0 - smoothstep(1.2, 3.2, out1)) * smoothstep(0.42, 0.62, lace) * 0.7;
         float d = length(p - uPlay[0].xz);
         float wade = step(uPlay[0].y, vW.y - 0.08);
         if (uPair > 0.0 && length(p - uPlay[1].xz) < d) { d = length(p - uPlay[1].xz); wade = step(uPlay[1].y, vW.y - 0.08); }
-        foam += wade * smoothstep(4.2, 0.7, d) * smoothstep(0.1, 0.0, abs(fract(d*0.75 - uTime*1.5) - 0.5) - 0.03) * 0.7;
+        foam += wade * (1.0 - smoothstep(0.7, 4.2, d)) * (1.0 - smoothstep(0.0, 0.1, abs(fract(d*0.75 - uTime*1.5) - 0.5) - 0.03)) * 0.7;
         c = mix(c, (uSky*0.35 + uSunny*0.35 + 0.32) * vec3(0.98, 1.0, 0.98), clamp(foam, 0.0, 0.9));
         float alpha = clamp(mix(0.4, 0.93, smoothstep(0.0, 0.95, deep)) + foam*0.6, 0.0, 1.0);
         vec3 lit = min(paint(vW, 0.0), vec3(1.6));
@@ -385,7 +399,7 @@ function sky(): THREE.Mesh {
         float st = step(0.9965, hash21(floor(q*70.0))) * smoothstep(0.1, 0.5, h);
         c += st * uNight * 0.9;
         float au = fbm(vec2(q.x*0.9 + sin(q.y*0.6 + uTime*0.06), uTime*0.05));
-        float curtain = smoothstep(0.42, 0.7, au) * smoothstep(0.08, 0.25, h) * smoothstep(0.85, 0.3, h);
+        float curtain = smoothstep(0.42, 0.7, au) * smoothstep(0.08, 0.25, h) * (1.0 - smoothstep(0.3, 0.85, h));
         c += mix(${lin(0x2fd6a0)}, ${lin(0x8a5cf0)}, smoothstep(0.2, 0.6, h)) * curtain * uNight * 0.55;
         gl_FragColor = vec4(c, 1.0);
         ${GRADE}
@@ -839,8 +853,27 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
   const beamMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uTime: shared.uTime },
-    vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = uv.y; vec4 m = modelViewMatrix*vec4(position,1.0); vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m; }',
-    fragmentShader: 'varying float vH; varying vec3 vN; varying vec3 vV; uniform float uTime; void main(){ float e = pow(abs(dot(normalize(vN), normalize(vV))), 3.0); float a = pow(1.0 - vH, 2.0) * (0.8 + 0.2*sin(uTime*2.0 - vH*9.0)); gl_FragColor = vec4(vec3(1.0, 0.66, 0.28)*a*e*0.55, 1.0); }',
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){
+        vUv = uv;
+        vec4 m = modelViewMatrix*vec4(position,1.0);
+        vN = normalMatrix*normal; vV = -m.xyz; gl_Position = projectionMatrix*m;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform float uTime;
+      void main(){
+        float h = vUv.y;
+        float e = abs(dot(normalize(vN), normalize(vV)));
+        // Two fine copper helices carry the eye from the basket to the sky.
+        float turn = vUv.x*2.0 - h*9.0 + uTime*0.32;
+        float cord = abs(fract(turn)-0.5);
+        float ribbon = 1.0-smoothstep(0.012, 0.04 + fwidth(turn)*0.5, cord);
+        float fade = (1.0-h)*(1.0-h);
+        float pool = e*e*e * (0.3 + 0.085*sin(uTime*2.0-h*9.0));
+        vec3 shaft = vec3(1.0,0.61,0.27)*pool + vec3(1.0,0.76,0.32)*ribbon*0.36*e;
+        gl_FragColor = vec4(shaft*fade,1.0);
+      }`,
   });
   // Tongues that climb and tear, brightest where you look straight into them.
   const fire = new THREE.ShaderMaterial({
@@ -902,6 +935,14 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
     // The outer stones follow the slope and stay below the runner's feet.
     heap.add(bowl, spot(0, at, 0, 1, 1, 1), 0x744333);
     heap.add(rim, spot(0, at + 0.16, 0, 1, 1, 1), 0xe9ac52);
+    heap.add(rim, spot(0, at - 0.21, 0, 0.72, 0.6, 0.72), 0xb76032);
+    // Four curled uprights above the fire bowl, all in the existing batch.
+    for (let arm = 0; arm < 4; arm++) {
+      const a = arm * Math.PI / 2 + 0.52;
+      const x = Math.sin(a), z = Math.cos(a);
+      heap.add(BOX, spot(x*.65, at+.33, z*.65, .085, .42, .075, a), 0x542f2a);
+      heap.add(FLOWER, spot(x*.65, at+.58, z*.65, .13,.22,.13,a), 0xe9ac52);
+    }
     for (let j = 0; j < 12; j++) {
       const a = j * Math.PI / 6;
       const x = Math.sin(a), z = Math.cos(a);
@@ -977,7 +1018,7 @@ function snowfall(n: number): THREE.Points {
         gl_PointSize = clamp((0.09 + position.y*0.11) * uPx / -mv.z, 1.0, 14.0);
         vA = (0.4 + 0.5*position.x) * smoothstep(3.0, 9.0, -mv.z);
       }`,
-    fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5)*2.0; gl_FragColor = vec4(vec3(1.05), vA*smoothstep(1.0, 0.3, d)); }',
+    fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5)*2.0; gl_FragColor = vec4(vec3(1.05), vA*(1.0 - smoothstep(0.3, 1.0, d))); }',
   });
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;
