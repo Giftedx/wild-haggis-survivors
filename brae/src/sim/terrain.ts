@@ -273,6 +273,11 @@ export function terrain(place: Place): Terrain {
   return t;
 }
 
+/** Circles around the summit itself are too small to count as a lap. */
+export function onSummit(hill: Hill, x: number, z: number): boolean {
+  return Math.hypot(x - hill.x, z - hill.z) < hill.r * 0.32;
+}
+
 /** Index of the hill underfoot, or -1. */
 export function hillAt(place: Place, x: number, z: number): number {
   return place.hills.findIndex((hill) => {

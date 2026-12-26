@@ -41,8 +41,8 @@ vec3 wildColor(vec2 p, float h, float slope){
     turf = mix(turf, mix(${lin(0xe2c23c)}, ${lin(0xd97a9c)}, step(0.5, vnoise(p*0.05 + 3.0))), blooms*smoothstep(0.55, 0.8, vnoise(p*2.6))*0.8);
     turf = mix(turf, ${lin(0x8b8578)}, smoothstep(0.6, 0.86, slope + (m-0.5)*0.55)*0.75);
     float rib = 0.5 + 0.5*sin(p.x*2.1 + p.y*3.4 + fbm(p*0.35)*13.0);
-    vec3 sand = mix(${lin(0xc9ae7a)}, ${lin(0xeedcae)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.12*rib*smoothstep(0.6, 0.0, h));
-    float wrack = smoothstep(0.3, 0.0, abs(h - 0.86 - (m-0.5)*0.3)) * (0.35 + 0.65*smoothstep(0.3, 0.7, fbm(p*1.1)));
+    vec3 sand = mix(${lin(0xc9ae7a)}, ${lin(0xeedcae)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.12*rib*(1.0 - smoothstep(0.0, 0.6, h)));
+    float wrack = (1.0 - smoothstep(0.0, 0.3, abs(h - 0.86 - (m-0.5)*0.3))) * (0.35 + 0.65*smoothstep(0.3, 0.7, fbm(p*1.1)));
     sand = mix(sand, ${lin(0x7d6238)}, wrack*0.62);
     return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
   }
@@ -50,7 +50,7 @@ vec3 wildColor(vec2 p, float h, float slope){
   vec3 c = mix(${lin(0x35634a)}, ${lin(0x9ba645)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
   c = mix(c, ${lin(0xab5929)}, smoothstep(0.62, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.6);
   c = mix(c, ${lin(0x774787)}, heatherAt(p)*0.78);
-  c = mix(c, ${lin(0x4a3423)}, smoothstep(0.15, -0.75, h)*0.8);
+  c = mix(c, ${lin(0x4a3423)}, (1.0 - smoothstep(-0.75, 0.15, h))*0.8);
   c = mix(c, ${lin(0x807a70)}, smoothstep(0.62, 0.9, slope + (m-0.5)*0.55)*0.75);
   return c * (0.82 + 0.36*m);
 }
@@ -133,25 +133,27 @@ float overcast(vec2 p){
 vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 done0, vec3 ahead0){
   // A wee pool of light at his feet, so you never lose him in the crowd.
   float pd = length(w.xz - at.xz);
-  vec3 c = mix(ahead0, done0, at.w) * (smoothstep(0.16, 0.05, abs(pd - 1.55))*0.75 + smoothstep(1.7, 0.4, pd)*0.22);
+  float rim = 1.0 - smoothstep(0.045, 0.14, abs(pd - 1.55));
+  vec3 c = mix(ahead0, done0, at.w) * (rim * 1.08 + (1.0 - smoothstep(.4,1.7,pd))*.24);
   if (hill.w > 0.01) {
     vec2 q = w.xz - hill.xy;
     float rho = length(q);
-    float near = smoothstep(hill.z*1.02, hill.z*0.9, rho) * hill.w;
+    float near = (1.0 - smoothstep(hill.z*0.98, hill.z*1.12, rho)) * hill.w;
     if (near > 0.0) {
       float off = abs(w.y - at.y) / max(slope, 0.16);
       float ang = mod((atan(q.y, q.x) - lap.x) * side, 6.28318);
       float done = step(ang, lap.y);
       // It starts from nothing, and doesn't end on a line until it is a whole one.
       float fade = smoothstep(0.0, 0.14, ang);
-      float band = smoothstep(0.3, 0.1, off) + 0.16*smoothstep(1.5, 0.2, off);
+      float band = (1.0 - smoothstep(0.1, 0.3, off)) + 0.16*(1.0 - smoothstep(0.2, 1.5, off));
       c += done0 * band * done * fade * near * 1.35;
-      // As many arrows as his own ring has room for, so that no arrow is cut in two.
-      float ahead = 1.0 - done, many = max(3.0, length(at.xz - hill.xy)*0.62);
-      float ch = fract((ang + off*0.9/max(rho,1.0))*many - uTime*1.15);
-      float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
-      c += ahead0 * chev * ahead * near * lap.z * 0.8;
-      c += ahead0 * smoothstep(0.16, 0.05, off) * ahead * near * 0.16;
+      // Whole arrows around the circumference. Round only the hill's
+      // fixed radius: running across the hillside must not rephase them.
+      float count = max(8.0, floor(hill.z * 1.9 + 0.5));
+      float ch = fract(ang * (count / 6.28318) + off * .26 - uTime * .68);
+      float chev = (1.0 - smoothstep(.26, .34, ch)) * smoothstep(.0, .065, ch) * (1.0 - smoothstep(.69, .84, off));
+      float line = 1.0 - smoothstep(.045,.125,off);
+      c += ahead0 * (chev * lap.z * .94 + line * .26) * (1.0 - done) * near;
     }
   }
   return c;
@@ -162,7 +164,7 @@ vec3 paint(vec3 w, float slope){
   for (int i = 0; i < ${WAVES}; i++) {
     if (uWaves[i].w <= 0.0) break;
     float d = length(w.xz - uWaves[i].xy) - uWaves[i].z;
-    c += uWaveCol[i] * uWaves[i].w * (smoothstep(0.55, 0.0, abs(d)) * 1.6 + smoothstep(-5.0, 0.0, d) * step(d, 0.0) * 0.35);
+    c += uWaveCol[i] * uWaves[i].w * ((1.0 - smoothstep(0.0, 0.55, abs(d))) * 1.6 + smoothstep(-5.0, 0.0, d) * step(d, 0.0) * 0.35);
   }
   if (uStones.z > 0.0) {
     vec2 q = w.xz - uStones.xy;
@@ -171,8 +173,8 @@ vec3 paint(vec3 w, float slope){
       float ang = mod((atan(q.y, q.x) - uStones.w) * uSide.x, 6.28318);
       float done = step(ang, uTurn);
       float ch = fract((ang + off*0.1)*2.5 - uTime*0.8);
-      float chev = smoothstep(0.42, 0.3, ch) * smoothstep(0.0, 0.08, ch) * smoothstep(1.05, 0.85, off);
-      c += ${lin(0x9fd8c8)} * uStones.z * (chev*(1.0 - done)*0.6 + done*(smoothstep(0.35, 0.1, off) + smoothstep(1.6, 0.2, off)*0.2)*1.3);
+      float chev = (1.0 - smoothstep(0.3, 0.42, ch)) * smoothstep(0.0, 0.08, ch) * (1.0 - smoothstep(0.85, 1.05, off));
+      c += ${lin(0x9fd8c8)} * uStones.z * (chev*(1.0 - done)*0.6 + done*((1.0 - smoothstep(0.1, 0.35, off)) + (1.0 - smoothstep(0.2, 1.6, off))*0.2)*1.3);
     }
   }
   for (int i = 0; i < ${FIRES}; i++) {
@@ -181,18 +183,18 @@ vec3 paint(vec3 w, float slope){
     // Too far off to light this bit.
     if (d > 3.2) continue;
     float flick = 0.8 + 0.2*sin(uTime*13.0 + float(i)*2.0 + w.x*2.0);
-    c += (${lin(0xff7a1e)} * smoothstep(1.05, 0.55, d) * 1.5 + ${lin(0xff5a10)} * exp(-d*d*0.7) * 0.5) * uFires[i].w * flick;
+    c += (${lin(0xff7a1e)} * (1.0 - smoothstep(0.55, 1.05, d)) * 1.5 + ${lin(0xff5a10)} * exp(-d*d*0.7) * 0.5) * uFires[i].w * flick;
   }
   for (int i = 0; i < 4; i++) {
     if (uRings[i].w <= 0.0) break;
     vec2 q = w.xz - uRings[i].xy;
     float d = length(q) - uRings[i].z + sin(atan(q.y, q.x)*23.0 + uRings[i].z)*0.16;
-    c += ${lin(0x7fe4ff)} * uRings[i].w * (smoothstep(0.75, 0.1, abs(d))*2.4 + smoothstep(-3.0, 0.0, d)*step(d, 0.0)*0.5);
+    c += ${lin(0x7fe4ff)} * uRings[i].w * ((1.0 - smoothstep(0.1, 0.75, abs(d)))*2.4 + smoothstep(-3.0, 0.0, d)*step(d, 0.0)*0.5);
   }
   for (int i = 0; i < 12; i++) {
     if (uMarks[i].w <= 0.0) break;
     float d = length(w.xz - uMarks[i].xy) / uMarks[i].w;
-    c += ${lin(0x2f8cff)} * (smoothstep(0.12, 0.02, abs(d - 1.0))*2.0 + step(d, uMarks[i].z)*0.6);
+    c += ${lin(0x2f8cff)} * ((1.0 - smoothstep(0.02, 0.12, abs(d - 1.0)))*2.0 + step(d, uMarks[i].z)*0.6);
   }
   if (uGust.w > 0.0) {
     float al = dot(w.xz, uGust.xy), ac = dot(w.xz, vec2(-uGust.y, uGust.x));
@@ -205,9 +207,9 @@ vec3 paint(vec3 w, float slope){
     vec2 q = w.xz - uLane.xy;
     vec2 f = vec2(cos(uLane.z), sin(uLane.z));
     float al = dot(q, f), si = abs(dot(q, vec2(-f.y, f.x)));
-    float edge = smoothstep(0.35, 0.05, abs(si - 1.9));
+    float edge = (1.0 - smoothstep(0.05, 0.35, abs(si - 1.9)));
     float stripes = step(0.5, fract(al*0.28 - uTime*2.4));
-    c += ${lin(0xff3b30)} * step(4.0, al) * smoothstep(52.0, 30.0, al) * uLane.w * (edge*1.3 + step(si, 1.9)*stripes*0.28);
+    c += ${lin(0xff3b30)} * step(4.0, al) * (1.0 - smoothstep(30.0, 52.0, al)) * uLane.w * (edge*1.3 + step(si, 1.9)*stripes*0.28);
   }
   return c;
 }

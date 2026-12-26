@@ -11,7 +11,7 @@ import {
 } from './data.ts';
 import type { BargainKey, Breed, BreedId, CardKey, ChiefKind, EnemyKind, PassiveKey, TwistKey, WeaponKey } from './data.ts';
 import { Rng } from './rng.ts';
-import { hillAt, PLACES, terrain, WATER_Y, WORLD_R } from './terrain.ts';
+import { hillAt, onSummit, PLACES, terrain, WATER_Y, WORLD_R } from './terrain.ts';
 import type { BossKind, Hill, Place, PlaceId, Terrain } from './terrain.ts';
 import { goOut, stepTide } from './tide.ts';
 import type { Tide } from './tide.ts';
@@ -773,7 +773,7 @@ export class Sim implements Runner {
     da *= this.breed.side;
     this.lapLast = a;
     // Dancing round the summit doesn't count.
-    if (Math.hypot(this.x - hill.x, this.z - hill.z) < hill.r * 0.32) return;
+    if (onSummit(hill, this.x, this.z)) return;
     this.lapAngle += da > 0 ? da : da * 3;
     if (this.lapAngle <= 0) {
       this.lapAngle = 0;

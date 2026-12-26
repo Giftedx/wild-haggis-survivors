@@ -16,10 +16,12 @@ export class HaarFogController extends Phaser.Filters.Controller {
   constructor(camera: Phaser.Cameras.Scene2D.Camera, initial?: Partial<HaarState>) {
     super(camera, HAAR_FOG_SHADER_ID);
     this.state = makeHaarState(initial);
+    this.active = this.state.density > 0;
   }
 
   setDensity(density: number): this {
     this.state.density = clampHaarDensity(density);
+    this.active = this.state.density > 0;
     return this;
   }
 
@@ -34,6 +36,8 @@ export class HaarFogController extends Phaser.Filters.Controller {
   }
 
   advanceTime(deltaSeconds: number): this {
+    // The biome tween writes state directly. Dry ground needs no camera pass.
+    this.active = this.state.density > 0;
     this.state.time += deltaSeconds;
     return this;
   }
