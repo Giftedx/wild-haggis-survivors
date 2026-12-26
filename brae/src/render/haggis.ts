@@ -171,6 +171,16 @@ export class HaggisModel {
       const up = i % 2;
       bonnet.push([new THREE.BoxGeometry(0.09, 0.072, 0.02).translate(0, up ? 0.037 : -0.037, up ? 0.476 : 0.462).rotateY(a), i % 4 < 2 ? FLASH : 0x101b38]);
     }
+    // Tailored gores and a folded ribbon. Visible from the chase camera as well as in portrait.
+    for (let j = 0; j < 8; j++) {
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, 0.344, 0.1), new THREE.Vector3(0, 0.32, 0.52), new THREE.Vector3(0, 0.16, 0.56),
+      );
+      bonnet.push([new THREE.TubeGeometry(curve, 7, 0.008, 4).rotateY(j * Math.PI / 4).translate(0.03, 0, 0), 0x19243c]);
+    }
+    for (const s of [-1, 1]) {
+      bonnet.push([new THREE.BoxGeometry(0.105, 0.028, 0.35).rotateX(-0.35).rotateY(s * 0.32).translate(-s * 0.08, -0.016, -0.59), look.hat]);
+    }
     solid(bonnet, 0, 0, 0, hat);
     add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
     if (feather) {

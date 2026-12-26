@@ -69,7 +69,7 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
           diffuseColor.rgb *= 0.75 + 0.5*stone + 0.3*smoothstep(0.72, 0.83, stone);
         }
         // The sand stays wet a while after the sea has been over it.
-        if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), smoothstep(uSea + 0.5, uSea + 0.05, vW.y) * smoothstep(1.3, 0.8, vW.y));
+        if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), (1.0 - smoothstep(uSea + 0.05, uSea + 0.5, vW.y)) * (1.0 - smoothstep(0.8, 1.3, vW.y)));
         // Where it is too steep for grass, the bare side of the hill: worn into shelves, with loose bits showing.
         float bare = smoothstep(0.5, 0.85, vSlope) * step(0.4, vW.y);
         if (bare > 0.0) {
@@ -187,14 +187,20 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         vec2 plot = plotAt % 2 == 0 ? two.xy : two.zw;
         vec3 luck = scatter(uvec3(ivec3(ivec2(plot) + 512, gl_InstanceID % uPer)));
         vec2 gp = (plot + luck.xy) * ${PLOT.toFixed(1)};
-        vec3 root = vec3(gp.x, groundAt(gp), gp.y);
+
         // Off the edge of the screen? Then stop here.
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0);
+        vec2 ed = abs(gp - uFocus) / ${(PATCH / 2).toFixed(1)};
+        float perimeter = max(ed.x, ed.y);
+        if (perimeter >= 1.0) return;
+        vec3 root = vec3(gp.x, groundAt(gp), gp.y);
         vec4 at = projectionMatrix * viewMatrix * vec4(root, 1.0);
         if (at.w < -1.0 || abs(at.x) > at.w + 3.0 || at.y > at.w + 3.0 || at.y < -at.w - 5.0) return;
 
         vec4 moor = moorAt(gp);
         float grows = smoothstep(0.04, 0.22, moor.a);
+        // Bare track and water. Skip two height samples and the wind field.
+        if (grows == 0.0) return;
         moor.a = max(0.0, moor.a - 0.25) / 0.75;
         float dx = groundAt(gp + vec2(0.5, 0.0)) - root.y, dz = groundAt(gp + vec2(0.0, 0.5)) - root.y;
         float slope = length(vec2(dx, dz)) * 2.0;
@@ -202,9 +208,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         float size = (0.62 + luck.z*0.75) * mix(0.75, 1.25, cloudy(gp*0.23 + 2.0));
         size *= (uTidal > 0.5 ? smoothstep(0.8, 1.35, root.y) * 1.12 : smoothstep(-0.62, -0.3, root.y)) * (1.0 - smoothstep(0.62, 0.85, slope));
         if (uWinter > 0.5) size *= 0.25 + 0.95*moor.a * step(-0.6, root.y);
-        size *= grows;
-        vec2 ed = abs(gp - uFocus) / ${(PATCH / 2).toFixed(1)};
-        size *= smoothstep(1.0, 0.86, max(ed.x, ed.y));
+        size *= grows * (1.0 - smoothstep(0.86, 1.0, perimeter));
         if (size < 0.02) return;
 
         float ca = cos(luck.z*40.0), sa = sin(luck.z*40.0);
@@ -215,7 +219,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         b.xz += (vec2(0.16, 0.07) * (gust + 0.5) + uGust.xy * uGust.w * (0.3 + 0.12*gust)) * aTip * size;
         vec2 away = gp - uPlay[0].xz; float ad = length(away), by = uPlay[0].y;
         if (uPair > 0.0) { vec2 a2 = gp - uPlay[1].xz; float d2 = length(a2); if (d2 < ad) { away = a2; ad = d2; by = uPlay[1].y; } }
-        float press = smoothstep(1.7, 0.3, ad) * step(abs(root.y - by), 0.9);
+        float press = (1.0 - smoothstep(0.3, 1.7, ad)) * step(abs(root.y - by), 0.9);
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
 
         vec3 base = moor.rgb;
@@ -224,7 +228,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
         else {
           // Bog cotton where it lies wet, and wee yellow and white flowers everywhere else.
-          float bog = smoothstep(0.35, 0.0, root.y) * smoothstep(0.5, 0.62, cloudy(gp*0.11 + 5.0)) * (1.0 - uTidal);
+          float bog = (1.0 - smoothstep(0.0, 0.35, root.y)) * smoothstep(0.5, 0.62, cloudy(gp*0.11 + 5.0)) * (1.0 - uTidal);
           float bloom = fract(luck.x*91.7 + luck.y*57.3);
           if (heath < 0.3 && bloom < 0.03 + bog*0.14) { top = mix(bloom < 0.02 ? ${lin(0xffd23a)} : ${lin(0xf4eef0)}, ${lin(0xfffdf4)}, bog); b.y *= 1.12 + bog*0.35; b.xz *= 1.0 - bog*0.35; }
         }
@@ -874,6 +878,9 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
       }`,
   });
   const blaze = new THREE.LatheGeometry([[0.02, 0], [0.42, 0.12], [0.6, 0.45], [0.52, 0.9], [0.3, 1.4], [0.02, 2]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
+  const bowl = shape(new THREE.CylinderGeometry(0.66, 0.34, 0.33, 12));
+  const rim = shape(new THREE.TorusGeometry(0.65, 0.054, 5, 24).rotateX(Math.PI / 2));
+  const beamShape = new THREE.CylinderGeometry(0.8, 0.8, 26, 24, 1, true).translate(0, 13, 0);
   return place.hills.map((h, i) => {
     const y = terrain(place).height(h.x, h.z);
     const heap = new Heap();
@@ -891,6 +898,20 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
       }
       at += tall;
     }
+    // A blackened copper fire basket and stone kerb on each summit.
+    // The outer stones follow the slope and stay below the runner's feet.
+    heap.add(bowl, spot(0, at, 0, 1, 1, 1), 0x744333);
+    heap.add(rim, spot(0, at + 0.16, 0, 1, 1, 1), 0xe9ac52);
+    for (let j = 0; j < 12; j++) {
+      const a = j * Math.PI / 6;
+      const x = Math.sin(a), z = Math.cos(a);
+      heap.add(BOX, spot(x * 0.52, at + 0.03, z * 0.52, 0.085, 0.44, 0.075, a, 0), 0x392835);
+      heap.add(BOX, spot(x * 0.34, at + 0.195, z * 0.34, 0.22, 0.12, 0.35, a + 0.27), 0x352733);
+      const r = 1.64 + 0.055 * Math.sin(j * 8);
+      const foot = terrain(place).height(h.x + x * r, h.z + z * r) - y;
+      heap.rock(BALL, 1, 40 + j + i, 1, spot(x * r, foot, z * r, 0.41, j % 3 ? 0.2 : 0.34, 0.32, a), 0x645968, place.winter ? 0xe5edf6 : 0xb2ad89, 0.65);
+    }
+    at += 0.24;
     const m = new THREE.Mesh(heap.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     m.position.set(h.x, y, h.z);
     m.castShadow = m.receiveShadow = true;
@@ -900,7 +921,7 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
     flame.visible = false;
     flame.renderOrder = 6;
     root.add(flame);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 26, 24, 1, true).translate(0, 13, 0), beamMat);
+    const beam = new THREE.Mesh(beamShape, beamMat);
     beam.position.set(h.x, y + at - 0.3, h.z);
     root.add(beam);
     return { flame, beam, top: new THREE.Vector3(h.x, y + at + 0.6, h.z) };

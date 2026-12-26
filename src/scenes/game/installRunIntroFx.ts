@@ -31,7 +31,7 @@ const HINT_VISIBLE_MS = 30_000;
 /** Hint fade-out duration (ms). */
 const HINT_FADE_OUT_MS = 1000;
 /** Target alpha for the visible hint. */
-const HINT_TARGET_ALPHA = 0.8;
+const HINT_TARGET_ALPHA = 0.96;
 
 export function installRunIntroFx(
   scene: Phaser.Scene,
@@ -66,11 +66,13 @@ export function installRunIntroFx(
     .text(hintX + room / 2, hintY + hintH - 36, t(touch ? 'ui.game.controls_hint_touch' : 'ui.game.controls_hint'), {
       fontFamily: GAME_FONT,
       fontSize: hudShape(view) === 'narrow' ? '12px' : '13px',
-      color: '#a09890',
+      color: '#fff5db',
+      backgroundColor: '#181627',
+      padding: { x: 4, y: 3 },
       stroke: '#0a0a0c',
       strokeThickness: 3,
       align: 'center',
-      wordWrap: { width: touch ? room - 8 : Math.max(220, hintW - 24) },
+      wordWrap: { width: touch ? room - 16 : Math.max(220, hintW - 32) },
     })
     .setOrigin(0.5, 1)
     .setScrollFactor(0)

@@ -11,6 +11,49 @@ import * as Phaser from 'phaser';
 import { GAME, COLORS } from '../../config';
 import { TWEEN_INFINITE_BREATHE } from '../../utils/tweenPresets';
 import { StillDrawing } from '../../utils/viewCull';
+import { PALETTE } from '../../art/palettes';
+
+/** One transparent bank and water texture for all six pools. The glints still move. */
+function poolTexture(scene: Phaser.Scene): string {
+  const key = 'moor_pool';
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, 144, 96);
+  if (!tex) return key;
+  const { loch, gold, peat, stone } = PALETTE;
+  const ctx = tex.getContext();
+  ctx.translate(72, 48);
+  const ink = (n: number) => '#' + n.toString(16).padStart(6, '0');
+  for (let y = -30; y <= 30; y++) {
+    const w = Math.round(Math.sqrt(900 - y * y) * 1.7);
+    const x = Math.round(5 * Math.sin(y / 7) + 2 * Math.sin(y * 0.7)) - w;
+    ctx.fillStyle = ink(peat.shadow);
+    ctx.globalAlpha = 0.32;
+    ctx.fillRect(x - 5, y, 2 * w + 10, 1);
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = ink(y < -15 ? stone.shadow : y < 10 ? loch.deep : loch.mid);
+    ctx.fillRect(x, y, w * 2, 1);
+    ctx.fillStyle = ink(loch.cool);
+    ctx.fillRect(x, y, 2, 1);
+    if (y % 4 === 0) ctx.fillRect(Math.round(w * Math.sin(y) * 0.6), y, 4 + y % 3, 1);
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = i * 2.4;
+    const x = Math.round(52 * Math.cos(a));
+    const y = Math.round(30 * Math.sin(a));
+    ctx.fillStyle = ink(peat.shadow);
+    ctx.fillRect(x - 3, y, 7, 3);
+    ctx.fillStyle = ink(stone.highlight);
+    ctx.fillRect(x - 2, y - 1, 4, 2);
+    if (i % 3) continue;
+    ctx.fillStyle = ink(gold.aged);
+    ctx.fillRect(x, y - 8, 1, 8);
+    ctx.fillRect(x + 2, y - 5, 1, 6);
+    ctx.fillStyle = ink(peat.warm);
+    ctx.fillRect(x, y - 11, 2, 4);
+  }
+  tex.refresh();
+  return key;
+}
 
 export function createHighlandTerrain(scene: Phaser.Scene): void {
   // Parallax sky layer — scrolls at 10% of camera speed
@@ -210,15 +253,17 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
       .setAlpha(rngDeco.realInRange(0.3, 0.5));
   }
 
-  // === Water/loch patches ===
+  const pool = poolTexture(scene);
   for (let i = 0; i < 6; i++) {
     const wx = rng.between(200, W - 200);
     const wy = rng.between(200, H - 200);
     const wr = rng.between(30, 60);
 
-    scene.add.ellipse(wx, wy, wr * 2.6, wr * 1.6, 0x2a3a1a, 0.25).setDepth(-2);
-    scene.add.ellipse(wx, wy, wr * 2.3, wr * 1.4, 0x3a5a2a, 0.2).setDepth(-2);
-    scene.add.ellipse(wx, wy, wr * 2, wr * 1.2, 0x1a2a3a, 0.55).setDepth(-1);
+    if (scene.textures.exists(pool)) {
+      scene.add.image(wx, wy, pool).setDisplaySize(wr * 2.8, wr * 1.86).setFlipX(i % 2 === 0).setDepth(-2);
+    } else {
+      scene.add.ellipse(wx, wy, wr * 2, wr * 1.2, 0x1a2a3a, 0.55).setDepth(-2);
+    }
     const shimmer = scene.add.ellipse(wx - 5, wy - 3, wr * 1.4, wr * 0.8, 0x2a5a7a, 0.15).setDepth(-1);
     scene.tweens.add({
       targets: shimmer,
