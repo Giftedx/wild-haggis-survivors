@@ -691,12 +691,17 @@ export class View {
     this.dist = this.fresh ? far : this.dist + (far - this.dist) * Math.min(1, dt * 1.8);
     const s = this.shake * this.shake * this.shakeAmount * 0.9;
     const t = this.time;
+    // Bring the skyline and the sides of the hills into view without
+    // changing the framing needed by a pair, a boss or a narrow screen.
+    this.tilt += ((b || pal || cam.aspect < 1 ? 0 : 1) - this.tilt) * (this.fresh ? 1 : Math.min(1, dt * 3));
+    const pitch = this.tilt;
     cam.position.set(
-      this.focus.x + Math.sin(t * 61) * s, this.focus.y + 22.5 * this.dist + Math.sin(t * 53 + 1) * s, this.focus.z + 23 * this.dist + Math.sin(t * 47 + 2) * s,
+      this.focus.x + Math.sin(t * 61) * s, this.focus.y + (22.5 - 4.0 * pitch) * this.dist + Math.sin(t * 53 + 1) * s, this.focus.z + (23 + 3.5 * pitch) * this.dist + Math.sin(t * 47 + 2) * s,
     );
     cam.lookAt(this.focus.x, this.focus.y + 0.5, this.focus.z);
     this.setFov(36 + sim.stride * 3 * this.shakeAmount, Math.min(1, dt * 3));
   }
+  private tilt = 0;
   private dist = 1;
   private fov = 36;
   private setFov(f: number, k: number): void {

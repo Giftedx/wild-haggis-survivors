@@ -6,7 +6,7 @@ import type { Deed, DeedId, unlocked } from '../sim/deeds.ts';
 import { versus } from '../sim/ghost.ts';
 import type { Ghost } from '../sim/ghost.ts';
 import type { Sim, SimEvent } from '../sim/sim.ts';
-import { PLACE_IDS, PLACES } from '../sim/terrain.ts';
+import { onSummit, PLACE_IDS, PLACES } from '../sim/terrain.ts';
 import type { BossKind, PlaceId } from '../sim/terrain.ts';
 import { BARGAIN_ICONS, CAIRN, CRONE_ICON, ICONS, LOCK, PIECE_ICON, portrait, TICK_MARK, WORM_ICON } from './icons.ts';
 import { hubUrl, oldUrl } from './hub.ts';
@@ -107,6 +107,7 @@ export class Ui {
   private readonly was = new Map<string, string>();
   private queue: { text: string; hold: number; key: string }[] = [];
   private sayLeft = 0;
+  private hillLesson = '';
   private told = new Set<string>();
   private kitSeen = '';
   private opened = 0;
@@ -214,6 +215,7 @@ export class Ui {
     this.told.clear();
     this.mapped = -1;
     this.queue = [];
+    this.hillLesson = '';
     this.sayLeft = 0;
     this.wrong = this.crowded = 0;
     this.kitSeen = '';
@@ -405,11 +407,21 @@ export class Ui {
     this.sayLeft -= dt;
     if (this.sayLeft <= 0) {
       const n = this.queue.shift();
+      this.hillLesson = n?.key === 'hill' ? n.text : '';
       if (n) {
         this.sayLeft = n.hold;
         this.set('said', 'text', n.text);
         this.set('say', 'class', 'say on');
       } else this.set('say', 'class', 'say');
+    }
+    // A queued lesson may arrive after the runner crossed the whole hill.
+    // The painted trail exists only on a slope. Point back until re-entry.
+    if (this.hillLesson) {
+      const hill = sim.hills[sim.hill];
+      const top = hill && onSummit(hill, sim.x, sim.z);
+      this.set('said', 'text', !hill ? say('Make for the nearest hill.') : top ? say('Run down the slope a little. Loops at the top don’t count.') : this.hillLesson);
+      if (!hill || top) this.told.delete('hill');
+      else this.told.add('hill');
     }
   }
 
@@ -421,7 +433,7 @@ export class Ui {
       if (sim.stats.laps === 0) this.tell('two2', say('Set off round the same hill together. When you meet, that’s once round.'), 5);
       if (Math.min(sim.hp / sim.maxHp, 1) < 0.35) this.tell('share', say('It’s the one lot of health between you. Mind each other.'), 3.6);
     } else if (sim.time > 0.4) this.tell('move', `${this.pad ? say('Run with the left stick.') : this.touch ? say('Drag anywhere to run.') : say('Run with {keys}.', { keys: moveKeys(this.keys) })} ${this.fresh ? say('Make for the nearest hill.') : say('Make for the light on the hill.')}`, 4.5);
-    if (sim.hill >= 0 && sim.stats.laps === 0 && !sim.pal) this.tell('hill', say('Follow the arrows round. Keep the hill on your {hand}.', { hand: sideOf(this.side) }), 4.5);
+    if (!this.hillLesson && sim.hill >= 0 && sim.stats.laps === 0 && !sim.pal) this.tell('hill', say('Follow the arrows round. Keep the hill on your {hand}.', { hand: sideOf(this.side) }), 4.5);
     if (this.fresh && sim.stride > 0.35 && sim.stats.laps === 0) this.tell('bar', say('That’s your stride building. Get it past the mark and they bounce off you.'), 4.2);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0 && !sim.pal) this.tell('half', say('Halfway. Once right round lights the cairn.'), 3.2);
     if (sim.place.tidal && sim.time > 14) this.tell('sand', say('Tide’s out for now. It’ll not stay out.'), 3.6);

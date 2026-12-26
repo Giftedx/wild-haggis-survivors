@@ -8,10 +8,18 @@ import { daily, dayOf } from './daily.ts';
 import { Sim } from './sim.ts';
 import type { Input, RunOptions, SimEvent } from './sim.ts';
 import { DEEDS, unlocked } from './deeds.ts';
-import { PLACE_IDS, PLACES, terrain } from './terrain.ts';
+import { onSummit, PLACE_IDS, PLACES, terrain } from './terrain.ts';
 import { doorstep } from './visits.ts';
 
 const HILLS = PLACES.brae.hills;
+
+it('marks the same small summit for the lesson and the lap counter on every hill', () => {
+  for (const id of PLACE_IDS) for (const h of PLACES[id].hills) {
+    expect(onSummit(h, h.x, h.z)).toBe(true);
+    expect(onSummit(h, h.x, h.z - 0.319 * h.r)).toBe(true);
+    expect(onSummit(h, h.x + 0.321 * h.r, h.z)).toBe(false);
+  }
+});
 
 /** Runs on an empty moor, so only the legs and the hill are being tested. */
 function alone(sim: Sim, seconds: number, input: (s: Sim) => Input): SimEvent[] {

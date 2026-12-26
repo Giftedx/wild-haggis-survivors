@@ -38,6 +38,21 @@ export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
       }
     }
   }
+  // A patchwork of peat banks, sedge and sheltered pools. The sums of whole
+  // waves tile in both directions. Bake the colour once, outside the frame loop.
+  const wave = new Float32Array(size);
+  for (let i = 0; i < size; i++) wave[i] = Math.sin(i * Math.PI * 2 / size);
+  for (let y = 0; y < size; y++) {
+    const bend = Math.round(wave[3 * y % size] * 17 + wave[7 * y % size] * 4);
+    for (let x = 0; x < size; x++) {
+      const bank = wave[(size + x * 2 + y + bend) % size]
+        + 0.56 * wave[(size * 3 + x * 3 - y * 3) % size]
+        + 0.24 * wave[(x * 8 + y * 5) % size] + 0.12 * wave[(x * 13 + y * 19) % size];
+      if (bank < -0.77) dot(x, y, 0x162e38, Math.min(.65, (-.77 - bank) * .73));
+      else if (bank < -0.69) dot(x, y, 0x799244, .31);
+      else if (bank > .42) dot(x, y, 0x998039, Math.min(.71, (bank - .42) * .67));
+    }
+  }
   // Heather growing in drifts, with a cooler lee and a lip of sunlight.
   // Low values keep the pickup gems and enemy outlines distinct.
   for (let i = 0; i < 24; i++) {
@@ -47,7 +62,9 @@ export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
     for (let j = 0; j < 55; j++) {
       const u = x + rng.int(-33, 33);
       const v = y - Math.floor((u - x) / 3) + rng.int(-7, 7);
-      const h = rng.int(1, 6);
+      const h = rng.int(2, 7);
+      dot(u - 1, v, peat.shadow, .52);
+      dot(u - 2, v + 1, stone.shadow, .44);
       for (let k = 0; k < h; k++) {
         dot(u, v - k, stone.shadow, 0.39);
         dot(u + 1, v - k, bloom ? heather.dark : peat.mid, 0.42);

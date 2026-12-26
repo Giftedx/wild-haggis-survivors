@@ -38,6 +38,11 @@ void main() {
   float fog = clamp((n1 * 0.6 + n2 * 0.4) * uFogDensity, 0.0, 1.0);
 
   vec4 scene = texture2D(uMainSampler, uv);
+  // Keep a clear patch around the player and avoid bleaching the HUD.
+  vec2 p = uv - 0.5;
+  float bank = smoothstep(0.01, 0.22, dot(p,p));
+  float margin = min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y));
+  fog *= (0.24 + 0.73 * bank) * mix(0.24, 1.0, smoothstep(0.03, 0.2, margin));
   gl_FragColor = mix(scene, vec4(uFogColor, 1.0), fog);
 }
 `;

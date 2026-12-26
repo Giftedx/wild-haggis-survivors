@@ -663,11 +663,12 @@ export class JuiceSystem {
     this.activeToasts++;
 
     const { fontPx, wrap } = noteStyle(view, 16);
-    const toast = this.scene.add.text(x + width + 10, y, message, {
+    // Keep the entire panel on screen even if a tutorial freezes the tween.
+    const toast = this.scene.add.text(x + width - 14, y, message, {
       fontFamily: GAME_FONT, fontSize: scaledFontSize(fontPx), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
       backgroundColor: '#1a1a2ef0', padding: { x: 10, y: 5 },
-      wordWrap: { width: wrap },
+      wordWrap: { width: Math.min(wrap, 320) },
     }).setScrollFactor(0).setDepth(85).setOrigin(1, 0);
     placeNote(this.scene, toast, view);
     this.liveToasts.push(toast);
@@ -675,7 +676,7 @@ export class JuiceSystem {
     // Slide in
     this.scene.tweens.add({
       targets: toast,
-      x: x + width - 10,
+      x: x + width - 20,
       duration: 300,
       ease: 'Power2',
       onComplete: () => {
