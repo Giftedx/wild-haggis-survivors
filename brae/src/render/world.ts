@@ -38,7 +38,12 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
     const z = p.getZ(i);
-    p.setY(i, g.height(x, z));
+    // Break the distant skyline into crags. Keep every playable height
+    // and the approaches to the gates on the simulation's exact grid.
+    const edge = Math.max(0, Math.min(1, (Math.hypot(x, z) - WORLD_R - 8) / 26));
+    const ridge = edge > 0 ? 3.5 * Math.sin(x * 0.21 + z * 0.33)
+      + 1.6 * Math.sin(z * 0.47 - x * 0.63) + 0.6 * Math.sin(x * 1.9 + z * 1.4) : 0;
+    p.setY(i, g.height(x, z) + ridge * edge * edge);
     const gx = g.gradX(x, z);
     const gz = g.gradZ(x, z);
     v.set(-gx, 1, -gz).normalize();
@@ -56,7 +61,13 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter, uTidal, uSea;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
       .replace('#include <color_fragment>', /* glsl */ `
-        diffuseColor.rgb = moorAt(vW.xz).rgb;
+        vec4 turf = moorAt(vW.xz);
+        diffuseColor.rgb = turf.rgb;
+        // Fine gravel in the wheel tracks, softer at a distance.
+        if (turf.a < 0.2) {
+          float stone = cloudy(vW.xz*8.0);
+          diffuseColor.rgb *= 0.75 + 0.5*stone + 0.3*smoothstep(0.72, 0.83, stone);
+        }
         // The sand stays wet a while after the sea has been over it.
         if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), smoothstep(uSea + 0.5, uSea + 0.05, vW.y) * smoothstep(1.3, 0.8, vW.y));
         // Where it is too steep for grass, the bare side of the hill: worn into shelves, with loose bits showing.
@@ -77,7 +88,10 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
       .replace('#include <fog_fragment>', /* glsl */ `
         float low = smoothstep(1.3, -0.9, vW.y) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.1 : 0.3));
-        #include <fog_fragment>`);
+        #include <fog_fragment>
+        // A cold silhouette above the bank of warm mist.
+        float crag = smoothstep(10.0, 28.0, vW.y) * smoothstep(98.0, 122.0, length(vW.xz));
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.67, 0.74, 0.95), crag);`);
   };
   const tiles = new THREE.Group();
   const side = n / TILES;
@@ -205,7 +219,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
 
         vec3 base = moor.rgb;
-        vec3 top = mix(base*1.55 + ${lin(0x3a3410)}, mix(${lin(0x8f6aa4)}, ${lin(0xb989bd)}, luck.z), heath*0.8);
+        vec3 top = mix(base*1.55 + ${lin(0x2c3616)}, mix(${lin(0x8f6ab4)}, ${lin(0xca91d6)}, luck.z), heath*0.85);
         if (uTidal > 0.5) top = mix(base*1.4 + ${lin(0x2c3010)}, ${lin(0xd8cf94)}, luck.z*luck.z*0.7);
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
         else {
@@ -229,14 +243,17 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         light += directionalLights[0].color * sun * overcast(gp);
         #if NUM_POINT_LIGHTS > 0
           for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+            if (pointLights[i].color.r <= 0.0) continue;
             vec3 to = pointLights[i].position - mv.xyz;
             float far = length(to), cut = pointLights[i].distance;
             float fall = 1.0 / max(pow(far, pointLights[i].decay), 0.01);
             if (cut > 0.0) fall *= pow2(saturate(1.0 - pow4(far / cut)));
-            light += pointLights[i].color * fall * max(dot(n, to / far), 0.0);
+            light += pointLights[i].color * fall * max(dot(n, to / max(far, 0.001)), 0.0);
           }
         #endif
-        vCol = mix(base*0.62, top, aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
+        // A thin blade catches light at the tip; its root shades its neighbours.
+        float sheen = aTip * sun * (0.03 + 0.08*luck.z);
+        vCol = mix(base*0.49, top*(1.0 + sheen), aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
         vCol = mix(vCol, fogColor, smoothstep(fogNear, fogFar, -mv.z));
         gl_Position = projectionMatrix * mv;
       }`,
@@ -281,10 +298,10 @@ function water(place: Place): THREE.Mesh {
           c += ${lin(0xdff4ff)} * (smoothstep(0.05, 0.0, crack(p*0.23 + n))*0.55 + smoothstep(0.035, 0.0, crack(p*0.8 + 5.0))*0.16);
           c += uRim * smoothstep(0.66, 0.9, vnoise(p*vec2(0.6, 2.2)))*0.18;
           c = mix(c, ${lin(0xe6edf4)}, smoothstep(0.52, 0.72, fbm(p*0.2 + 9.0))*0.6);
-          float dd = length(p - uPlay[0].xz);
-          if (uPair > 0.0) dd = min(dd, length(p - uPlay[1].xz));
-          c += ${lin(0xffe2a0)} * (smoothstep(0.16, 0.05, abs(dd - 1.55))*0.6 + smoothstep(1.7, 0.4, dd)*0.16);
-          gl_FragColor = vec4(c, 1.0);
+          // Ice is opaque. Draw the hail warnings, frost rings and each
+          // player's own colour here too or the ice hides them.
+          c += min(paint(vW, 0.0), vec3(1.6)) * 0.85;
+          gl_FragColor = vec4(mix(c, uFogC, smoothstep(uFar.x, uFar.y, vD)), 1.0);
           ${GRADE}
           return;
         }
@@ -456,7 +473,21 @@ function standing(place: Place): THREE.Mesh {
     if (!clear(v.x, v.z, 1)) return;
     if (snow) return post(v.x, v.z, 2.3, 0xd23a34, 0xf6f4ee);
     post(v.x, v.z, 2, 0xe8e4da, 0x2b2028);
-    heap.add(shape(new THREE.BoxGeometry(0.78, 0.78, 0.07).rotateZ(Math.PI / 4).rotateY(i % 2 ? 0.25 : -0.25).translate(v.x, g.height(v.x, v.z) + 2.25, v.z)), STILL, 0xf8f6f0);
+    const yaw = i % 2 ? 0.25 : -0.25;
+    const y = g.height(v.x, v.z) + 2.25;
+    // Enamel rim and a pair of opposing arrows on the passing-place sign.
+    const panel = (w: number, h: number, depth: number, dx: number, dy: number, tilt: number, color: number): void => {
+      here.makeTranslation(v.x, y, v.z).multiply(step.makeRotationY(yaw));
+      here.multiply(step.makeTranslation(dx, dy, 0)).multiply(step.makeRotationZ(tilt)).multiply(step.makeScale(w, h, depth));
+      heap.add(BOX, here, color);
+    };
+    panel(0.85, 0.85, 0.07, 0, 0, Math.PI / 4, 0x252c48);
+    panel(0.73, 0.73, 0.09, 0, 0, Math.PI / 4, 0xf8f6f0);
+    for (const side of [-1, 1]) {
+      const ink = side === 1 ? 0xb52727 : 0x203464;
+      panel(0.065, 0.45, 0.11, side * 0.1, 0, 0, ink);
+      for (const dir of [-1, 1]) panel(0.065, 0.19, 0.11, side * 0.1 + dir * 0.055, side * 0.16, side * dir * 0.7, ink);
+    }
   });
   let s = 99;
   const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -747,7 +778,7 @@ function cairns(place: Place, root: THREE.Group): Cairn[] {
 
 interface Mood { sun: number; power: number; dir: [number, number, number]; high: number; low: number; fill: number; fog: number; top: number; rim: number; mist: number; night: number }
 const MOODS: readonly Mood[] = [
-  { sun: 0xffc27a, power: 4.1, dir: [-0.8, 0.62, 0.42], high: 0xa9b8e0, low: 0x6a5a3a, fill: 1.55, fog: 0xe7b58c, top: 0x6f93c4, rim: 0xffd39a, mist: 0xf0c6a4, night: 0 },
+  { sun: 0xffd294, power: 3.85, dir: [-0.8, 0.62, 0.42], high: 0xabc7ee, low: 0x725460, fill: 1.75, fog: 0xe7b58c, top: 0x6f93c4, rim: 0xffd39a, mist: 0xf0c6a4, night: 0 },
   { sun: 0xff8f52, power: 3.9, dir: [-0.88, 0.4, 0.3], high: 0x9a8fd0, low: 0x7a5660, fill: 2.0, fog: 0xd08a80, top: 0x4d5a9c, rim: 0xffb070, mist: 0xdf9d96, night: 0.05 },
   { sun: 0xe8748a, power: 2.6, dir: [-0.8, 0.36, 0.1], high: 0x9296d4, low: 0x64566c, fill: 2.5, fog: 0x86689a, top: 0x2b3170, rim: 0xff9db0, mist: 0x9a78a6, night: 0.45 },
   { sun: 0xbccfff, power: 2.8, dir: [0.45, 0.8, -0.35], high: 0x8aa0e0, low: 0x46506a, fill: 2.1, fog: 0x3c4d78, top: 0x0f1a42, rim: 0xb9d2ff, mist: 0x5d78a8, night: 1 },

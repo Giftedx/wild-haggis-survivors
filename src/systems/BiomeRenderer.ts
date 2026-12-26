@@ -4,10 +4,11 @@
  * handcrafted terrain underneath reads through; biomes whisper rather
  * than shout.
  *
- * One `Graphics` object per run. Lives at a depth between terrain and
+ * All regions share one gradient texture. Lives between terrain and
  * entity shadows so it never covers gameplay-critical visuals.
  */
-import * as Phaser from 'phaser';
+import type * as Phaser from 'phaser';
+import { addMist } from '../art/softMist';
 import { BIOMES } from '../data/biomes';
 import type { BiomeManager } from './BiomeManager';
 import { computeBiomeOverlayRadii } from './biomeOverlayRadius';
@@ -18,30 +19,31 @@ const OVERLAY_DEPTH = -3.5; // between terrain (-4) and deco sprites (-3)
  * large, soft ellipses that overlap at biome boundaries. Avoids any regular grid of
  * circles over the whole map.
  */
-const SEED_OVERLAY_ALPHA = 0.092;
+const SEED_OVERLAY_ALPHA = 0.16;
 
 export class BiomeRenderer {
-  private gfx: Phaser.GameObjects.Graphics;
+  private readonly layers: Phaser.GameObjects.Image[] = [];
 
-  constructor(scene: Phaser.Scene, manager: BiomeManager) {
-    this.gfx = scene.add.graphics().setDepth(OVERLAY_DEPTH);
+  constructor(private readonly scene: Phaser.Scene, manager: BiomeManager) {
     this.render(manager);
   }
 
   render(manager: BiomeManager): void {
-    this.gfx.clear();
+    this.destroy();
 
     const { seeds, worldWidth, worldHeight } = manager.getLayout();
     const radii = computeBiomeOverlayRadii(seeds, worldWidth, worldHeight);
 
     for (let i = 0; i < seeds.length; i++) {
       const tint = BIOMES[seeds[i].biome].tint;
-      this.gfx.fillStyle(tint, SEED_OVERLAY_ALPHA);
-      this.gfx.fillEllipse(seeds[i].x, seeds[i].y, radii[i] * 2, radii[i] * 2);
+      const span = radii[i] * 3;
+      const layer = addMist(this.scene, seeds[i].x, seeds[i].y, span, span, tint, SEED_OVERLAY_ALPHA);
+      this.layers.push(layer.setDepth(OVERLAY_DEPTH));
     }
   }
 
   destroy(): void {
-    this.gfx.destroy();
+    for (const layer of this.layers) layer.destroy();
+    this.layers.length = 0;
   }
 }

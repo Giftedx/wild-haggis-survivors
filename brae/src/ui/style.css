@@ -88,7 +88,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .touch .reel { left: calc(20px + var(--l)); transform: none; bottom: calc(84px + var(--b)); }
 #ui.pair.touch .reel { left: 50%; transform: translateX(-50%); }
 .say { position: absolute; top: max(158px, 18%); left: 50%; transform: translateX(-50%); width: min(640px, 88vw); text-align: center; font: 400 calc(clamp(20px, 2.7vw, 29px) * var(--k))/1.45 var(--display); text-wrap: balance; opacity: 0; transition: opacity .25s; }
-.say span { padding: .1em .55em .16em; border-radius: .4em; background: var(--plate); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.say span {
+  display: inline-block;
+  max-width: 100%;
+  padding: .22em .74em .3em;
+  line-height: 1.28;
+  border-radius: .48em;
+  background: rgba(34, 20, 32, .81);
+  box-shadow: inset 0 0 0 1px rgba(255, 222, 148, .44), 0 3px 10px rgba(28, 12, 20, .2);
+}
 .say.on { opacity: 1; }
 .busy .say { opacity: 0; transition: none; }
 .leap { position: absolute; right: calc(20px + var(--r)); bottom: calc(26px + var(--b)); width: 104px; height: 104px; border-radius: 50%; background: var(--paper); color: var(--ink); font: 400 21px/1 var(--display); box-shadow: 0 5px 0 var(--paper-2), 0 8px 18px rgba(20, 10, 20, .45); overflow: hidden; touch-action: none; text-shadow: none; }

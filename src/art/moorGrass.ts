@@ -1,0 +1,59 @@
+import { COLORS } from '../config';
+import { createRNG } from '../utils/rng';
+import { PALETTE } from './palettes';
+
+/** One dot covers two world pixels. Nine copies cover the full moor. */
+export const GRASS_SIZE = 500;
+
+/** Bake the ground once, entirely outside the run's random stream. */
+export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
+  const size = GRASS_SIZE;
+  const out = new Uint8ClampedArray(size * size * 4);
+  const rng = createRNG('moor-grass');
+  const { gold, loch, stone, heather } = PALETTE;
+  const dot = (x: number, y: number, color: number, a: number) => {
+    // A tussock that crosses the edge continues on the opposite side.
+    const i = 4 * (((y + size) % size) * size + (x + size) % size);
+    out[i] += ((color >> 16) - out[i]) * a;
+    out[i + 1] += (((color >> 8) & 255) - out[i + 1]) * a;
+    out[i + 2] += ((color & 255) - out[i + 2]) * a;
+    out[i + 3] = 255;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) dot(x, y, COLORS.GRASS, 1);
+  }
+  // Broken bands of cool shadow and sunlit grass. Shorter strokes
+  // break up the long ones without a visible boundary at the tile edges.
+  for (const r of [50, 15, 4]) {
+    for (let i = 0; i < size * size / (r * r); i++) {
+      const x = rng.int(0, size - 1);
+      const y = rng.int(0, size - 1);
+      const light = rng.bool(0.42);
+      const color = light ? gold.warm : loch.deep;
+      const a = light ? 0.045 : 0.13;
+      for (let row = -r; row <= r; row++) {
+        const w = Math.round((r - Math.abs(row)) * rng.float(0.7, 1.4));
+        const start = x - Math.round(row * 0.6);
+        for (let j = -w; j <= w; j++) dot(start + j, y + row, color, a);
+      }
+    }
+  }
+  // Roots, blades bent east, and small clusters of purple flowers.
+  for (let i = 0; i < 640; i++) {
+    const x = rng.int(0, size - 1);
+    const y = rng.int(0, size - 1);
+    const flowering = rng.bool(0.045);
+    const count = flowering ? 18 : rng.int(2, 6);
+    for (let j = 0; j < count; j++) {
+      const u = x + rng.int(-9, 9);
+      const v = y + rng.int(-4, 4);
+      const h = rng.int(1, flowering ? 4 : 3);
+      dot(u + 1, v, stone.shadow, 0.45);
+      dot(u, v, stone.shadow, 0.55);
+      for (let k = 1; k < h; k++) dot(u, v - k, gold.aged, 0.15);
+      dot(u + 1, v - h, flowering ? heather.bright : gold.warm, flowering ? 0.65 : 0.21);
+      if (flowering) dot(u, v - h + 1, heather.dark, 0.75);
+    }
+  }
+  return out;
+}

@@ -19,6 +19,7 @@ import { addSceneBackdrop } from './sceneFade';
 import { resolveSeedLinkStyle } from './seedLinkStyle';
 import { resolveMenuFooterPalette } from './menuFooterPalette';
 import { addMist } from '../art/softMist';
+import { PALETTE } from '../art/palettes';
 import { addCampfire, CAMPFIRE_HEIGHT } from './main-menu/campfire';
 import { createGameButton } from '../ui/gameButton';
 import {
@@ -92,10 +93,38 @@ export class MainMenuScene extends Phaser.Scene {
     // so this is belt-and-braces but ensures consistent color.
     addSceneBackdrop(this, -100);
 
-    // === Layer -10: distant mountain ridge ===
-    // Two passes of triangles for depth — back ridge further, front ridge lower.
-    const mtGfx = this.add.graphics().setDepth(-10);
     const horizonY = height * 0.62; // full-canvas art — keeps moor edge-to-edge
+    // The last light catches the high ridge and leaves the pines in shadow.
+    const dusk = this.add.graphics().setDepth(-14);
+    dusk.fillGradientStyle(mountainDark, mountainDark, PALETTE.heather.dark, PALETTE.loch.mid, 0.68);
+    dusk.fillRect(0, 0, width, horizonY + 30);
+    addMist(this, width * 0.74, horizonY - 48, width, height * 0.6, PALETTE.gold.warm, 0.35).setDepth(-13);
+    const sky = this.add.graphics().setDepth(-11);
+    const stars = new Phaser.Math.RandomDataGenerator(['glen_sky']);
+    for (let i = 0; i < width / 13; i++) {
+      const sx = stars.between(0, width);
+      const sy = stars.between(0, Math.floor(horizonY * 0.76));
+      if (Math.abs(sx - cx) < 168) continue;
+      sky.fillStyle(PALETTE.heather.bright, stars.realInRange(0.3, 0.95));
+      sky.fillRect(sx, sy, 2, 2);
+      if (i % 9 === 0) {
+        sky.fillRect(sx - 2, sy, 6, 1);
+        sky.fillRect(sx, sy - 2, 1, 6);
+      }
+    }
+    if (vp.width > 680) {
+      const mx = vp.x + vp.width * 0.81;
+      const my = horizonY * 0.46;
+      const r = Math.min(36, vp.width * 0.035);
+      addMist(this, mx, my, r * 7, r * 7, PALETTE.gold.warm, 0.44).setDepth(-12);
+      sky.fillStyle(PALETTE.gold.warm, 0.96);
+      sky.fillCircle(mx, my, r);
+      sky.fillStyle(PALETTE.peat.mid, 0.15);
+      sky.fillCircle(mx - r * 0.36, my + r * 0.24, r * 0.29);
+      sky.fillCircle(mx - r * 0.1, my + r * 0.52, r * 0.12);
+      sky.fillCircle(mx + r * 0.44, my - r * 0.3, r * 0.16);
+    }
+    const mtGfx = this.add.graphics().setDepth(-10);
     const rng = new Phaser.Math.RandomDataGenerator(['menu_mountains']);
     // Back ridge (darker, smaller triangles)
     mtGfx.fillStyle(mountainDark, 0.85);
@@ -104,6 +133,9 @@ export class MainMenuScene extends Phaser.Scene {
       const mh = rng.between(60, 140);
       const mw = rng.between(180, 320);
       mtGfx.fillTriangle(mx - mw / 2, horizonY, mx, horizonY - mh, mx + mw / 2, horizonY);
+      mtGfx.fillStyle(PALETTE.loch.cool, 0.28);
+      mtGfx.fillTriangle(mx, horizonY - mh, mx + mw * 0.12, horizonY - mh * 0.4, mx + mw / 2, horizonY);
+      mtGfx.fillStyle(mountainDark, 0.85);
     }
     // Front ridge (lighter, larger, lower)
     mtGfx.fillStyle(mountainLight, 0.8);
@@ -117,8 +149,19 @@ export class MainMenuScene extends Phaser.Scene {
     // The moor itself, so that the hills stand on something.
     mtGfx.fillGradientStyle(0x231d36, 0x231d36, 0x14111c, 0x14111c, 1);
     mtGfx.fillRect(0, horizonY + 30, width, height - horizonY - 30);
-    // The last light behind the hills.
-    addMist(this, width * 0.5, horizonY - 30, width * 1.3, 300, 0xdd8833, 0.13).setDepth(-11);
+    mtGfx.fillStyle(mountainDark, 1);
+    for (let i = 0; i < width / 20; i++) {
+      const px = rng.between(0, width);
+      if (Math.abs(px - cx) < 175) continue;
+      const foot = horizonY + rng.between(32, 54);
+      const h = rng.between(20, 86);
+      mtGfx.fillRect(px - 2, foot - h * 0.4, 4, h * 0.4);
+      for (let j = 0; j < 3; j++) {
+        const w = h * (0.11 + j * 0.05);
+        const tip = foot - h * (1 - j * 0.2);
+        mtGfx.fillTriangle(px, tip, px - w, tip + h * 0.43, px + w, tip + h * 0.43);
+      }
+    }
 
     // === Layer -8: heather scatter in the foreground ===
     const heathers: Phaser.GameObjects.Image[] = [];
@@ -225,7 +268,7 @@ export class MainMenuScene extends Phaser.Scene {
     // Its eyes end at its middle. The larger the words, the higher the title
     // reaches, so the haggis moves up and gets smaller to keep its face free.
     const lettersTop = titleY - titleText.displayHeight / 2 + 9 * uiScale - uiTop;
-    const mascotY = Math.min(58, lettersTop * 0.8);
+    const mascotY = Math.min(58, lettersTop * 0.66);
     const mascot = this.add
       .sprite(cx, uiTop + mascotY, mascotTexture)
       .setScale(Math.min(2.4 * uiScale, (mascotY - 5) / 17.4))
