@@ -3,6 +3,22 @@ import { BIOMES, BIOME_IDS, pickBiomeAssignment } from './biomes';
 import { createRNG } from '../utils/rng';
 
 describe('biomes data', () => {
+  it('keeps entry and lore text readable even over snow', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map(i => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    // The #1a1a2ef0 panel over pure white, rounded up.
+    const background = luminance('#28283b');
+    for (const id of BIOME_IDS) {
+      const ink = luminance(BIOMES[id].toastColor);
+      expect((ink + 0.05) / (background + 0.05), id).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('defines all twenty-five biomes with required fields (B12 added jacobite_moor)', () => {
     expect(BIOME_IDS.length).toBe(25);
     for (const id of BIOME_IDS) {

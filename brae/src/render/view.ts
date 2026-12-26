@@ -146,8 +146,16 @@ export class View {
         ])!, painted, 12, true,
       ),
       bottle: new Swarm(new THREE.CylinderGeometry(0.09, 0.17, 0.5, 8), hot(0xffa030, 1.6), 12),
-      oat: new Swarm(new THREE.OctahedronGeometry(1, 0).scale(0.6, 1.25, 0.6), hot(0xffc840, 1.35), 420),
-      food: new Swarm(new THREE.BoxGeometry(0.75, 0.24, 0.45), lam({ color: 0xf5d58a, emissive: 0x9a5a20 }), 30, true),
+      // A lit, faceted grain. Keep a gold core even on the night moor.
+      oat: new Swarm(new THREE.OctahedronGeometry(1, 0).scale(0.75, 1.35, 0.75),
+        lam({ color: 0xffed88, emissive: 0xd98614, flatShading: true }), 420),
+      // Gran's piece. Two slices, a dark filling and a corner of cheese.
+      food: new Swarm(mergeGeometries([
+        paintedGeometry(new THREE.BoxGeometry(0.75, 0.1, 0.46).translate(0, -0.11, 0), 0xc48038),
+        paintedGeometry(new THREE.BoxGeometry(0.77, 0.12, 0.47), 0x823527),
+        paintedGeometry(new THREE.BoxGeometry(0.74, 0.04, 0.52).rotateY(0.22).translate(0, 0.07, 0), 0xffbc28),
+        paintedGeometry(new THREE.BoxGeometry(0.75, 0.1, 0.46).translate(0, 0.14, 0), 0xffe4ab),
+      ])!, lam({ vertexColors: true, emissive: 0x6a3410 }), 30, true),
       net: new Swarm(new THREE.TorusGeometry(0.34, 0.07, 6, 10), hot(0xff5a48, 1.7), 40),
       ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 60),
       hail: new Swarm(new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.9, 0.7), hot(0xbfeaff, 1.3), 24, true),
@@ -839,8 +847,10 @@ export class View {
     for (const o of sim.oatsOut) {
       const ox = o.x + o.vx * ahead;
       const oz = o.z + o.vz * ahead;
-      if (!this.seen(ox, g.height(ox, oz), oz, 2)) continue;
-      const oy = Math.max(g.height(ox, oz), sim.tide.y - 0.15) + 0.42 + Math.sin(t * 3 + o.x) * 0.1 + Math.max(0, 0.4 - o.t) * 3;
+      // Keep the centre of a pickup above the grass and a rising tide.
+      const floor = Math.max(g.height(ox, oz), sim.tide.y);
+      if (!this.seen(ox, floor, oz, 2)) continue;
+      const oy = floor + 0.65 + Math.sin(t * 3 + o.x) * 0.1 + Math.max(0, 0.4 - o.t) * 3;
       if (o.food) s.food.put(ox, oy + 0.1, oz, 0.3, t * 2, 0, 1.15);
       else s.oat.put(ox, oy, oz, 0, t * 2.4 + o.z, 0.35, 0.15 + Math.min(0.24, o.value * 0.032));
     }

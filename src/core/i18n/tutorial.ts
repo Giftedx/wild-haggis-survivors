@@ -1,4 +1,5 @@
 export const tutorial = {
+  continue: 'Tap or press Enter to continue',
   move: 'WASD or stick to roam — weapons fire themselves. SPACE: a cheeky dash through trouble (and through enemies).',
   gem: 'Gather gems to level. Max a weapon plus its paired curio, then pop a treasure chest for a legendary glow-up.',
   drift: 'Yir wee haggis drifts clockwise — crooked legs! Lean into it.',

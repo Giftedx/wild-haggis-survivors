@@ -46,9 +46,10 @@ vec3 wildColor(vec2 p, float h, float slope){
     sand = mix(sand, ${lin(0x7d6238)}, wrack*0.62);
     return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
   }
-  vec3 c = mix(${lin(0x5c6a2c)}, ${lin(0xa39a48)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
-  c = mix(c, ${lin(0x9a5f2c)}, smoothstep(0.62, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.6);
-  c = mix(c, ${lin(0x7d4f80)}, heatherAt(p)*0.72);
+  // Cool greens in the hollows, then straw, rust and heather on the braes.
+  vec3 c = mix(${lin(0x35634a)}, ${lin(0x9ba645)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
+  c = mix(c, ${lin(0xab5929)}, smoothstep(0.62, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.6);
+  c = mix(c, ${lin(0x774787)}, heatherAt(p)*0.78);
   c = mix(c, ${lin(0x4a3423)}, smoothstep(0.15, -0.75, h)*0.8);
   c = mix(c, ${lin(0x807a70)}, smoothstep(0.62, 0.9, slope + (m-0.5)*0.55)*0.75);
   return c * (0.82 + 0.36*m);
@@ -87,7 +88,9 @@ vec3 moorColor(vec2 p, float h, float slope){
   }
   // Single track, with grass up the middle where no wheel goes.
   vec3 road = mix(${lin(0x74757a)}, ${lin(0x9a9994)}, grit) * (0.8 + 0.3*n);
-  road *= 1.0 - 0.22*smoothstep(0.2, 0.0, abs(t.r - 0.52));
+  float rut = 1.0 - smoothstep(0.06, 0.22, abs(t.r - 0.52));
+  road *= 1.0 - 0.32*rut;
+  road = mix(road, ${lin(0xc8bda6)}, smoothstep(0.74, 0.93, n)*(1.0 - rut)*0.65);
   c = mix(c, ${lin(0x7a6340)}, smoothstep(0.01, 0.14, t.r)*0.8);
   c = mix(c, road, smoothstep(0.14, 0.24, t.r) * (1.0 - 0.8*smoothstep(0.8, 0.95, t.r + (grit - 0.5)*0.3)));
   c = mix(c, mix(${lin(0x8a6a42)}, ${lin(0xb8955f)}, grit) * (0.85 + 0.25*n), smoothstep(0.1, 0.4, t.g)*0.85);

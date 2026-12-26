@@ -4,10 +4,8 @@
  * world edge), decorative sprites (thistles, rocks, bushes, cones,
  * Tunnock's wrappers, Tennent's cans, plastic bags), water patches
  * with shimmer + glint tweens, and the ambient haar drift.
- *
- * Pure Phaser scene construction — no GameScene state touched. ~329
- * lines lifted verbatim out of GameScene.createHighlandTerrain.
  */
+import { GRASS_SIZE, moorGrass } from '../../art/moorGrass';
 import { addMist } from '../../art/softMist';
 import * as Phaser from 'phaser';
 import { GAME, COLORS } from '../../config';
@@ -49,63 +47,27 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
   const W = GAME.WORLD_WIDTH;
   const H = GAME.WORLD_HEIGHT;
 
-  // ── Base grass — two-tone for subtle warmth variation across the moor ──
-  gfx.fillStyle(COLORS.GRASS, 1);
-  gfx.fillRect(0, 0, W, H);
-
+  // A cached texture replaces hundreds of shapes tessellated each frame.
+  const key = 'moor_grass';
+  if (!scene.textures.exists(key)) {
+    const tex = scene.textures.createCanvas(key, GRASS_SIZE, GRASS_SIZE);
+    if (tex) {
+      tex.getContext().putImageData(new ImageData(moorGrass(), GRASS_SIZE, GRASS_SIZE), 0, 0);
+      tex.refresh();
+    }
+  }
+  if (scene.textures.exists(key)) {
+    const span = GRASS_SIZE * 2;
+    for (let y = 0; y < H; y += span) {
+      for (let x = 0; x < W; x += span) {
+        scene.add.image(x, y, key).setOrigin(0).setScale(2).setDepth(-4.5);
+      }
+    }
+  } else {
+    gfx.fillStyle(COLORS.GRASS, 1);
+    gfx.fillRect(0, 0, W, H);
+  }
   const rng = new Phaser.Math.RandomDataGenerator(['highlands']);
-
-  // Warm grass undertone patches
-  for (let i = 0; i < 25; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(0x3a6a2a, rng.realInRange(0.08, 0.18));
-    gfx.fillEllipse(x, y, rng.between(80, 200), rng.between(60, 140));
-  }
-  // Cool grass shadow patches
-  for (let i = 0; i < 30; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(0x1a4a17, rng.realInRange(0.1, 0.22));
-    gfx.fillEllipse(x, y, rng.between(50, 130), rng.between(40, 100));
-  }
-  // Boggy dark patches
-  for (let i = 0; i < 15; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(0x1a3a10, rng.realInRange(0.12, 0.25));
-    gfx.fillEllipse(x, y, rng.between(30, 80), rng.between(20, 60));
-  }
-
-  // ── Grass tuft stipple ──
-  gfx.fillStyle(0x3a7a30, 0.2);
-  for (let i = 0; i < 300; i++) {
-    gfx.fillRect(rng.between(0, W), rng.between(0, H), 2, 2);
-  }
-  gfx.fillStyle(0x225518, 0.15);
-  for (let i = 0; i < 200; i++) {
-    gfx.fillRect(rng.between(0, W), rng.between(0, H), 1, 3);
-  }
-
-  // ── Heather patches ──
-  for (let i = 0; i < 30; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(COLORS.HEATHER, rng.realInRange(0.08, 0.18));
-    gfx.fillEllipse(x, y, rng.between(40, 100), rng.between(30, 70));
-  }
-  for (let i = 0; i < 150; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(0x7a4aaa, rng.realInRange(0.15, 0.35));
-    gfx.fillCircle(x, y, rng.between(5, 15));
-  }
-  for (let i = 0; i < 80; i++) {
-    const x = rng.between(0, W);
-    const y = rng.between(0, H);
-    gfx.fillStyle(0x9966bb, rng.realInRange(0.1, 0.25));
-    gfx.fillCircle(x, y, rng.between(3, 8));
-  }
 
   // ── Stone scree patches ──
   for (let i = 0; i < 60; i++) {

@@ -666,7 +666,7 @@ export class JuiceSystem {
     const toast = this.scene.add.text(x + width + 10, y, message, {
       fontFamily: GAME_FONT, fontSize: scaledFontSize(fontPx), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
-      backgroundColor: '#1a1a2ecc', padding: { x: 10, y: 5 },
+      backgroundColor: '#1a1a2ef0', padding: { x: 10, y: 5 },
       wordWrap: { width: wrap },
     }).setScrollFactor(0).setDepth(85).setOrigin(1, 0);
     placeNote(this.scene, toast, view);
