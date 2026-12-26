@@ -85,7 +85,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.bog.entry',
     loreSnippetKey: 'biomes.bog.loreSnippet',
     loreKey: 'biomes.bog.lore',
-    toastColor: '#9aa070',
+    toastColor: '#cdd6a1',
     spawnWeightMods: {
       tourist: 1.3,
       midgie_swarm: 1.8,
@@ -104,7 +104,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.loch.entry',
     loreSnippetKey: 'biomes.loch.loreSnippet',
     loreKey: 'biomes.loch.lore',
-    toastColor: '#88bbdd',
+    toastColor: '#a9d7ff',
     spawnWeightMods: {
       kelpie: 2.0,
       eagle: 1.4,
@@ -123,7 +123,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.pine.entry',
     loreSnippetKey: 'biomes.pine.loreSnippet',
     loreKey: 'biomes.pine.lore',
-    toastColor: '#5a8a5a',
+    toastColor: '#95db9b',
     spawnWeightMods: {
       ghost: 1.6,
       berserker: 1.3,
@@ -141,7 +141,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.heather.entry',
     loreSnippetKey: 'biomes.heather.loreSnippet',
     loreKey: 'biomes.heather.lore',
-    toastColor: '#c699ee',
+    toastColor: '#dfb3ff',
     spawnWeightMods: {
       sheep: 1.4,
       highland_cow: 1.3,
@@ -159,7 +159,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.coastal.entry',
     loreSnippetKey: 'biomes.coastal.loreSnippet',
     loreKey: 'biomes.coastal.lore',
-    toastColor: '#9ac0d0',
+    toastColor: '#b4dfec',
     spawnWeightMods: {
       buzzard: 1.4,
       eagle: 1.3,
@@ -179,7 +179,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.haar.entry',
     loreSnippetKey: 'biomes.haar.loreSnippet',
     loreKey: 'biomes.haar.lore',
-    toastColor: '#b8c4d4',
+    toastColor: '#c9dbec',
     spawnWeightMods: {
       // Fey palette: ghosts, haar wraith, blue man — fog turns the moor
       // into faerie territory. Open-field hostiles down-weighted (you
@@ -242,7 +242,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.cairngorm.entry',
     loreSnippetKey: 'biomes.cairngorm.loreSnippet',
     loreKey: 'biomes.cairngorm.lore',
-    toastColor: '#a8b898',
+    toastColor: '#c1dfab',
     spawnWeightMods: {
       bodach_glas: 2.5,
       ghost: 1.8,
@@ -269,7 +269,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.glen_coe.entry',
     loreSnippetKey: 'biomes.glen_coe.loreSnippet',
     loreKey: 'biomes.glen_coe.lore',
-    toastColor: '#8a6858',
+    toastColor: '#edbc9e',
     spawnWeightMods: {
       ghost: 2.0,
       berserker: 1.5,
@@ -298,7 +298,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.clyde_shipyard.entry',
     loreSnippetKey: 'biomes.clyde_shipyard.loreSnippet',
     loreKey: 'biomes.clyde_shipyard.lore',
-    toastColor: '#c87840',
+    toastColor: '#ffba7b',
     spawnWeightMods: {
       buckfast_ned: 1.4,
       traffic_cone_totem: 1.3,
@@ -328,7 +328,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.black_bog.entry',
     loreSnippetKey: 'biomes.black_bog.loreSnippet',
     loreKey: 'biomes.black_bog.lore',
-    toastColor: '#502020',
+    toastColor: '#ffb6a4',
     spawnWeightMods: {
       ghost: 2.5,
       haar_wraith: 1.8,
@@ -361,7 +361,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.ben_nevis.entry',
     loreSnippetKey: 'biomes.ben_nevis.loreSnippet',
     loreKey: 'biomes.ben_nevis.lore',
-    toastColor: '#9aaccc',
+    toastColor: '#bcd4ff',
     spawnWeightMods: {
       golden_eagle: 2.5,
       eagle: 2.0,
@@ -394,7 +394,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.glasgow_close.entry',
     loreSnippetKey: 'biomes.glasgow_close.loreSnippet',
     loreKey: 'biomes.glasgow_close.lore',
-    toastColor: '#f09040',
+    toastColor: '#ffb263',
     spawnWeightMods: {
       buckfast_ned: 1.8,
       traffic_cone_totem: 1.5,
@@ -423,7 +423,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.fingals_cave.entry',
     loreSnippetKey: 'biomes.fingals_cave.loreSnippet',
     loreKey: 'biomes.fingals_cave.lore',
-    toastColor: '#6a8aaa',
+    toastColor: '#a7d3ff',
     spawnWeightMods: {
       blue_man_of_minch: 2.0,
       seelie_piper: 1.5,
@@ -454,7 +454,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.callanish.entry',
     loreSnippetKey: 'biomes.callanish.loreSnippet',
     loreKey: 'biomes.callanish.lore',
-    toastColor: '#9a88cc',
+    toastColor: '#cfb8ff',
     spawnWeightMods: {
       ghost: 1.8,
       unseelie_fiddler: 1.5,
@@ -482,7 +482,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.trossachs.entry',
     loreSnippetKey: 'biomes.trossachs.loreSnippet',
     loreKey: 'biomes.trossachs.lore',
-    toastColor: '#6aa050',
+    toastColor: '#b4e889',
     spawnWeightMods: {
       ghost: 1.5,
       berserker: 1.4,
@@ -512,7 +512,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.edinburgh_old_town.entry',
     loreSnippetKey: 'biomes.edinburgh_old_town.loreSnippet',
     loreKey: 'biomes.edinburgh_old_town.lore',
-    toastColor: '#9a88a8',
+    toastColor: '#ebc3e3',
     spawnWeightMods: {
       ghost: 1.8, edinburgh_ghost_guide: 1.5, buckfast_ned: 0.2, traffic_cone_totem: 0.3,
       tome_wraith: 1.3, dean_apparition: 1.2, rook: 1.3, tourist: 0.8, chef: 0.5,
@@ -533,7 +533,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.cairngorm_woods.entry',
     loreSnippetKey: 'biomes.cairngorm_woods.loreSnippet',
     loreKey: 'biomes.cairngorm_woods.lore',
-    toastColor: '#5a8858',
+    toastColor: '#a3dc9d',
     spawnWeightMods: {
       ghost: 1.2, eagle: 1.4, golden_eagle: 1.0, berserker: 1.2,
       haggis_hunter: 1.3, sheep: 0.4, highland_cow: 0.3, tourist: 0.3,
@@ -554,7 +554,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.orkney.entry',
     loreSnippetKey: 'biomes.orkney.loreSnippet',
     loreKey: 'biomes.orkney.lore',
-    toastColor: '#78aa88',
+    toastColor: '#a7dcb8',
     spawnWeightMods: {
       ghost: 1.3, haar_wraith: 1.2, gale_wraith: 1.5, seelie_piper: 1.0,
       puffin: 0.05, sheep: 0.8, highland_cow: 0.5, tourist: 0.6,
@@ -577,7 +577,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.corryvreckan.entry',
     loreSnippetKey: 'biomes.corryvreckan.loreSnippet',
     loreKey: 'biomes.corryvreckan.lore',
-    toastColor: '#3a7088',
+    toastColor: '#95d9ef',
     spawnWeightMods: {
       kelpie: 2.0,
       blue_man_of_minch: 1.8,
@@ -607,7 +607,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.shetland_voe.entry',
     loreSnippetKey: 'biomes.shetland_voe.loreSnippet',
     loreKey: 'biomes.shetland_voe.lore',
-    toastColor: '#88a0b8',
+    toastColor: '#b5d6ec',
     spawnWeightMods: {
       ghost: 1.3,
       haar_wraith: 1.1,
@@ -637,7 +637,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.skye_fairy_pool.entry',
     loreSnippetKey: 'biomes.skye_fairy_pool.loreSnippet',
     loreKey: 'biomes.skye_fairy_pool.lore',
-    toastColor: '#5accc8',
+    toastColor: '#75e9e1',
     spawnWeightMods: {
       haar_wraith: 1.8,
       seelie_piper: 1.5,
@@ -669,7 +669,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.hebridean_shore.entry',
     loreSnippetKey: 'biomes.hebridean_shore.loreSnippet',
     loreKey: 'biomes.hebridean_shore.lore',
-    toastColor: '#3a7898',
+    toastColor: '#91dcff',
     spawnWeightMods: {
       kelpie: 1.6,
       selkie: 1.5,
@@ -701,7 +701,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.calton_hill.entry',
     loreSnippetKey: 'biomes.calton_hill.loreSnippet',
     loreKey: 'biomes.calton_hill.lore',
-    toastColor: '#cc4400',
+    toastColor: '#ffb384',
     spawnWeightMods: {
       ghost: 1.4,
       redcap: 1.3,
@@ -738,7 +738,7 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
     entryToastKey: 'biomes.jacobite_moor.entry',
     loreSnippetKey: 'biomes.jacobite_moor.loreSnippet',
     loreKey: 'biomes.jacobite_moor.lore',
-    toastColor: '#7a5a8a',
+    toastColor: '#e0aeec',
     spawnWeightMods: {
       ghost: 2.0,
       gale_wraith: 1.6,
