@@ -1,5 +1,5 @@
 /**
- * Builds the static Highland terrain: parallax sky, mountains, ground
+ * Builds the static Highland terrain: the moor, burn, bridges, ground
  * graphics (grass tones, heather, scree, standing stones, dirt paths,
  * world edge), decorative sprites (thistles, rocks, bushes, cones,
  * Tunnock's wrappers, Tennent's cans, plastic bags), water patches
@@ -56,35 +56,8 @@ function poolTexture(scene: Phaser.Scene): string {
 }
 
 export function createHighlandTerrain(scene: Phaser.Scene): void {
-  // Parallax sky layer — scrolls at 10% of camera speed
-  const skyGfx = scene.add.graphics().setScrollFactor(0.1).setDepth(-10);
-  const skyW = GAME.WORLD_WIDTH * 1.2;
-  const skyH = GAME.WORLD_HEIGHT * 1.2;
-  skyGfx.fillGradientStyle(0x1a2a4a, 0x1a2a4a, 0x3a5a7a, 0x3a5a7a, 1);
-  skyGfx.fillRect(-200, -200, skyW, skyH);
-
-  // Parallax mountain silhouettes — scrolls at 30% of camera speed
-  const mtGfx = scene.add.graphics().setScrollFactor(0.3).setDepth(-5);
-  const rngMt = new Phaser.Math.RandomDataGenerator(['mountains']);
-  mtGfx.fillStyle(0x2a3a4a, 0.5);
-  for (let i = 0; i < 20; i++) {
-    const mx = i * (skyW / 20) - 100;
-    const mh = rngMt.between(80, 200);
-    const mw = rngMt.between(150, 350);
-    const baseY = GAME.WORLD_HEIGHT * 0.5;
-    mtGfx.fillTriangle(mx, baseY, mx + mw / 2, baseY - mh, mx + mw, baseY);
-  }
-  mtGfx.fillStyle(0x1a2a3a, 0.4);
-  for (let i = 0; i < 15; i++) {
-    const mx = i * (skyW / 15) - 50;
-    const mh = rngMt.between(50, 140);
-    const mw = rngMt.between(200, 400);
-    const baseY = GAME.WORLD_HEIGHT * 0.6;
-    mtGfx.fillTriangle(mx, baseY, mx + mw / 2, baseY - mh, mx + mw, baseY);
-  }
-
-  // Depth stack:
-  //  -10 sky, -5 mountains, -4 terrain graphics, -3 deco sprites,
+  // The camera stays inside the opaque grass tiles. Draw no layers beneath them.
+  //  -4.5 turf, -4 terrain graphics, -3 deco sprites,
   //  -2 entity shadows, 0+ entities & projectiles, HUD at 50+
   const gfx = new StillDrawing(scene.add.graphics().setDepth(-4));
   const W = GAME.WORLD_WIDTH;

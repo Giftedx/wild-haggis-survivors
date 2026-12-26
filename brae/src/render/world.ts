@@ -224,7 +224,10 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
           float off = abs(root.y-uPlay[i].y) / max(slope, 0.16);
           lane = max(lane, hill.w * (1.0-smoothstep(0.75,1.32,off)) * (1.0-smoothstep(0.98,1.28,edge)));
         }
-        size *= 1.0 - 0.94*lane;
+        // A fully trodden lane is bare. A tiny surviving tuft still got
+        // the full shove from the runner and streaked across the arrows.
+        if (lane > .975) return;
+        size *= 1.0 - lane;
         float ca = cos(luck.z*40.0), sa = sin(luck.z*40.0);
         vec3 b = position; b.xz = mat2(ca, -sa, sa, ca) * b.xz;
         b.xz *= mix(1.0, 1.7, heath); b.y *= mix(1.0, 0.72, heath);
@@ -234,7 +237,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         vec2 away = gp - uPlay[0].xz; float ad = length(away), by = uPlay[0].y;
         if (uPair > 0.0) { vec2 a2 = gp - uPlay[1].xz; float d2 = length(a2); if (d2 < ad) { away = a2; ad = d2; by = uPlay[1].y; } }
         float press = (1.0 - smoothstep(0.3, 1.7, ad)) * step(abs(root.y - by), 0.9);
-        b.xz += normalize(away + 1e-3) * press * aTip * 0.5; b.y *= 1.0 - press*0.6;
+        b.xz += normalize(away + 1e-3) * press * aTip * 0.5 * min(size, 1.0); b.y *= 1.0 - press*0.6;
 
         vec3 base = moor.rgb * (1.0 - 0.36 * lane);
         vec3 top = mix(base*1.55 + ${lin(0x2c3616)}, mix(${lin(0x8f6ab4)}, ${lin(0xca91d6)}, luck.z), heath*0.85);
@@ -416,6 +419,9 @@ const BALL = shape(new THREE.IcosahedronGeometry(1, 1));
 const CONE = shape(new THREE.ConeGeometry(1, 1, 3, 1, true));
 const BOX = shape(new THREE.BoxGeometry());
 const FLOWER = shape(new THREE.TetrahedronGeometry(1));
+const TRUNK = shape(new THREE.CylinderGeometry(0.14, 0.3, 1, 6).translate(0, 0.5, 0));
+const POLE = shape(new THREE.CylinderGeometry(0.07, 0.08, 1, 5));
+const BAND = shape(new THREE.CylinderGeometry(0.085, 0.085, 1, 5));
 /** For what is made where it stands. */
 const STILL = new THREE.Matrix4();
 const [here, step] = [new THREE.Matrix4(), new THREE.Matrix4()];
@@ -531,6 +537,32 @@ function skyline(place: Place, stand: (x: number, z: number) => Heap): void {
   }
 }
 
+/** A saltire in six folds. Each panel and both arms of the cross bend
+ * together. The pole and its stones sit in the same batch as the verge. */
+function saltire(heap: Heap, x: number, y: number, z: number, wind: number): void {
+  heap.add(POLE, spot(x, y + 1.55, z, 1, 3.5, 1), 0x593729);
+  heap.add(BAND, spot(x, y + 3.24, z, 1.25, .22, 1.25), 0xe5a04b);
+  heap.add(FLOWER, spot(x, y + 3.48, z, .18, .31, .18, .7), 0xffcb54);
+  for (let i = 0; i < 6; i++) {
+    const u = i / 6, v = (i + 1) / 6;
+    const wave = (t: number) => Math.sin(t * 7.8 + wind) * .19;
+    const a = wave(u) - wave(0), b = wave(v) - wave(0);
+    const w = Math.hypot(.39, b - a);
+    const panel = (up: number, slope: number, thickness: number, color: number): void => {
+      here.makeTranslation(x + (i + .5) * .39, y + 2.52 + up, z + (a + b) / 2)
+        .multiply(step.makeRotationY(-Math.atan2(b - a, .39)))
+        .multiply(step.makeRotationZ(Math.atan2(slope, w)))
+        .multiply(step.makeScale(Math.hypot(w, slope) + .008, thickness, slope ? .055 : .032));
+      heap.add(BOX, here, color);
+    };
+    panel(0, 0, 1.34, i < 3 ? 0x195aa9 : 0x174f9e);
+    for (const sign of [-1, 1]) panel((i - 2.5) * .21 * sign, .21 * sign, .18, 0xfffaed);
+  }
+  for (let j = 0; j < 3; j++) {
+    heap.rock(BALL, .62 - j * .13, j + 7, .48, spot(x, y + j * .29 + .12, z, 1, 1, 1, j * 1.4), 0x66585c, 0xaea57b);
+  }
+}
+
 function standing(place: Place): THREE.Group {
   const g = terrain(place);
   const { winter: snow, tidal } = place;
@@ -553,11 +585,18 @@ function standing(place: Place): THREE.Group {
     } else if (o.kind === 'pine') {
       const h = 6.5 + ((i * 7) % 5) * 0.7;
       const lean = ((i * 13) % 7) / 7 - 0.4;
-      heap.add(shape(new THREE.CylinderGeometry(0.14, 0.3, h, 6).translate(0, h / 2, 0)), spot(o.x, y - 0.2, o.z, 1, 1, 1, 0, lean * 0.12), snow ? 0xb88468 : 0xa8653f);
+      const bark = snow ? 0xb88468 : 0xa8653f;
+      heap.add(TRUNK, spot(o.x, y - 0.2, o.z, 1, h, 1, 0, lean * 0.12), bark);
       for (let k = 0; k < 6; k++) {
         const a = k * 2.4 + i;
         const rr = 1.55 - k * 0.16;
         const [x, up, z] = [o.x + Math.cos(a) * 0.95 - lean * h * 0.1, y + h * (0.6 + k * 0.09), o.z + Math.sin(a) * 0.95];
+        // The top boughs used to float clear of the leaning trunk.
+        const rise = .65 + k * .1;
+        const rootX = o.x - Math.tan(lean * .12) * (up - rise - y + .2);
+        const dx = x - rootX, dz = z - o.z;
+        heap.add(CONE, spike(rootX, up - rise, o.z, -Math.atan2(dz, dx),
+          Math.atan2(rise, Math.hypot(dx, dz)), 0, .19, Math.hypot(dx, dz, rise) * 1.15), bark);
         // Needles, in bunches, all round the edge of each layer.
         for (let n = 0; n < 16; n++) {
           heap.add(CONE, spike(x, up + 0.1, z, n * 2.4 + k, 0.15 + (n % 4) * 0.28, rr * 0.55, rr * 0.13, rr * 0.75, 0.62), snow ? (n % 3 ? 0x6f9088 : 0xf0f5fa) : n % 3 ? 0x56803f : 0x86a052);
@@ -569,10 +608,27 @@ function standing(place: Place): THREE.Group {
   const post = (x: number, z: number, h: number, c: number, top: number): void => {
     const heap = stand(x, z);
     const y = g.height(x, z);
-    heap.add(shape(new THREE.CylinderGeometry(0.07, 0.08, h, 5).translate(x, y + h / 2, z)), STILL, c);
-    heap.add(shape(new THREE.CylinderGeometry(0.085, 0.085, h * 0.24, 5).translate(x, y + h * 0.8, z)), STILL, top);
+    heap.add(POLE, spot(x, y + h / 2, z, 1, h, 1), c);
+    heap.add(BAND, spot(x, y + h * .8, z, 1, h * .24, 1), top);
   };
   const clear = (x: number, z: number, r: number): boolean => Math.hypot(x, z) < WORLD_R - 3 && !place.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r);
+  if (place.id === 'brae') {
+    // The old drove road at the foot of the Wee Brae. The gap between
+    // the two broken dykes leaves the approach and its arrows open.
+    for (const [x, z, a] of [[-12.6, 2.1, .2], [7.4, 4.7, -.2], [-28, -.25, .06], [39.5, -5, -.16]] as const) {
+      const heap = stand(x, z);
+      saltire(heap, x, g.height(x, z), z, x);
+      for (let j = -3; j <= 4; j++) {
+        if (!j) continue;
+        const px = x + j * .96, pz = z + j * a;
+        const base = g.height(px, pz);
+        const h = .54 + .11 * Math.sin(j + x);
+        heap.cap(BOX, spot(px, base + .15, pz, .95, h, .69, -a, .08 * Math.sin(j)), 0x796b63, 0xa99e7c);
+        if (j === -3 || j === 4) continue;
+        heap.rock(BALL, .49, j + 4, .51, spot(px + .17, base + h, pz, 1.18, 1, .76, -a), 0x978c82, 0x87944f, .42);
+      }
+    }
+  }
   // Snow poles up here, so the plough can find the road. Down there, a diamond for every passing place.
   verge(place, snow ? 9 : 23, snow ? 0.7 : 1).forEach((v, i) => {
     if (!clear(v.x, v.z, 1)) return;
