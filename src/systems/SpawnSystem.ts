@@ -750,14 +750,17 @@ export class SpawnSystem {
     const propTexture = bossPropTextureKey(bossKey);
     const prop = propTexture && this.scene.textures.exists(propTexture)
       ? this.scene.add.image(
-        Math.max(x + 44, cx - Math.min(width * 0.32, 220)),
+        x + 40,
         cy,
         propTexture,
       ).setScrollFactor(0).setDepth(151).setAlpha(0).setScale(1.15 * settings.uiScale)
       : null;
+    const room = Math.max(100, width - (prop ? 160 : 32));
     const label = this.scene.add.text(cx, cy, text, {
       fontFamily: GAME_FONT,
       fontSize: `${scaledFontPx}px`,
+      align: 'center',
+      wordWrap: { width: Math.max(room, 540) },
       color: labelColor,
       fontStyle: 'bold',
       stroke: '#000',
@@ -777,10 +780,13 @@ export class SpawnSystem {
     this.scene.tweens.add({
       targets: bg, alpha: 0.8, duration: 150,
     });
-    // Text scales from large to normal (impact feel)
-    label.setScale(1.3);
+    // Keep even the entrance inside the zoomed camera. Long translations
+    // can wrap to a second line before we fit them to the 80px banner.
+    const fit = Math.min(room / label.width, 72 / label.height);
+    const scale = Math.min(1, fit);
+    label.setScale(Math.min(scale * 1.3, fit));
     this.scene.tweens.add({
-      targets: label, alpha: 1, scale: 1, duration: 250, ease: 'Back.easeOut',
+      targets: label, alpha: 1, scale, duration: 250, ease: 'Back.easeOut',
     });
     if (prop) {
       prop.setScale(1.4 * settings.uiScale);

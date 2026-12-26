@@ -62,6 +62,8 @@ describe('SpawnSystem boss warning layout', () => {
         text: (x: number, y: number, text: string) => {
           texts.push({ x, y, text });
           return {
+            width: 1480,
+            height: 44,
             setOrigin() { return this; },
             setScrollFactor() { return this; },
             setDepth() { return this; },
@@ -97,6 +99,8 @@ describe('SpawnSystem boss warning layout', () => {
     expect(rectangles[0]).toEqual({ x: 640, y: 360, width: 1024, height: 576 }); // vignette
     expect(rectangles[1]).toEqual({ x: 640, y: 360, width: 1024, height: 80 });  // banner
     expect(texts[0]).toEqual({ x: 640, y: 360, text: 'Incoming menace' });
+    const entrance = scene.tweens.add.mock.calls.find(([t]: [{ scale?: number }]) => t.scale !== undefined);
+    expect(entrance[0].scale * 1480).toBeLessThanOrEqual(1024 - 32);
   });
 
   it('scales boss warning font by uiScale and swaps palette for high contrast', async () => {
