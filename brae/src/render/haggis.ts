@@ -132,14 +132,20 @@ export class HaggisModel {
       this.legs.push({ pivot, phase });
     }
     const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x555048 });
-    const black = new THREE.MeshBasicMaterial({ color: 0x120c0a });
+    // A dark limbal ring and a warmer iris catch the light under his bunnet.
+    const pupil = mergeGeometries([
+      paintedGeometry(new THREE.SphereGeometry(0.179, 16, 12), 0x160f18),
+      paintedGeometry(new THREE.SphereGeometry(0.158, 16, 10).translate(0, 0, 0.037), 0x8b4820),
+      paintedGeometry(new THREE.SphereGeometry(0.12, 16, 10).translate(0, 0.014, 0.093), 0x110d16),
+    ])!;
+    const eye = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x110d15 });
     const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (const s of [-1, 1]) {
       const e = new THREE.Group();
       e.position.set(s * 0.31, 0.5 * tall, 0.64 * deep);
       add(new THREE.SphereGeometry(0.31, 16, 12), white, 0, 0, 0, e);
-      add(new THREE.SphereGeometry(0.17, 12, 10), black, -s * 0.03, 0.08, 0.2, e).castShadow = false;
-      add(new THREE.SphereGeometry(0.06, 6, 6), glint, 0.06, 0.21, 0.31, e).castShadow = false;
+      add(pupil, eye, -s * 0.03, 0.08, 0.2, e).castShadow = false;
+      add(new THREE.SphereGeometry(0.049, 8, 6), glint, 0.045 - s * 0.03, 0.18, 0.371, e).castShadow = false;
       const lid = add(new THREE.SphereGeometry(0.33, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(look.lid), 0, 0, 0, e);
       lid.castShadow = false;
       this.lids.push(lid);
@@ -154,7 +160,18 @@ export class HaggisModel {
     const hat = new THREE.Group();
     hat.position.set(-0.04 * side, 0.72 * tall, 0.06);
     hat.rotation.set(-0.2, 0, 0.2 * side);
-    solid([[new THREE.CylinderGeometry(0.44, 0.38, 0.12, 18), look.band], [new THREE.SphereGeometry(0.56, 18, 10).scale(1, 0.34, 1).translate(0.03, 0.12, 0), look.hat]], 0, 0, 0, hat);
+    // Bound edge and two staggered rows of dicing, sewn into the same mesh.
+    const bonnet: [THREE.BufferGeometry, number][] = [
+      [new THREE.CylinderGeometry(0.48, 0.45, 0.15, 28), look.band],
+      [new THREE.SphereGeometry(0.56, 28, 12).scale(1, 0.34, 1).translate(0.03, 0.16, 0), look.hat],
+      [new THREE.TorusGeometry(0.55, 0.016, 5, 28).rotateX(Math.PI / 2).translate(0.03, 0.14, 0), 0x131c39],
+    ];
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16;
+      const up = i % 2;
+      bonnet.push([new THREE.BoxGeometry(0.09, 0.072, 0.02).translate(0, up ? 0.037 : -0.037, up ? 0.476 : 0.462).rotateY(a), i % 4 < 2 ? FLASH : 0x101b38]);
+    }
+    solid(bonnet, 0, 0, 0, hat);
     add(new THREE.SphereGeometry(0.15, 10, 8), gold ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc030).multiplyScalar(1.5) }) : new THREE.MeshLambertMaterial({ color: 0xe8283f, emissive: 0x5a0a14 }), 0.03, 0.34, 0, hat);
     if (feather) {
       const quill = new THREE.Group();
@@ -235,8 +252,11 @@ export class HaggisModel {
           float inside = mix(0.78, 0.3, vS) - length(f);
           diffuseColor.a = vS > 0.02 ? clamp(inside/max(fwidth(inside), 1e-4) + 0.5, 0.0, 1.0) : 1.0;
           if (vS > 0.02 && strand < vS*0.8 || diffuseColor.a == 0.0) discard;
-          float patchy = 0.5 + 0.5*sin(vP.x*5.0 + sin(vP.z*4.0)*2.0);
-          vec3 root = uRoot, tip = mix(uTip, uTip2, patchy*0.6 + strand*0.4);
+          float patchy = 0.5 + 0.5*sin(vP.x*8.0 + sin(vP.z*6.0 + vP.y*4.0)*1.7);
+          vec3 root = uRoot, tip = mix(uTip, uTip2, patchy*0.65 + strand*0.35);
+          // Short dark guard hairs and a cream saddle break up the coat.
+          tip *= 0.74 + 0.49*strand;
+          tip = mix(tip, ${lin(0xffdda2)}, 0.24*smoothstep(0.35, 0.65, vP.y)*patchy);
           // Paler underneath and round the face, the way most small beasts are.
           tip = mix(tip, uTip2*1.12, 0.6*max(smoothstep(0.0, -0.5, vP.y), smoothstep(0.72, 0.95, vP.z)));
           diffuseColor.rgb = mix(root, tip, pow(vS, 0.62)) * (0.86 + 0.3*strand);`)

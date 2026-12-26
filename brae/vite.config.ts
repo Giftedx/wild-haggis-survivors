@@ -66,7 +66,10 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     chunkSizeWarningLimit: 900,
     outDir: mode === 'page' ? 'dist-page' : 'dist',
-    ...(mode === 'page' ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const, rolldownOptions: { output: { codeSplitting: false } } } : {}),
+    ...(mode === 'page'
+      ? { assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false as const, rolldownOptions: { output: { codeSplitting: false } } }
+      // Keep Three's URL stable across edits to the game.
+      : { rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } } } }),
   },
   plugins: mode === 'page' ? [onePage()] : [strict(), offline()],
 }));

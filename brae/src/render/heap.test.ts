@@ -12,6 +12,18 @@ const close = (a: ArrayLike<number>, b: ArrayLike<number>): void => {
 };
 
 describe('a heap of shapes', () => {
+  it('keeps the first shape when a sparse stand needs room to grow', () => {
+    const stand = new Heap(1);
+    const whole = new Heap();
+    for (const heap of [stand, whole]) {
+      heap.add(BOX, at(1, 2, 3), 0xffffff);
+      heap.add(BOX, at(-4, 0, 9), 0x336699);
+    }
+    const got = stand.geometry();
+    const want = whole.geometry();
+    for (const key of ['position', 'normal', 'color']) expect(got.getAttribute(key).array).toEqual(want.getAttribute(key).array);
+  });
+
   it('puts each shape where three.js would put it', () => {
     const heap = new Heap();
     heap.add(BOX, at(1, 2, 3), 0xffffff);

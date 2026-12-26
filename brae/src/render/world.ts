@@ -40,7 +40,7 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
     const z = p.getZ(i);
     // Break the distant skyline into crags. Keep every playable height
     // and the approaches to the gates on the simulation's exact grid.
-    const edge = Math.max(0, Math.min(1, (Math.hypot(x, z) - WORLD_R - 8) / 26));
+    const edge = Math.max(0, Math.min(1, (Math.sqrt(x * x + z * z) - WORLD_R - 8) / 26));
     const ridge = edge > 0 ? 3.5 * Math.sin(x * 0.21 + z * 0.33)
       + 1.6 * Math.sin(z * 0.47 - x * 0.63) + 0.6 * Math.sin(x * 1.9 + z * 1.4) : 0;
     p.setY(i, g.height(x, z) + ridge * edge * edge);
@@ -243,7 +243,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         light += directionalLights[0].color * sun * overcast(gp);
         #if NUM_POINT_LIGHTS > 0
           for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
-            if (pointLights[i].color.r <= 0.0) continue;
+            if (pointLights[i].color == vec3(0.0)) continue;
             vec3 to = pointLights[i].position - mv.xyz;
             float far = length(to), cut = pointLights[i].distance;
             float fall = 1.0 / max(pow(far, pointLights[i].decay), 0.01);
@@ -274,7 +274,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
 function water(place: Place): THREE.Mesh {
   const { loch, tidal } = place;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...shared, uSky: { value: new THREE.Color() }, uSunny: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFar: { value: new THREE.Vector2(40, 125) }, uHeight: { value: heightTexture(place) }, uMoor: { value: null }, uCloudy: { value: cloudy } },
+    uniforms: { ...shared, uSky: { value: new THREE.Color() }, uSunny: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFar: { value: new THREE.Vector2(40, 125) }, uHeight: { value: heightTexture(place) }, uCloudy: { value: cloudy } },
     transparent: true,
     vertexShader: 'varying vec3 vW; varying float vD; void main(){ vW = (modelMatrix*vec4(position,1.0)).xyz; vec4 mv = viewMatrix*vec4(vW,1.0); vD = -mv.z; gl_Position = projectionMatrix*mv; }',
     fragmentShader: /* glsl */ `
@@ -310,8 +310,10 @@ function water(place: Place): THREE.Mesh {
         float a = cloudy(p*0.8 + vec2(uTime*0.42, uTime*0.16)), b = cloudy(p*1.15 - vec2(uTime*0.25, uTime*0.36) + 7.0);
         float swell = a + b - 1.0;
         float body = smoothstep(0.0, 1.5, deep);
-        vec3 c = mix(${lin(0x5aa89c)}, ${lin(0x14445a)}, body) * (0.35 + 0.65*dot(uSunny, vec3(0.33)));
-        c = mix(c, uSky, 0.16 + 0.12*body + swell*0.2);
+        vec3 c = mix(${lin(0x4eb9ad)}, ${lin(0x0b364d)}, body) * (0.35 + 0.65*dot(uSunny, vec3(0.33)));
+        vec3 eye = normalize(cameraPosition - vW);
+        float fresnel = pow(1.0 - clamp(eye.y, 0.0, 1.0), 3.0);
+        c = mix(c, uSky, clamp(0.08 + fresnel*0.78 + swell*0.13, 0.0, 1.0));
         // Fine bright threads where the two are level, broken up so they twinkle.
         float glint = smoothstep(0.05, 0.0, abs(a - b)) * smoothstep(0.46, 0.66, cloudy(p*vec2(1.3, 2.9) + vec2(uTime*0.5, 0.0)));
         // And where the light catches the chop, a scatter of sparks.
@@ -324,7 +326,7 @@ function water(place: Place): THREE.Mesh {
         // Foam: a lacy line at the edge, and another on its way in.
         float reach = out1*0.17 + swell*0.32;
         float lace = cloudy(p*3.1 + vec2(0.0, uTime*0.2));
-        float foam = smoothstep(0.17, 0.03, reach) * smoothstep(0.32, 0.56, lace + 0.12);
+        float foam = (1.0 - smoothstep(0.02, 0.13, reach)) * smoothstep(0.35, 0.62, lace + 0.05);
         float come = fract(deep*1.5 + uTime*0.16 + a*0.35);
         foam += smoothstep(0.86, 0.97, come) * smoothstep(1.0, 0.985, come) * smoothstep(0.75, 0.1, deep) * smoothstep(3.2, 1.2, out1) * smoothstep(0.42, 0.62, lace) * 0.7;
         float d = length(p - uPlay[0].xz);
@@ -354,11 +356,12 @@ function sky(): THREE.Mesh {
     depthWrite: false,
     uniforms: {
       uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3() },
-      uSunC: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: shared.uTime,
+      uSunC: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: shared.uTime, uCloudy: { value: cloudy },
     },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */ `
       varying vec3 vD; uniform vec3 uTop, uLow, uSun, uSunC; uniform float uNight, uTime;
+      uniform sampler2D uCloudy;
       ${NOISE}
       void main(){
         vec3 d = normalize(vD); float h = max(d.y, 0.0);
@@ -366,8 +369,15 @@ function sky(): THREE.Mesh {
         float s = max(dot(d, normalize(uSun)), 0.0);
         c += uSunC * (pow(s, 6.0)*0.35 + pow(s, 60.0)*0.6 + smoothstep(0.9988, 0.9993, s)*3.0);
         vec2 q = d.xz/(h + 0.12);
-        float cl = fbm(q*vec2(0.7, 1.6) + uTime*0.008);
-        c = mix(c, uLow*1.25 + uSunC*0.18, smoothstep(0.5, 0.8, cl)*0.55*smoothstep(0.02, 0.2, h));
+        // Long banks of cloud with a cool belly and a sunlit lip.
+        vec2 sky = q*vec2(0.082, 0.21) + uTime*0.0009;
+        float veil = texture2D(uCloudy, sky*2.7).r;
+        float cl = texture2D(uCloudy, sky).r + (veil - 0.5)*0.28;
+        float shade = smoothstep(0.48, 0.67, cl);
+        float edge = smoothstep(0.39, 0.53, cl) * (1.0 - shade);
+        float openSky = smoothstep(0.015, 0.14, h);
+        c = mix(c, uTop*0.86 + uLow*0.12, shade*openSky*0.58);
+        c += (uLow*0.18 + uSunC*(0.14 + s*s*0.28))*edge*openSky*(1.0 - min(uNight, 1.0));
         float st = step(0.9965, hash21(floor(q*70.0))) * smoothstep(0.1, 0.5, h);
         c += st * uNight * 0.9;
         float au = fbm(vec2(q.x*0.9 + sin(q.y*0.6 + uTime*0.06), uTime*0.05));
@@ -437,11 +447,87 @@ function bracken(heap: Heap, x: number, y: number, z: number, r: number, seed: n
   }
 }
 
-function standing(place: Place): THREE.Mesh {
+/** Flower heads with a dark burr, pale tips and jagged leaves. */
+function thistle(heap: Heap, x: number, y: number, z: number, h: number, seed: number): void {
+  heap.add(BOX, spot(x, y + h * 0.5, z, 0.035, h, 0.035), 0x46704f);
+  for (let i = 0; i < 5; i++) {
+    const a = seed + i * 2.4;
+    heap.add(CONE, spike(x, y + h * (0.18 + i * 0.09), z, a, 0.5, 0, 0.105, 0.44), i % 2 ? 0x669865 : 0x41774e);
+    heap.add(CONE, spike(x, y + h, z, a, 1.06, 0.07, 0.08, 0.22), i % 2 ? 0xee98dd : 0xc462cb);
+  }
+  heap.cap(FLOWER, spot(x, y + h, z, 0.19, 0.25, 0.19, seed), 0x235b42, 0x783697, 0.1);
+}
+
+function skyline(place: Place, stand: (x: number, z: number) => Heap): void {
   const g = terrain(place);
   const { winter: snow, tidal } = place;
-  const heap = new Heap();
+  // Beyond the dyke the forest climbs in separate stands. Leave the
+  // shore open to the sea. Nothing here changes collision or steering.
+  if (!tidal) {
+    const fir = shape(new THREE.ConeGeometry(1, 1, 6));
+    for (let i = 0; i < 720; i++) {
+      const a = i * 2.4;
+      if (Math.sin(a * 9) + Math.cos(a * 21) < -0.35) continue;
+      const distance = WORLD_R + 4 + i % 14;
+      const x = Math.cos(a) * distance;
+      const z = Math.sin(a) * distance;
+      const base = g.height(x, z) - 1.1;
+      const heap = stand(x, z);
+      const h = 4.5 + 3 * Math.sin(a * 3) + (i % 5);
+      heap.add(BOX, spot(x, base + h * 0.28, z, 0.32, h * 0.6, 0.32), 0x4e3531);
+      for (let j = 0; j < 3; j++) {
+        const w = h * (0.24 - 0.044 * j);
+        heap.add(fir, spot(x, base + h * (0.46 + j * 0.16), z, w, h * 0.5, w, a),
+          snow && j === 2 ? 0xd7e4f4 : j === 0 ? 0x152d37 : j === 1 ? 0x214843 : 0x35644e);
+      }
+    }
+  }
+  // The keep sits on the far side of the valley. Round watchtowers,
+  // crenellations, lit slit windows and a red pennant break the skyline.
+  if (!snow && !tidal) {
+    const x = 95, z = 18;
+    const heap = stand(x, z);
+    const base = g.height(x, z);
+    const ashlar = 0x756c72;
+    const tower = shape(new THREE.CylinderGeometry(1, 1.12, 1, 10));
+    const roof = shape(new THREE.ConeGeometry(1, 1, 10));
+    heap.add(BOX, spot(x, base + 3, z, 7.5, 12, 12), ashlar);
+    for (let k = -2; k <= 2; k++) {
+      heap.add(BOX, spot(x - 3.25, base + 9.5, z + k * 2, 1.1, 1.3, 1), ashlar);
+    }
+    for (let i = 0; i < 3; i++) {
+      const tx = x + (i === 2 ? 2.5 : -3.4), tz = z + (i === 2 ? 0 : i === 1 ? 5.4 : -5.4);
+      const height = 11 + i * 2.2;
+      heap.add(tower, spot(tx, base + height / 2 - 2, tz, 2, height + 4, 2), ashlar);
+      heap.add(tower, spot(tx, base + height, tz, 2.2, 0.8, 2.2), 0x988785);
+      heap.add(roof, spot(tx, base + height + 3.2, tz, 2.7, 6, 2.7), 0x2f3856);
+      for (let k = 0; k < 10; k++) {
+        const a = k * Math.PI / 5;
+        heap.add(BOX, spot(tx + Math.cos(a) * 2, base + height - 2, tz + Math.sin(a) * 2, 0.36, 1.5, 0.36), k % 2 ? 0xfcbd57 : 0x282239);
+      }
+      if (i === 2) {
+        heap.add(BOX, spot(tx, base + height + 7, tz, 0.14, 4, 0.14), 0x332539);
+        heap.add(CONE, spike(tx, base + height + 8, tz, 1.5, -0.1, 0, 1, 4), 0xc31c37);
+      }
+    }
+  }
+}
+
+function standing(place: Place): THREE.Group {
+  const g = terrain(place);
+  const { winter: snow, tidal } = place;
+  // Keep whole plants together. Skip distant stands in the camera and
+  // shadow passes instead of drawing the entire moor to see one pine.
+  const stands = new Map<number, Heap>();
+  const stand = (x: number, z: number): Heap => {
+    const id = Math.floor(x / 32) + 16 * Math.floor(z / 32);
+    let heap = stands.get(id);
+    if (!heap) stands.set(id, (heap = new Heap(1 << 12)));
+    return heap;
+  };
+  skyline(place, stand);
   for (const [i, o] of place.obstacles.entries()) {
+    const heap = stand(o.x, o.z);
     const y = g.height(o.x, o.z);
     if (o.kind === 'stone') {
       const h = 3 + (i % 3) * 0.7;
@@ -463,6 +549,7 @@ function standing(place: Place): THREE.Mesh {
     }
   }
   const post = (x: number, z: number, h: number, c: number, top: number): void => {
+    const heap = stand(x, z);
     const y = g.height(x, z);
     heap.add(shape(new THREE.CylinderGeometry(0.07, 0.08, h, 5).translate(x, y + h / 2, z)), STILL, c);
     heap.add(shape(new THREE.CylinderGeometry(0.085, 0.085, h * 0.24, 5).translate(x, y + h * 0.8, z)), STILL, top);
@@ -472,6 +559,7 @@ function standing(place: Place): THREE.Mesh {
   verge(place, snow ? 9 : 23, snow ? 0.7 : 1).forEach((v, i) => {
     if (!clear(v.x, v.z, 1)) return;
     if (snow) return post(v.x, v.z, 2.3, 0xd23a34, 0xf6f4ee);
+    const heap = stand(v.x, v.z);
     post(v.x, v.z, 2, 0xe8e4da, 0x2b2028);
     const yaw = i % 2 ? 0.25 : -0.25;
     const y = g.height(v.x, v.z) + 2.25;
@@ -489,6 +577,40 @@ function standing(place: Place): THREE.Mesh {
       for (const dir of [-1, 1]) panel(0.065, 0.19, 0.11, side * 0.1 + dir * 0.055, side * 0.16, side * dir * 0.7, ink);
     }
   });
+  // Patches of thistles and fallen, moss-capped stones along the old road.
+  if (!snow && !tidal) verge(place, 5.5, 0.85).forEach(({ x, z, a }, i) => {
+    if (!clear(x, z, 1.6)) return;
+    const heap = stand(x, z);
+    const dx = Math.cos(a), dz = Math.sin(a);
+    for (let k = 0; k < 8; k++) {
+      const u = (k - 3.5) * 0.41;
+      const v = 0.42 * Math.sin(k * 1.8 + i);
+      const px = x + u * dx - v * dz, pz = z + u * dz + v * dx;
+      const y = g.height(px, pz);
+      if (k % 3 === 1 || i % 4 === 0) {
+        heap.rock(BALL, 0.21 + 0.11 * Math.sin(k + i), i + k, 0.62, spot(px, y + 0.06, pz, 1.35, 1, 1, -a), 0x726857, 0x9caa53, 0.5);
+      } else thistle(heap, px, y, pz, 0.69 + 0.25 * Math.cos(i + k), k + i);
+    }
+  });
+  // Reeds and flecks of stone follow the height of the loch shore.
+  if (!tidal && !snow) {
+    const { x, z, r } = place.loch;
+    for (let i = 0; i < 126; i++) {
+      const a = i * 2.4;
+      if (Math.cos(a * 7) < -0.3) continue;
+      const d = r * (0.75 + 0.06 * Math.sin(i));
+      const u = x + Math.cos(a) * d, v = z + Math.sin(a) * d / 1.15;
+      const y = g.height(u, v);
+      if (y < WATER_Y - 0.4 || y > WATER_Y + 0.4) continue;
+      const heap = stand(u, v);
+      if (i % 3 === 0) heap.rock(BALL, 0.49, i, 0.7, spot(u, y + 0.05, v, 1.4, 1, 1, a), 0x49515a, 0x85925c);
+      else {
+        for (let k = 0; k < 7; k++) heap.add(CONE, spike(u, y, v, k * 2.4, 1 + k * 0.07, 0, 0.06, 0.78 + 0.06 * k), k % 2 ? 0x729244 : 0x3b6942);
+        heap.add(BOX, spot(u, y + 0.64, v, 0.03, 1.28, 0.03), 0x98b257);
+        heap.add(BOX, spot(u, y + 1.28, v, 0.095, 0.28, 0.095), 0x804527);
+      }
+    }
+  }
   let s = 99;
   const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
   // Whin and bracken in clumps on the low ground, or juniper with snow on it. Soft enough to run through.
@@ -505,6 +627,7 @@ function standing(place: Place): THREE.Mesh {
       const y = g.height(x, z);
       const r = 0.34 + rnd() * 0.4;
       if (y < (tidal ? 1.1 : -0.35) || !clear(x, z, 1.2) || place.tracks.some((t) => t.along.some(([px, pz]) => Math.hypot(px - x, pz - z) < t.wide * 0.8))) continue;
+      const heap = stand(x, z);
       if (snow || whin) bush(heap, x, y, z, r, i * 7 + k, snow);
       else bracken(heap, x, y, z, r * 1.25, i * 7 + k);
     }
@@ -518,6 +641,7 @@ function standing(place: Place): THREE.Mesh {
     const big = rnd();
     const dark = rnd() < 0.5;
     if (y < -1.1) continue;
+    const heap = stand(x, z);
     const r = 0.18 + big ** 3 * 0.75;
     if (tidal && y < 0.9) {
       // On the sand: starfish, driftwood, and rocks with weed on.
@@ -531,9 +655,16 @@ function standing(place: Place): THREE.Mesh {
     }
     heap.rock(BALL, r, i, 0.7, spot(x, y + r * 0.15, z, 1, 1, 1), snow ? (dark ? 0xc0c6d2 : 0xaeb4c2) : dark ? 0x9a958a : 0x878279, snow ? 0xf4f8fc : 0x8a9350, snow ? 0.35 : 0.7);
   }
-  const m = new THREE.Mesh(heap.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  m.castShadow = m.receiveShadow = true;
-  return m;
+  const root = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  for (const heap of stands.values()) {
+    const geo = heap.geometry();
+    if (!geo.attributes.position!.count) continue;
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+  }
+  return root;
 }
 
 /** Where the moor stops. A dry-stone dyke all the way round, with a gate wherever a road or a burn goes through. */
@@ -834,7 +965,7 @@ function snowfall(n: number): THREE.Points {
 }
 
 /** What takes long to work out for a moor. */
-export interface Parts { land: ReturnType<typeof ground>; wall: THREE.Group; things: THREE.Mesh; home: Croft; cairns: Cairn[] }
+export interface Parts { land: ReturnType<typeof ground>; wall: THREE.Group; things: THREE.Group; home: Croft; cairns: Cairn[] }
 export function* moor(place: Place): Generator<void, Parts> {
   yield;
   terrain(place);

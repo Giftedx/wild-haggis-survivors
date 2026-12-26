@@ -22,10 +22,16 @@ const turn = new THREE.Matrix3();
 let lump = new Float32Array(0);
 
 export class Heap {
-  private p = new Float32Array(1 << 15);
-  private n = new Float32Array(1 << 15);
-  private c = new Float32Array(1 << 15);
+  private p: Float32Array;
+  private n: Float32Array;
+  private c: Float32Array;
   private size = 0;
+
+  constructor(capacity = 1 << 15) {
+    this.p = new Float32Array(capacity);
+    this.n = new Float32Array(capacity);
+    this.c = new Float32Array(capacity);
+  }
 
   /** Makes room for `more` numbers, and says where they go. */
   private room(more: number): number {
