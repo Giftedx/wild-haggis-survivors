@@ -10,7 +10,7 @@ export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
   const size = GRASS_SIZE;
   const out = new Uint8ClampedArray(size * size * 4);
   const rng = createRNG('moor-grass');
-  const { gold, loch, stone, heather } = PALETTE;
+  const { gold, loch, stone, heather, peat } = PALETTE;
   const dot = (x: number, y: number, color: number, a: number) => {
     // A tussock that crosses the edge continues on the opposite side.
     const i = 4 * (((y + size) % size) * size + (x + size) % size);
@@ -36,6 +36,24 @@ export function moorGrass(): Uint8ClampedArray<ArrayBuffer> {
         const start = x - Math.round(row * 0.6);
         for (let j = -w; j <= w; j++) dot(start + j, y + row, color, a);
       }
+    }
+  }
+  // Heather growing in drifts, with a cooler lee and a lip of sunlight.
+  // Low values keep the pickup gems and enemy outlines distinct.
+  for (let i = 0; i < 24; i++) {
+    const bloom = i % 3 === 0;
+    const x = rng.int(0, size - 1);
+    const y = rng.int(0, size - 1);
+    for (let j = 0; j < 55; j++) {
+      const u = x + rng.int(-33, 33);
+      const v = y - Math.floor((u - x) / 3) + rng.int(-7, 7);
+      const h = rng.int(1, 6);
+      for (let k = 0; k < h; k++) {
+        dot(u, v - k, stone.shadow, 0.39);
+        dot(u + 1, v - k, bloom ? heather.dark : peat.mid, 0.42);
+      }
+      dot(u + 2, v - h, bloom ? heather.bright : gold.warm, 0.46);
+      dot(u + 2, v - h + 1, bloom ? heather.mid : gold.aged, 0.4);
     }
   }
   // Roots, blades bent east, and small clusters of purple flowers.

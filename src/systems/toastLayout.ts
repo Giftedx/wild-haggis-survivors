@@ -5,14 +5,9 @@
  * `src/ui/hudSpots.ts`, because the hints share the lane.
  */
 
-/**
- * P2.6 toast lane consolidation — at most this many toasts are
- * SIMULTANEOUSLY visible. Excess goes through the pending queue.
- * Two slots cover the "level-up + heal" or "biome change + kill
- * combo" double-beat without producing the 4-stack mid-combat
- * cluster the audit flagged.
- */
-export const MAX_VISIBLE_TOASTS = 2;
+/** Two wrapped notices can cover the player's right flank. Let the next
+ * message use the same slot as soon as the current one fades out. */
+export const MAX_VISIBLE_TOASTS = 1;
 /**
  * Hard cap on pending (not-yet-visible) toasts. Flurry overflows
  * past this drop the OLDEST pending entry — late-arriving signals

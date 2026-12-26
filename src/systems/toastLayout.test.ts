@@ -13,6 +13,10 @@ describe('decideEnqueue (P2.6 toast queue policy)', () => {
     expect(decideEnqueue(MAX_VISIBLE_TOASTS - 1, 0).kind).toBe('spawn-now');
   });
 
+  it('keeps the second combat message out of the player approach lane', () => {
+    expect(decideEnqueue(1, 0).kind).toBe('queue');
+  });
+
   it('queues when the visible lane is full and the pending lane has room', () => {
     expect(decideEnqueue(MAX_VISIBLE_TOASTS, 0).kind).toBe('queue');
     expect(decideEnqueue(MAX_VISIBLE_TOASTS, MAX_PENDING_TOASTS - 1).kind).toBe('queue');
