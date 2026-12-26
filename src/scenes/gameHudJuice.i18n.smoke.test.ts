@@ -18,6 +18,7 @@ describe('in-run HUD / game / juice i18n smoke', () => {
   it('resolves TutorialSystem overlay + drift banner copy', () => {
     assertResolves('tutorial.move');
     assertResolves('tutorial.gem');
+    assertResolves('tutorial.continue');
     assertResolves('tutorial.drift');
     assertResolves('tutorial.elite_affix_first', { name: 'Swift' });
     assertResolves('tutorial.moor_moment_first');

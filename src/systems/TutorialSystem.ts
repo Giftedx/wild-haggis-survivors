@@ -36,6 +36,7 @@ export class TutorialSystem {
   private readonly metaSave: SaveManager;
   private overlay: Phaser.GameObjects.Rectangle | null = null;
   private bodyText: Phaser.GameObjects.Text | null = null;
+  private prompt: Phaser.GameObjects.Text | null = null;
   private highlight: Phaser.GameObjects.Arc | null = null;
   private gemHandler?: (gx: number, gy: number, value: number) => void;
   private keyDownHandler?: (e: KeyboardEvent) => void;
@@ -591,6 +592,8 @@ export class TutorialSystem {
     this.overlay = null;
     this.bodyText?.destroy();
     this.bodyText = null;
+    this.prompt?.destroy();
+    this.prompt = null;
   }
 
   private clearVisuals(): void {
@@ -657,28 +660,41 @@ export class TutorialSystem {
     this.scene.getTimeManager().request(token, { pausePhysics: true, timeScale: 0 });
 
     const { x, y, width, height } = this.getUiViewport();
-    const pad = 28;
+    const panel = Math.min(520, width - 28);
     this.inputBlocker = this.scene.add
       .rectangle(x + width / 2, y + height / 2, width, height, 0x000000, 0)
       .setScrollFactor(0)
       .setDepth(599)
       .setInteractive();
-    this.overlay = this.scene.add
-      .rectangle(x + width / 2, y + height / 2, width - pad * 2, 120, 0x0a1020, 0.94)
-      .setStrokeStyle(2, 0x5a7ab8, 1)
-      .setScrollFactor(0)
-      .setDepth(600);
     this.bodyText = this.scene.add
-      .text(x + width / 2, y + height / 2, message, {
+      .text(x + width / 2, y + height / 2 - 16, message, {
         fontFamily: GAME_FONT,
         fontSize: '15px',
         color: '#e8eef8',
         align: 'center',
-        wordWrap: { width: width - pad * 4 },
+        wordWrap: { width: panel - 30 },
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(601);
+
+    const bottom = this.bodyText.height / 2;
+    this.prompt = this.scene.add
+      .text(x + width / 2, y + height / 2 + bottom + 9, t('tutorial.continue'), {
+        fontFamily: GAME_FONT,
+        fontSize: '14px',
+        color: COLORS_CSS.WHISKY_GOLD,
+        align: 'center',
+        wordWrap: { width: panel - 16 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(601);
+    this.overlay = this.scene.add
+      .rectangle(x + width / 2, y + height / 2, panel, this.bodyText.height + 64, 0x191326, 0.96)
+      .setStrokeStyle(2, 0xd9a555, 1)
+      .setScrollFactor(0)
+      .setDepth(600);
 
     let finished = false;
     const finish = () => {

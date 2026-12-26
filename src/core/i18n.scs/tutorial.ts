@@ -1,4 +1,5 @@
 export const tutorial = {
+  continue: 'Tap or press Enter tae carry on',
   move: 'WASD or stick tae roam — wapens fire theirsels. SPACE: a cheeky dash through trouble (an through beasties).',
   gem: 'Gather gems tae level. Max a wapen plus its paired curio, then pop a kist fer a legendary glow-up.',
   drift: 'Yer wee haggis drifts clockwise — crooked legs! Lean intae it.',
