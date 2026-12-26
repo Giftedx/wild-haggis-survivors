@@ -24,6 +24,7 @@ import type { RelicDef } from '../data/relics';
 import { onViewportResize } from './onViewportResize';
 import { fitDialog } from './smallScreen';
 import { getCameraViewport } from './cameraViewport';
+import { createDomFocusLayer, type DomFocusAction } from './domFocusLayer';
 
 /**
  * Resolve an i18n key to a display string with a pretty-printed
@@ -177,6 +178,8 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     particleColour: number;
   };
   const heldChrome: (HeldCardChrome | null)[] = [null, null, null];
+  const actions: DomFocusAction[] = [];
+  const borders: Phaser.GameObjects.Rectangle[] = [];
   let pendingIdx: -1 | 0 | 1 | 2 = -1;
   let pendingX: Phaser.GameObjects.Text | null = null;
   const discardLabel = resolveModalString('ui.relics.sporran_full.discard', 'Let this go');
@@ -306,14 +309,22 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
         isIncoming ? COLORS.WHISKY_GOLD : def.particleColour,
       );
     });
-    bg.on('pointerdown', () => {
+    const activate = () => {
       if (isIncoming) {
         doReject();
       } else if (pendingIdx === i) {
         doReplace(i as 0 | 1 | 2);
       } else {
         setPending(i as 0 | 1 | 2);
+        focus.setStatus(`${name.text}. ${confirmLabel}`);
       }
+    };
+    bg.on('pointerdown', activate);
+    borders.push(bg);
+    actions.push({
+      id: isIncoming ? 'relic-skip' : `relic-discard-${i}`,
+      label: [name.text, effect.text, label.text].join('. '),
+      onActivate: activate,
     });
 
     if (!isIncoming) {
@@ -326,9 +337,32 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
 
   fitDialog(objects.slice(1), cam);
 
+  // The same two-step confirmation applies to mouse and keyboard. Focus
+  // the new relic first so an Enter held across prompts cannot discard one.
+  const focus = createDomFocusLayer({
+    id: 'whs-relic-pickup',
+    role: 'dialog',
+    label: title.text,
+    description: hint.text,
+    actions,
+    initialFocusIndex: 3,
+    onFocusIndexChange: index => {
+      borders.forEach((bg, i) => {
+        if (i === pendingIdx) return;
+        const color = i === 3 ? COLORS.WHISKY_GOLD : cards[i].particleColour;
+        bg.setStrokeStyle(index === i || i === 3 ? 3 : 2, index === i ? 0xffffff : color);
+      });
+    },
+  });
+  focus.root?.addEventListener('keydown', event => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+  });
+  focus.root?.querySelector<HTMLButtonElement>('[data-focus-id="relic-skip"]')?.focus();
+
   // Escape key also cancels.
   const escKey = scene.input.keyboard?.addKey('ESC');
-  escKey?.once('down', () => doReject());
+  escKey?.once('down', doReject);
+  scene.events.once('shutdown', close);
 
   let closed = false;
   let rebuilt: RelicPickupPromptHandle | null = null;
@@ -341,7 +375,9 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     if (closed) return;
     closed = true;
     stopWatchingSize();
-    escKey?.removeAllListeners();
+    scene.events.off('shutdown', close);
+    escKey?.off('down', doReject);
+    focus.destroy();
     for (const o of objects) {
       if (o) o.destroy();
     }

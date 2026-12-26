@@ -140,6 +140,7 @@ export const NOTE_GAP_PX = 8;
 export interface Note {
   y: number;
   readonly height: number;
+  visible?: boolean;
   /** Phaser sets this to false on a destroyed object. */
   readonly active?: boolean;
 }
@@ -159,6 +160,19 @@ export function noteY(top: number, height: number, live: readonly Pick<Note, 'y'
 }
 
 const lanes = new WeakMap<object, Note[]>();
+const hidden = new WeakMap<object, Set<Note>>();
+
+/** Pausing also freezes a toast's slide and fade. Keep it for after the
+ * tutorial, including notes that arrive in the frame the prompt opened. */
+export function hideNotes(scene: object): () => void {
+  const held = new Set(liveNotes(scene).filter(note => note.visible));
+  hidden.set(scene, held);
+  for (const note of held) note.visible = false;
+  return () => {
+    hidden.delete(scene);
+    for (const note of held) if (note.active !== false) note.visible = true;
+  };
+}
 
 function liveNotes(scene: object): Note[] {
   return (lanes.get(scene) ?? []).filter((note) => note.active !== false);
@@ -169,6 +183,11 @@ export function placeNote(scene: Phaser.Scene, note: Note, view: HudView): void 
   const live = liveNotes(scene).filter((other) => other !== note);
   note.y = noteY(readHudSpots(scene, view).notesTop, note.height, live);
   lanes.set(scene, [...live, note]);
+  const held = hidden.get(scene);
+  if (held && note.visible) {
+    held.add(note);
+    note.visible = false;
+  }
 }
 
 /** Font size and wrap of a note or hint: smaller, and off the haggis, on a phone. */

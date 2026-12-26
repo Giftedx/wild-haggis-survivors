@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dashLabelSpot,
+  hideNotes,
   hudShape,
   minimapBox,
   NOTE_GAP_PX,
@@ -134,6 +135,21 @@ describe('placeNote', () => {
     placeNote({} as never, one, view);
     placeNote({} as never, two, view);
     expect(two.y).toBe(one.y);
+  });
+
+  it('holds notes behind a tutorial, including arrivals while paused, then restores live ones only', () => {
+    const scene = {} as never;
+    const first = { ...note(32), visible: true };
+    const gone = { ...note(32), visible: true };
+    const off = { ...note(32), visible: false };
+    const late = { ...note(32), visible: true };
+    for (const n of [first, gone, off]) placeNote(scene, n, view);
+    const resume = hideNotes(scene);
+    placeNote(scene, late, view);
+    expect([first, gone, off, late].map(n => n.visible)).toEqual([false, false, false, false]);
+    gone.active = false;
+    resume();
+    expect([first, gone, off, late].map(n => n.visible)).toEqual([true, false, false, true]);
   });
 });
 

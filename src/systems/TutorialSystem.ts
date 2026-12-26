@@ -5,7 +5,7 @@ import { globalEventBus } from '../core/GlobalEventBus';
 import { SaveManager } from '../core/SaveManager';
 import { t } from '../core/i18n';
 import { getCameraViewport } from '../ui/cameraViewport';
-import { noteStyle, placeNote } from '../ui/hudSpots';
+import { hideNotes, noteStyle, placeNote } from '../ui/hudSpots';
 import type { EliteAffixId } from '../data/eliteAffixes';
 import {
   TUTORIAL_TIP_CEILIDH_CHAIN,
@@ -41,6 +41,7 @@ export class TutorialSystem {
   private gemHandler?: (gx: number, gy: number, value: number) => void;
   private keyDownHandler?: (e: KeyboardEvent) => void;
   private finishHandler?: () => void;
+  private restoreNotes?: () => void;
 
   // Drift tutorial state
   private driftBanner: Phaser.GameObjects.Text | null = null;
@@ -586,6 +587,8 @@ export class TutorialSystem {
   }
 
   private clearModal(): void {
+    this.restoreNotes?.();
+    this.restoreNotes = undefined;
     this.inputBlocker?.destroy();
     this.inputBlocker = null;
     this.overlay?.destroy();
@@ -658,11 +661,12 @@ export class TutorialSystem {
       this.finishHandler = undefined;
     }
     this.scene.getTimeManager().request(token, { pausePhysics: true, timeScale: 0 });
+    this.restoreNotes = hideNotes(this.scene);
 
     const { x, y, width, height } = this.getUiViewport();
     const panel = Math.min(520, width - 28);
     this.inputBlocker = this.scene.add
-      .rectangle(x + width / 2, y + height / 2, width, height, 0x000000, 0)
+      .rectangle(x + width / 2, y + height / 2, width, height, 0x100d1e, 0.28)
       .setScrollFactor(0)
       .setDepth(599)
       .setInteractive();
@@ -700,6 +704,10 @@ export class TutorialSystem {
     const finish = () => {
       if (finished) return;
       finished = true;
+      if (this.finishHandler) {
+        this.scene.input.off('pointerdown', this.finishHandler);
+        this.finishHandler = undefined;
+      }
       this.detachKeyHandler();
       this.scene.getTimeManager().release(token);
       this.clearModal();
