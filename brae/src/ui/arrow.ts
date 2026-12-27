@@ -3,7 +3,7 @@
 type Box = { left: number; right: number; top: number; bottom: number };
 
 /** Half the arrow and a bit: how near its middle may come to anything. */
-const KEEP = 46;
+const KEEP = 56;
 /** The haggis is in the middle, and this is all he asks for. */
 const HIM = 88;
 

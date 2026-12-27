@@ -102,6 +102,7 @@ export class Ui {
   /** Parts of the screen the arrow keeps off. */
   private busy: DOMRect[] = [];
   private looked = -9;
+  private viewKey = '';
   private readonly layer = el('div');
   private readonly p: Record<string, HTMLElement> = {};
   private readonly was = new Map<string, string>();
@@ -386,8 +387,10 @@ export class Ui {
       const icon = mark.hill ? CAIRN : sim.boss ? BOSS_ICONS[sim.boss.kind] : STAR;
       if (this.was.get('icon') !== icon) { this.was.set('icon', icon); this.p.arrow!.innerHTML = icon; }
       const a = Math.atan2(-mark.y * innerHeight, mark.x * innerWidth);
-      if (time - this.looked > 1 || time < this.looked) {
+      const viewKey = `${innerWidth}x${innerHeight}`;
+      if (time - this.looked > 1 || time < this.looked || this.viewKey !== viewKey) {
         this.looked = time;
+        this.viewKey = viewKey;
         this.busy = [...this.hud.querySelectorAll('.vital, .corner, .stride, .reel, .leap, .clock, .boss, .say.on > span')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       }
       const at = arrowSpot(a, innerWidth, innerHeight, this.busy);
