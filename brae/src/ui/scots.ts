@@ -146,7 +146,7 @@ export const SCOTS: Readonly<Record<string, string>> = {
   'Run with the left stick.': 'Rin wi tha left stick.',
   'Drag anywhere to run.': 'Drag onywhaur tae rin.',
   'Run with {keys}.': 'Rin wi {keys}.',
-  'Make for the nearest hill.': 'Mak fer tha nearest hill.',
+  'Climb onto a hill slope and run round it.': 'Sclim up a hill brae an rin roond it.',
   'Make for the light on the hill.': 'Mak fer tha licht on tha hill.',
   'Run down the slope a little. Loops at the top don’t count.': 'Rin doon tha brae a wee bit. Rounds at tha tap dinna coont.',
   'Follow the arrows round. Keep the hill on your {hand}.': 'Follae tha arraes roond. Keep tha hill on yer {hand}.',

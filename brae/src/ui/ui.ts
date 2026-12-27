@@ -112,6 +112,7 @@ export class Ui {
   private told = new Set<string>();
   private kitSeen = '';
   private opened = 0;
+  private settleMs = 380;
   private wrong = 0;
   private crowded = 0;
   private noteLeft = 0;
@@ -422,7 +423,7 @@ export class Ui {
     if (this.hillLesson) {
       const hill = sim.hills[sim.hill];
       const top = hill && onSummit(hill, sim.x, sim.z);
-      this.set('said', 'text', !hill ? say('Make for the nearest hill.') : top ? say('Run down the slope a little. Loops at the top don’t count.') : this.hillLesson);
+      this.set('said', 'text', !hill ? say('Climb onto a hill slope and run round it.') : top ? say('Run down the slope a little. Loops at the top don’t count.') : this.hillLesson);
       if (!hill || top) this.told.delete('hill');
       else this.told.add('hill');
     }
@@ -435,7 +436,7 @@ export class Ui {
       if (sim.time > 0.4) this.tell('two', say('Your short legs are on opposite sides, so you go round opposite ways.'), 4.6);
       if (sim.stats.laps === 0) this.tell('two2', say('Set off round the same hill together. When you meet, that’s once round.'), 5);
       if (Math.min(sim.hp / sim.maxHp, 1) < 0.35) this.tell('share', say('It’s the one lot of health between you. Mind each other.'), 3.6);
-    } else if (sim.time > 0.4) this.tell('move', `${this.pad ? say('Run with the left stick.') : this.touch ? say('Drag anywhere to run.') : say('Run with {keys}.', { keys: moveKeys(this.keys) })} ${this.fresh ? say('Make for the nearest hill.') : say('Make for the light on the hill.')}`, 4.5);
+    } else if (sim.time > 0.4) this.tell('move', `${this.pad ? say('Run with the left stick.') : this.touch ? say('Drag anywhere to run.') : say('Run with {keys}.', { keys: moveKeys(this.keys) })} ${this.fresh ? say('Climb onto a hill slope and run round it.') : say('Make for the light on the hill.')}`, 4.5);
     if (!this.hillLesson && sim.hill >= 0 && sim.stats.laps === 0 && !sim.pal) this.tell('hill', say('Follow the arrows round. Keep the hill on your {hand}.', { hand: sideOf(this.side) }), 4.5);
     if (this.fresh && sim.stride > 0.35 && sim.stats.laps === 0) this.tell('bar', say('That’s your stride building. Get it past the mark and they bounce off you.'), 4.2);
     if (sim.lapAngle > 2.6 && sim.stats.laps === 0 && !sim.pal) this.tell('half', say('Halfway. Once right round lights the cairn.'), 3.2);
@@ -460,8 +461,9 @@ export class Ui {
   get sheet(): Element | null {
     return this.layer.firstElementChild;
   }
-  private open(node: HTMLElement, focus?: HTMLElement, back: (() => void) | null = null): void {
+  private open(node: HTMLElement, focus?: HTMLElement, back: (() => void) | null = null, settleMs = 380): void {
     this.back = back;
+    this.settleMs = settleMs;
     // Nothing behind a sheet can be reached with Tab, or read out.
     this.hud.inert = true;
     const box = node.querySelector('[role=dialog]');
@@ -482,7 +484,7 @@ export class Ui {
   }
   /** Stops a key still held from play picking something by accident. */
   get settled(): boolean {
-    return performance.now() - this.opened > 380;
+    return performance.now() - this.opened > this.settleMs;
   }
   step(by: number): void {
     const all = [...this.layer.querySelectorAll<HTMLElement>('button, input, select, a')];
@@ -847,7 +849,10 @@ export class Ui {
     row.append(bothy('btn plain'));
     box.querySelector('.body')!.append(row);
     veil.append(box);
-    this.open(veil, again);
+    veil.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && !this.settled) e.preventDefault();
+    });
+    this.open(veil, again, null, 1000);
   }
 
   /** Sends your ghost to somebody. */

@@ -136,7 +136,7 @@ export class WildlifeSystem {
         const sprite = safeAddImage(scene, x, y, def.spriteKeyIdle);
         if (!sprite) continue;
         sprite.setScale(def.scale)
-          .setDepth(def.aerial ? 450 : -3 + y / worldH * 0.5);
+          .setDepth(def.aerial ? 40 : -3 + y / worldH * 0.5);
 
         // Aerial creatures render above gameplay layer; no shadow.
         const shadow = def.aerial ? null : safeAddImage(scene, x, y + 8, 'entity_shadow');

@@ -542,8 +542,9 @@ export class PauseMenu {
         [resumeBtn, resumeLabel],
         [referenceRows[0]!], // Navigation belongs with Resume, even when the kit scrolls.
         [sfxText, musicText],
+        ...(passiveText ? [[passiveText]] : []),
         ...buttonRows,
-        ...referenceRows.slice(1).map((text) => [text]),
+        [eliteText],
       ];
       const contentBottom = flowRows(rows, y + 14, tight ? 10 : 6) + 12;
       const spare = y + height - contentBottom;
