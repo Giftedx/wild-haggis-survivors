@@ -89,8 +89,10 @@ export class HUD {
   private scene: Phaser.Scene;
   private elements: Phaser.GameObjects.GameObject[] = [];
 
+  private hpBarFrame!: Phaser.GameObjects.Rectangle;
   private hpBarBg!: Phaser.GameObjects.Rectangle;
   private hpBarFill!: Phaser.GameObjects.Rectangle;
+  private hpBarGloss!: Phaser.GameObjects.Rectangle;
   private hpText!: Phaser.GameObjects.Text;
 
   private xpBarBg!: Phaser.GameObjects.Rectangle;
@@ -118,6 +120,8 @@ export class HUD {
   /** T1 replay — persistent "REPLAY" chip shown during best-effort playback. */
   private replayChipText!: Phaser.GameObjects.Text;
   private killText!: Phaser.GameObjects.Text;
+  private pauseFrame!: Phaser.GameObjects.Rectangle;
+  private pauseBg!: Phaser.GameObjects.Rectangle;
   private pauseText!: Phaser.GameObjects.Text;
 
   /** Drift Mastery pip widget (DESIGN_IDEAS §1). Three small dots
@@ -229,6 +233,7 @@ export class HUD {
 
   // Shield + dash row (sprites for shield / pips — no emoji or font glyphs)
   private shieldIcon!: Phaser.GameObjects.Image;
+  private dashBg!: Phaser.GameObjects.Rectangle;
   private dashPrefixText!: Phaser.GameObjects.Text;
   private dashSuffixText!: Phaser.GameObjects.Text;
   private dashPipImages: Phaser.GameObjects.Image[] = [];
@@ -341,8 +346,10 @@ export class HUD {
 
     // HP bar
     const hpRefs = buildHpBar(ctx);
+    this.hpBarFrame = hpRefs.frame;
     this.hpBarBg = hpRefs.bg;
     this.hpBarFill = hpRefs.fill;
+    this.hpBarGloss = hpRefs.gloss;
     this.hpText = hpRefs.text;
 
     // Drift Mastery pip strip — anchored to the right end of the HP bar.
@@ -428,21 +435,27 @@ export class HUD {
     this.xpBarFill = xpRefs.fill;
     this.xpBarHighlight = xpRefs.highlight;
 
-    // Pause button — top-right, ≥44pt hit area for touch.
-    this.pauseText = buildPauseButton(ctx);
-    this.pauseText.on('pointerdown', () => {
-      if (this.onPause) this.onPause();
-    });
-    this.pauseText.on('pointerover', () => {
-      setTextColor(this.pauseText, '#e8d4a0');
-    });
-    this.pauseText.on('pointerout', () => {
-      setTextColor(this.pauseText, COLORS_CSS.DUSTY_TAN);
-    });
+    // Pause button — top-right Highland slate plaque, ≥44pt hit area for touch.
+    const pauseRefs = buildPauseButton(ctx);
+    this.pauseFrame = pauseRefs.frame;
+    this.pauseBg = pauseRefs.bg;
+    this.pauseText = pauseRefs.text;
+    const onPausePress = () => { if (this.onPause) this.onPause(); };
+    const onPauseOver = () => {
+      setTextColor(this.pauseText, '#ffe290');
+      this.pauseBg.setFillStyle(0x1c243a, 0.92);
+    };
+    const onPauseOut = () => {
+      setTextColor(this.pauseText, this.hcPalette?.text ?? COLORS_CSS.WARM_TAN);
+      this.pauseBg.setFillStyle(0x111524, 0.84);
+    };
+    this.pauseBg.on('pointerdown', onPausePress).on('pointerover', onPauseOver).on('pointerout', onPauseOut);
+    this.pauseText.on('pointerdown', onPausePress).on('pointerover', onPauseOver).on('pointerout', onPauseOut);
 
     // Shield icon + dash row right of HP bar — all start hidden.
     const sdRefs = buildShieldDash(ctx, { dashPipPool: this.dashPipPool });
     this.shieldIcon = sdRefs.shield;
+    this.dashBg = sdRefs.dashBg;
     this.dashPrefixText = sdRefs.dashPrefix;
     this.dashSuffixText = sdRefs.dashSuffix;
     this.dashPipImages = sdRefs.dashPips;
@@ -501,8 +514,10 @@ export class HUD {
         dps: '#d9e4ff',
         curse: '#f5e0f8',
       };
+      this.hpBarFrame.setFillStyle(0x8fb4ff, 0.95);
       this.hpBarBg.setFillStyle(0x080b12, 0.95);
       this.xpBarBg.setFillStyle(0x121820, 0.94);
+      this.pauseFrame.setFillStyle(0x8fb4ff, 0.95);
       setTextColor(this.objectiveText, this.hcPalette.objective);
       setTextColor(this.curseChipText, this.hcPalette.curse);
       setTextColor(this.dpsText, this.hcPalette.dps);
@@ -560,15 +575,20 @@ export class HUD {
     // Rectangles let you assign `.width` / `.height` directly; using the
     // raw fields stays compatible with the HUD test mocks (which don't
     // implement setSize).
+    this.hpBarFrame.width = this.HP_BAR_W + 4;
+    this.hpBarFrame.height = this.HP_BAR_H + 4;
     this.hpBarBg.width = this.HP_BAR_W;
     this.hpBarBg.height = this.HP_BAR_H;
     if (this.hpBarFill.width > this.HP_BAR_W) this.hpBarFill.width = this.HP_BAR_W;
     this.hpBarFill.height = this.HP_BAR_H;
+    if (this.hpBarGloss.width > this.HP_BAR_W) this.hpBarGloss.width = this.HP_BAR_W;
     const padY = y + this.topSafePad;
     const xpY = y + height - this.XP_BAR_H - bottomPad;
 
+    this.hpBarFrame.setPosition(padX - 2, padY - 2);
     this.hpBarBg.setPosition(padX, padY);
     this.hpBarFill.setPosition(padX, padY);
+    this.hpBarGloss.setPosition(padX, padY + 1);
     this.hpText.setPosition(padX + this.HP_BAR_W / 2, padY + this.HP_BAR_H / 2);
     this.levelText.setPosition(padX, padY + 28 * this.uiScale);
     this.placeGold();
@@ -597,13 +617,18 @@ export class HUD {
     this.killText.setPosition(x + width - 12, topY);
     this.killText.setAlign(narrow ? 'right' : 'left');
     // Under the kill words, which are two lines on a narrow screen.
-    this.pauseText.setPosition(x + width - 12, topY + (narrow ? 38 : 28) * this.uiScale);
+    const pauseTop = topY + (narrow ? 38 : 28) * this.uiScale;
+    const pauseW = Math.round(34 * this.uiScale);
+    const pauseH = Math.round(28 * this.uiScale);
+    this.pauseFrame.setPosition(x + width - 10, pauseTop - 2).setSize(pauseW + 4, pauseH + 4);
+    this.pauseBg.setPosition(x + width - 12, pauseTop).setSize(pauseW, pauseH);
+    this.pauseText.setPosition(x + width - 12 - pauseW / 2, pauseTop + pauseH / 2);
     const map = minimapBox({ x, y, width, height }, this.uiScale);
     // Left of the map. On a flat screen the relic slots are there, so over those.
     this.replayChipText.setPosition(map.x - 8, xpY - (this.shape === 'flat' ? 50 : 6) * this.uiScale);
     this.dpsText.setPosition(x + 12, y + height - ((24 * this.uiScale) + this.XP_BAR_H + bottomPad));
 
-    this.bossBarW = width * (narrow ? 0.86 : 0.55);
+    this.bossBarW = width * (narrow ? 0.86 : 0.46);
   }
 
   /**
@@ -796,6 +821,7 @@ export class HUD {
     const maxDisplay = Math.max(1, Math.round(maxHp));
     const hpFrac = clamp01(hpDisplay / maxDisplay);
     this.hpBarFill.width = this.HP_BAR_W * hpFrac;
+    this.hpBarGloss.width = Math.max(0, this.HP_BAR_W * hpFrac - 2);
     this.hpText.setText(`${hpDisplay}/${maxDisplay}`);
 
     // Dynamic HP bar color: green > yellow > orange > red — smooth lerp
@@ -944,15 +970,15 @@ export class HUD {
       const readyPulseAlpha = dashPulseAlpha(dashReady, this.dashReadyPulse);
 
       this.dashPrefixText.setVisible(true);
-      this.dashPrefixText.setText(t('ui.hud.dash_label'));
-      this.dashPrefixText.setPosition(this.dashHudAnchorX, ay);
+      this.dashPrefixText.setText(t('ui.hud.dash_label').trimEnd());
+      const pillPadX = Math.round(7 * this.uiScale);
+      const textStartX = this.dashHudAnchorX + pillPadX;
+      this.dashPrefixText.setPosition(textStartX, ay);
       // Prefix color follows the state: gold + bright when ready,
       // dim-grey-gold when on cooldown.
       setTextColor(this.dashPrefixText, dashLabelColor(dashReady, this.highContrastUi));
-      // Pips rendered at a slightly larger stride so they breathe under
-      // the bumped dash font.
-      const pipStride = 14 * this.uiScale;
-      let x = this.dashPrefixText.x + (this.dashPrefixText.displayWidth || this.dashPrefixText.width) + 4 * this.uiScale;
+      const pipStride = 12 * this.uiScale;
+      let x = textStartX + (this.dashPrefixText.displayWidth || this.dashPrefixText.width) + 4 * this.uiScale;
       const fullKey = 'hud_dash_pip_full';
       const emptyKey = 'hud_dash_pip_empty';
       for (let i = 0; i < this.dashPipPool; i++) {
@@ -971,10 +997,19 @@ export class HUD {
         }
       }
       this.dashSuffixText.setVisible(true);
-      this.dashSuffixText.setText(` ${suffix}`);
-      this.dashSuffixText.setPosition(x + 2 * this.uiScale, ay);
+      this.dashSuffixText.setText(suffix);
+      this.dashSuffixText.setPosition(x + 4 * this.uiScale, ay);
       setTextColor(this.dashSuffixText, dashLabelColor(dashReady, this.highContrastUi));
+      const suffixW = this.dashSuffixText.displayWidth || this.dashSuffixText.width;
+      const pillW = Math.round((x + 4 * this.uiScale + suffixW) - this.dashHudAnchorX + pillPadX);
+      const pillH = Math.round(20 * this.uiScale);
+      this.dashBg
+        .setVisible(true)
+        .setPosition(this.dashHudAnchorX, ay)
+        .setSize(Math.max(70, pillW), pillH)
+        .setStrokeStyle(1, dashReady ? 0xc8a040 : 0x4a5568, dashReady ? 0.62 : 0.4);
     } else {
+      this.dashBg.setVisible(false);
       this.dashPrefixText.setVisible(false);
       this.dashSuffixText.setVisible(false);
       for (const pip of this.dashPipImages) pip.setVisible(false);
@@ -1096,7 +1131,7 @@ export class HUD {
       for (let i = 0; i < weaponCount; i++) {
         const w = weapons[i];
         const x = startX + i * (size + gap);
-        const bg = this.addEl(this.scene.add.rectangle(x, y, size, size, COLORS.BG_DARK, 0.85)
+        const bg = this.addEl(this.scene.add.rectangle(x, y, size, size, 0x111624, 0.92)
           .setOrigin(0, 0).setStrokeStyle(2, normalSlotStroke)
           .setScrollFactor(0).setDepth(this.DEPTH));
         const cdBarH = Math.max(2, Math.round(4 * uiS));
@@ -1107,8 +1142,8 @@ export class HUD {
         // texture from BootScene. Pick the evolved one if it exists, else the
         // base, else the thistle_shot fallback.
         const initialKey = resolveWeaponIconKey(w, (k) => this.scene.textures.exists(k));
-        const icon = this.addEl(this.scene.add.image(x + size / 2, y + size / 2, initialKey)
-          .setScrollFactor(0).setDepth(this.DEPTH + 2).setScale(0.02 * size)) as Phaser.GameObjects.Image;
+        const icon = this.addEl(this.scene.add.image(x + size / 2, y + size / 2 - 1, initialKey)
+          .setScrollFactor(0).setDepth(this.DEPTH + 2).setScale(0.024 * size)) as Phaser.GameObjects.Image;
         // Small level pip in bottom-right corner (replaces the old full-cell text)
         const label = this.addEl(this.scene.add.text(x + size - 2, y + 2, '',
           textStyle('small', { color: COLORS_CSS.WHITE }),
@@ -1146,7 +1181,7 @@ export class HUD {
         // Phase advance is ms-based — animation speed is frame-rate-independent.
         // Compose pulse.scale on top of the base (0.8 in a slot of 40).
         const pulse = weaponPulseState(this.scene.time.now, i, isReady);
-        slot.icon.setScale(0.02 * size * pulse.scale);
+        slot.icon.setScale(0.024 * size * pulse.scale);
         slot.icon.setAlpha(pulse.alpha);
       }
     }

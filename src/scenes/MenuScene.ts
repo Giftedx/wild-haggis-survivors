@@ -38,6 +38,14 @@ import { createGameButton, type GameButtonResult } from '../ui/gameButton';
 import { createGameToggle } from '../ui/gameToggle';
 import { textStyle } from '../ui/typography';
 import { installSeasonalEventBanner, type SeasonalBannerHandle } from '../ui/SeasonalEventBanner';
+import { addMist } from '../art/softMist';
+import { PALETTE } from '../art/palettes';
+import {
+  paintButtonShadow,
+  paintButtonTrim,
+  paintHighlandPanelFrame,
+  paintThistleDivider,
+} from '../ui/highlandChrome';
 
 /**
  * MenuScene — main menu with variant loadout selection.
@@ -90,70 +98,83 @@ export class MenuScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const layout = this.getMenuLayout(height);
 
-    addSceneBackdrop(this);
-    // P3.4 — drop stroke alpha 0.9 → 0.35 (HC unchanged) so the title-panel
-    // outline doesn't read as a debug bbox. The dim fill still anchors the
-    // title without the hard rectangular outline.
-    this.add
-      .rectangle(width / 2, 106, width - 64, 184, COLORS.PANEL, this.highContrastUi ? 0.78 : 0.58)
-      .setStrokeStyle(2, this.highContrastUi ? 0x4e6ea2 : 0x263655, this.highContrastUi ? 0.9 : 0.35);
+    addSceneBackdrop(this, -100);
+    // Atmospheric Highland dusk behind the loadout — harmonious with MainMenu
+    const dusk = this.add.graphics().setDepth(-10);
+    dusk.fillGradientStyle(0x0e1526, 0x0f182a, 0x261d38, 0x1a263c, 1);
+    dusk.fillRect(0, 0, width, height);
+    addMist(this, width / 2, 110, Math.min(680, width * 0.9), 200, PALETTE.gold.warm, 0.14).setDepth(-9);
+    // Gentle distant ridge silhouette anchoring the lower third
+    const ridgeY = height * 0.76;
+    dusk.fillStyle(0x141a2b, 0.85);
+    dusk.beginPath();
+    dusk.moveTo(0, height);
+    for (let i = 0; i <= 32; i++) {
+      const f = i / 32;
+      const rh = 34 + 24 * Math.sin(f * Math.PI * 3.4 + 0.6) + 12 * Math.cos(f * Math.PI * 7.2);
+      dusk.lineTo(f * width, ridgeY - rh);
+    }
+    dusk.lineTo(width, height).closePath().fillPath();
+    addMist(this, width * 0.5, ridgeY, width * 0.95, 90, PALETTE.heather.dark, 0.16).setDepth(-8);
+
+    // Keep panelBackdrop invisible (layout measurement anchor only — no box-in-box wireframe!)
     this.panelTop = layout.panelY - layout.panelHeight / 2;
     this.panelBackdrop = this.add
-      .rectangle(width / 2, layout.panelY, width - 40, layout.panelHeight + 18, COLORS.PANEL, 0.92)
-      .setStrokeStyle(2, 0x31476e, 0.95);
+      .rectangle(width / 2, layout.panelY, width - 40, layout.panelHeight + 18, COLORS.PANEL, 0)
+      .setDepth(-5);
 
     this.floatingDots = [];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 18; i++) {
       const dot = this.add.circle(
         Phaser.Math.Between(30, width - 30),
-        Phaser.Math.Between(24, 260),
-        Phaser.Math.Between(2, 5),
-        COLORS.HEATHER,
-        Phaser.Math.FloatBetween(0.04, 0.12)
-      );
+        Phaser.Math.Between(24, 240),
+        Phaser.Math.Between(1, 3),
+        i % 3 === 0 ? PALETTE.gold.warm : PALETTE.heather.bright,
+        Phaser.Math.FloatBetween(0.08, 0.22)
+      ).setDepth(-7);
       this.tweens.add({
         targets: dot,
-        y: dot.y - Phaser.Math.Between(18, 40),
+        y: dot.y - Phaser.Math.Between(16, 34),
         alpha: 0,
-        duration: Phaser.Math.Between(2600, 5200),
+        duration: Phaser.Math.Between(2800, 5200),
         repeat: -1,
         yoyo: true,
       });
       this.floatingDots.push(dot);
     }
 
+    // Hero haggis mascot cleanly ABOVE the title (zero text-on-face overlap!)
     this.mascot = this.add
-      .sprite(width / 2, 82, getVariantByKey(this.selectedVariantKey).textureKey)
-      .setScale(3.15);
+      .sprite(width / 2, 44, getVariantByKey(this.selectedVariantKey).textureKey)
+      .setScale(1.52)
+      .setDepth(2);
+    addMist(this, width / 2, 48, 128, 96, PALETTE.gold.warm, 0.22).setDepth(1);
     this.tweens.add({
       targets: this.mascot,
-      y: this.mascot.y + 8,
-      duration: 1200,
-      ...TWEEN_INFINITE_BREATHE,
-    });
-    this.tweens.add({
-      targets: this.mascot,
-      angle: { from: -5, to: 5 },
-      duration: 1900,
+      y: this.mascot.y + 3,
+      duration: 1800,
       ...TWEEN_INFINITE_BREATHE,
     });
 
     const title = this.add
-      .text(width / 2, 141, t('ui.menu.title'),
-        textStyle('display', { color: COLORS_CSS.WHISKY_GOLD, align: 'center' }),
+      .text(width / 2, 138, t('ui.menu.title'),
+        textStyle('display', { fontSize: '42px', color: COLORS_CSS.WHISKY_GOLD, align: 'center' }),
       )
       .setOrigin(0.5)
+      .setDepth(2)
       .setAlpha(0);
     title.setScale(this.uiScale);
-    // Both lines stay on the card, below the haggis.
     fitWidth(title, width - 88);
-    if (title.displayHeight > 112) title.setScale((title.scaleX * 112) / title.displayHeight);
+    if (title.displayHeight > 100) title.setScale((title.scaleX * 100) / title.displayHeight);
+
+    const headerCrest = this.add.graphics().setDepth(1);
+    paintThistleDivider(headerCrest, width / 2, 194, Math.min(280, width - 80));
 
     this.tweens.add({
       targets: title,
       alpha: 1,
-      y: { from: 145, to: 141 },
-      duration: 700,
+      y: { from: 142, to: 138 },
+      duration: 600,
       ease: 'Power2',
     });
 
@@ -252,9 +273,20 @@ export class MenuScene extends Phaser.Scene {
       [play.rect, play.label],
       [shop.rect, shop.label],
     ], 8);
-    this.panelTop = Math.max(this.panelTop, rowsBottom + 12);
+    this.panelTop = Math.max(this.panelTop, rowsBottom + 16);
+    const btnChrome = this.add.graphics().setDepth(1).setAlpha(0);
+    paintButtonShadow(btnChrome, play.rect.getBounds(), 0x1a78d8);
+    paintButtonShadow(btnChrome, shop.rect.getBounds());
+    const btnTrim = this.add.graphics().setDepth(3).setAlpha(0);
+    paintButtonTrim(btnTrim, play.rect.getBounds(), { border: PALETTE.gold.warm, borderAlpha: 0.9, rivets: true });
+    paintButtonTrim(btnTrim, shop.rect.getBounds(), { border: PALETTE.gold.aged, borderAlpha: 0.55 });
+    play.rect.setDepth(2);
+    play.label.setDepth(4);
+    shop.rect.setDepth(2);
+    shop.label.setDepth(4);
     this.slideIn(play, 560);
     this.slideIn(shop, 660);
+    this.tweens.add({ targets: [btnChrome, btnTrim], alpha: 1, delay: 980, duration: 240 });
 
     applyAudioFromUserSettings(prefs);
     const sfxOn = prefs.sfxVolume > 0.001;
@@ -430,11 +462,17 @@ export class MenuScene extends Phaser.Scene {
     const wrap = { width: (panelWidth - pad * 2) / this.uiScale };
     let y = this.panelTop + 10;
 
+    const panelStrokeColor = this.highContrastUi
+      ? 0x8fb4ff
+      : unlocked ? PALETTE.gold.aged : resolveVariantPanelStroke(unlocked);
     const panel = this.add
-      .rectangle(panelX, this.panelTop, panelWidth, 10, COLORS.PANEL, 0.95)
+      .rectangle(panelX, this.panelTop, panelWidth, 10, 0x13192a, 0.95)
       .setOrigin(0.5, 0)
-      .setStrokeStyle(2, resolveVariantPanelStroke(unlocked), 1);
-    this.variantPanelElements.push(panel);
+      .setDepth(-0.8)
+      .setStrokeStyle(2, panelStrokeColor, this.highContrastUi || !unlocked ? 1 : 0.78);
+    const panelChrome = this.add.graphics().setDepth(-0.4);
+    const panelTrimOverlay = this.add.graphics().setDepth(0.5);
+    this.variantPanelElements.push(panel, panelChrome, panelTrimOverlay);
 
     const line = (
       copy: string,
@@ -459,28 +497,30 @@ export class MenuScene extends Phaser.Scene {
     fitWidth(header, panelWidth - pad * 2 - pageText.displayWidth - 8);
     this.variantPanelElements.push(pageText);
 
-    const frameW = 84;
-    const frameH = 96;
+    const frameW = 92;
+    const frameH = 100;
     const rowY = y + frameH / 2;
     this.createCarouselArrows(panelX, panelWidth, rowY);
     const arrowSpace = 34 + 19 * this.uiScale + 8;
     const frame = this.add
-      .rectangle(left + arrowSpace + frameW / 2, rowY, frameW, frameH, 0x16213a, 0.95)
-      .setStrokeStyle(1, unlocked ? 0x406099 : 0x374157, 1);
+      .rectangle(left + arrowSpace + frameW / 2, rowY, frameW, frameH, 0x162036, 0.96)
+      .setStrokeStyle(1.5, unlocked ? PALETTE.gold.aged : 0x374157, unlocked ? 0.8 : 1);
+    // Scale 1.48 keeps the entire 56×56 haggis (including hooves!) cleanly inside the pedestal
     const preview = this.add
-      .sprite(frame.x, frame.y + 4, variant.textureKey)
-      .setScale(1.8)
+      .sprite(frame.x, frame.y, variant.textureKey)
+      .setScale(1.48)
       .setAlpha(unlocked ? 1 : 0.42);
-    const badgeLeft = left + arrowSpace + frameW + 6;
+    const badgeLeft = left + arrowSpace + frameW + 10;
     const badgeW = right - arrowSpace - badgeLeft;
     const badge = this.add
-      .rectangle(badgeLeft + badgeW / 2, rowY - 20, badgeW, 44, badgeStyle.fillColor, 1)
-      .setStrokeStyle(1, badgeStyle.strokeColor, 1);
+      .rectangle(badgeLeft + badgeW / 2, rowY - 18, badgeW, 44, badgeStyle.fillColor, 1)
+      .setStrokeStyle(1.5, unlocked ? PALETTE.gold.aged : badgeStyle.strokeColor, 0.85);
     const badgeLabel = fitWidth(this.add
       .text(badge.x, badge.y, badgeStyle.labelText, {
         fontFamily: GAME_FONT, fontSize: '13px', color: badgeStyle.labelColor, fontStyle: 'bold',
       })
       .setOrigin(0.5)
+      .setDepth(1)
       .setScale(this.uiScale), badgeW - 8);
     const statusNote = this.add
       .text(badge.x, badge.y + 26, badgeStyle.statusText, {
@@ -511,8 +551,16 @@ export class MenuScene extends Phaser.Scene {
       });
     }
 
-    const panelBottom = y + 4;
-    panel.setSize(panelWidth, panelBottom - this.panelTop);
+    const panelBottom = y + 8;
+    const panelH = panelBottom - this.panelTop;
+    panel.setSize(panelWidth, panelH);
+    paintHighlandPanelFrame(panelChrome, left, this.panelTop, panelWidth, panelH, unlocked ? PALETTE.gold.aged : 0x526488, {
+      tartanPrimary: PALETTE.heather.dark,
+      tartanAlpha: 0.055,
+      headerBandH: 34,
+      cornerMarks: true,
+    });
+    paintButtonTrim(panelTrimOverlay, badge.getBounds(), { border: unlocked ? PALETTE.gold.warm : 0x4a5568, borderAlpha: 0.7 });
     if (unlocked && !selected) this.makeSelectButton(badge, variant.key);
     this.finishVariantPanel(panelBottom);
   }

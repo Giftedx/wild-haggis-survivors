@@ -10,17 +10,18 @@ export function bakeBossShadow(scene: Phaser.Scene): void {
   const s = 80;
   const g = scene.add.graphics();
   const cx = s / 2, cy = s / 2;
-  // ── OUTER RIPPLE RINGS — three wide low-alpha rings that sell
-  // "boss weight" pressing the ground around the contact. ──
-  g.lineStyle(1.5, 0x0a1a0a, 0.18);
-  g.strokeEllipse(cx, cy, 78, 26);
-  g.lineStyle(1.2, 0x0a1a0a, 0.13);
-  g.strokeEllipse(cx, cy, 86, 30);
-  g.lineStyle(1, 0x0a1a0a, 0.08);
-  g.strokeEllipse(cx, cy, 92, 33);
+  // ── BOSS PRESENCE RING — crimson & aged-gold Highland threat halo
+  // etched around the footprint so bosses read unmistakably on any biome
+  // while keeping their hand-painted sprites 100% vibrant (no red wash!). ──
+  g.fillStyle(0x9a1818, 0.16);
+  g.fillEllipse(cx, cy, 78, 28);
+  g.lineStyle(2, 0xd43830, 0.58);
+  g.strokeEllipse(cx, cy, 74, 26);
+  g.lineStyle(1, 0xe8b848, 0.52);
+  g.strokeEllipse(cx, cy, 68, 23);
   // Wide penumbra — boss casts a big presence
-  g.fillStyle(0x0a1a0a, 0.18);
-  g.fillEllipse(cx, cy, 74, 24);
+  g.fillStyle(0x0a1a0a, 0.22);
+  g.fillEllipse(cx, cy, 70, 23);
   // Mid shadow
   g.fillStyle(0x081808, 0.33);
   g.fillEllipse(cx, cy, 58, 18);

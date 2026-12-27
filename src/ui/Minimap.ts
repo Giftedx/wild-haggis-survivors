@@ -86,8 +86,8 @@ export class Minimap {
     // Darker background + stronger border so the minimap stays readable
     // over bright terrain (grass, heather, lava).
     const palette = resolveMinimapPalette(highContrastUi);
-    this.bg = scene.add.rectangle(x, y, this.SIZE, this.SIZE, 0x000000, palette.bgAlpha)
-      .setStrokeStyle(2, palette.borderColor, 1)
+    this.bg = scene.add.rectangle(x, y, this.SIZE, this.SIZE, 0x0b101c, Math.min(0.92, palette.bgAlpha + 0.14))
+      .setStrokeStyle(2, highContrastUi ? palette.borderColor : 0xc8a040, highContrastUi ? 1 : 0.72)
       .setScrollFactor(0)
       .setDepth(this.DEPTH);
 
@@ -255,6 +255,21 @@ export class Minimap {
     const camTop = mapY + cam.scrollY * scaleY;
     this.gfx.lineStyle(1, MINIMAP_VIEWPORT_STROKE, MINIMAP_VIEWPORT_ALPHA);
     this.gfx.strokeRect(camLeft, camTop, viewW, viewH);
+
+    // Highland compass bezel corner ticks + subtle north pip inside the radar frame.
+    const tick = 7;
+    this.gfx.fillStyle(0xc8a040, 0.75);
+    this.gfx.fillRect(mapX + 2, mapY + 2, tick, 1.5);
+    this.gfx.fillRect(mapX + 2, mapY + 2, 1.5, tick);
+    this.gfx.fillRect(mapX + this.SIZE - 2 - tick, mapY + 2, tick, 1.5);
+    this.gfx.fillRect(mapX + this.SIZE - 3.5, mapY + 2, 1.5, tick);
+    this.gfx.fillRect(mapX + 2, mapY + this.SIZE - 3.5, tick, 1.5);
+    this.gfx.fillRect(mapX + 2, mapY + this.SIZE - 2 - tick, 1.5, tick);
+    this.gfx.fillRect(mapX + this.SIZE - 2 - tick, mapY + this.SIZE - 3.5, tick, 1.5);
+    this.gfx.fillRect(mapX + this.SIZE - 3.5, mapY + this.SIZE - 2 - tick, 1.5, tick);
+    // Tiny gold north chevron at top centre
+    const ncx = mapX + this.SIZE / 2;
+    this.gfx.fillTriangle(ncx, mapY + 1, ncx - 3, mapY + 5, ncx + 3, mapY + 5);
 
     // Warning edge — the player is near a world boundary. Draws a thin
     // red inset rectangle on the minimap telling the player "you're up

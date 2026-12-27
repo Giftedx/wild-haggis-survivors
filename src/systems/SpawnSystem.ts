@@ -641,8 +641,9 @@ export class SpawnSystem {
       enemy.spawn(pos.x, pos.y, bossAsConfig, 0);
       // setBaseDisplayScale updates the anchor the idle bob wobbles around,
       // so bosses actually breathe now instead of being frozen at base scale.
+      // Preserve each boss's hand-painted sprite palette — the crimson/gold
+      // boss_shadow ring + HUD boss bar carry the threat signal cleanly.
       enemy.setBaseDisplayScale(boss.scale);
-      enemy.setBaseTint(0xff4444);
       enemy.markAsBoss();
       this.bossActive = true;
       this.spawnedBossKeys.add(boss.key);

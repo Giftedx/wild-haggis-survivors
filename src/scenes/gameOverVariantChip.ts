@@ -34,7 +34,7 @@ export function shouldSpawnVariantSparkles(
 export function resolveVariantChipStyle(hasUnlock: boolean): VariantChipStyle {
   return {
     strokeWidth: hasUnlock ? 2 : 1,
-    haggisScale: 1.7,
+    haggisScale: 1.45,
   };
 }
 

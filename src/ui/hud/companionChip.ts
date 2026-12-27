@@ -30,9 +30,9 @@ export function buildCompanionChip(ctx: HudWidgetContext): CompanionChipRefs {
   // matches the rest of the column.
   const y = 12 + hpBarH + 1 + 3 + 2 + COMPANION_CHIP_H + 2 + COMPANION_CHIP_H + 2;
   const bg = ctx.addEl(
-    scene.add.rectangle(x, y, COMPANION_CHIP_W, COMPANION_CHIP_H, 0x2a3a44, 0.85)
+    scene.add.rectangle(x, y, COMPANION_CHIP_W, COMPANION_CHIP_H, 0x132028, 0.9)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x6aa898, 0.6)
+      .setStrokeStyle(1, 0x6aa898, 0.75)
       .setScrollFactor(0)
       .setDepth(d)
       .setVisible(false),
@@ -41,7 +41,7 @@ export function buildCompanionChip(ctx: HudWidgetContext): CompanionChipRefs {
     scene.add.text(x + COMPANION_CHIP_W / 2, y + COMPANION_CHIP_H / 2, '', {
       fontFamily: GAME_FONT,
       fontSize: '9px',
-      color: '#c8e8d8',
+      color: '#d4f2e2',
       fontStyle: 'bold',
     })
       .setOrigin(0.5, 0.5)

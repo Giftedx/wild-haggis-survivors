@@ -31,7 +31,7 @@ export function buildBossBar(ctx: HudWidgetContext): BossBarRefs {
   const { scene, viewport, uiScale } = ctx;
   const { width } = viewport;
   const uiScaleClamp = Math.max(1, uiScale);
-  const bossBarW = width * 0.55;
+  const bossBarW = width * 0.46;
   const bossBarY = 98;
   const bd = 95;
   const glow = ctx.addEl(
@@ -39,7 +39,8 @@ export function buildBossBar(ctx: HudWidgetContext): BossBarRefs {
       .setScrollFactor(0).setDepth(bd - 1).setVisible(false),
   ) as Phaser.GameObjects.Rectangle;
   const bg = ctx.addEl(
-    scene.add.rectangle(width / 2, bossBarY, bossBarW, 22, BOSS_BAR_BG)
+    scene.add.rectangle(width / 2, bossBarY, bossBarW, 22, BOSS_BAR_BG, 0.94)
+      .setStrokeStyle(2, 0xc8a040, 0.85)
       .setScrollFactor(0).setDepth(bd).setVisible(false),
   ) as Phaser.GameObjects.Rectangle;
   const shadow = ctx.addEl(
@@ -47,17 +48,17 @@ export function buildBossBar(ctx: HudWidgetContext): BossBarRefs {
       .setScrollFactor(0).setDepth(bd).setVisible(false),
   ) as Phaser.GameObjects.Rectangle;
   const fill = ctx.addEl(
-    scene.add.rectangle(width / 2 - bossBarW / 2, bossBarY, bossBarW, 22, BOSS_BAR_BASELINE_FILL)
+    scene.add.rectangle(width / 2 - bossBarW / 2, bossBarY, bossBarW, 20, BOSS_BAR_BASELINE_FILL)
       .setOrigin(0, 0.5).setScrollFactor(0).setDepth(bd + 1).setVisible(false),
   ) as Phaser.GameObjects.Rectangle;
   const highlight = ctx.addEl(
-    scene.add.rectangle(width / 2 - bossBarW / 2, bossBarY - 8, bossBarW, 3, BOSS_BAR_BASELINE_HIGHLIGHT, 0.6)
+    scene.add.rectangle(width / 2 - bossBarW / 2, bossBarY - 8, bossBarW, 3, BOSS_BAR_BASELINE_HIGHLIGHT, 0.65)
       .setOrigin(0, 0).setScrollFactor(0).setDepth(bd + 2).setVisible(false),
   ) as Phaser.GameObjects.Rectangle;
   const name = ctx.addEl(
     scene.add.text(
       width / 2, bossBarY - 14, '',
-      textStyle('body', { fontSize: '17px', color: '#ff9999', wordWrap: { width: Math.max(200, bossBarW / uiScaleClamp) } }),
+      textStyle('body', { fontSize: '17px', color: '#ffd8a8', wordWrap: { width: Math.max(200, bossBarW / uiScaleClamp) } }),
     ).setOrigin(0.5, 1).setScrollFactor(0).setDepth(bd + 2).setVisible(false),
   ) as Phaser.GameObjects.Text;
   return { bg, fill, highlight, shadow, glow, name };

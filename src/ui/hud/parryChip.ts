@@ -41,15 +41,15 @@ export function buildParryChip(ctx: HudWidgetContext): ParryChipRefs {
   //   12 (top) + hpBarH + 1 (gap) + 3 (whisky H) + 2 (gap) + 11 (stance H) + 2 (gap) = below stance.
   const y = 12 + hpBarH + 1 + 3 + 2 + 11 + 2;
   const bg = ctx.addEl(
-    scene.add.rectangle(x, y, PARRY_CHIP_W, PARRY_CHIP_H, 0x2a3344, 0.85)
+    scene.add.rectangle(x, y, PARRY_CHIP_W, PARRY_CHIP_H, 0x131826, 0.9)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x4a5566, 0.6)
+      .setStrokeStyle(1, 0x5c849c, 0.72)
       .setScrollFactor(0)
       .setDepth(d),
   );
   // Cooldown fill — left-aligned, scales to fraction. Hidden by default.
   const cooldownFill = ctx.addEl(
-    scene.add.rectangle(x, y, 0, PARRY_CHIP_H, 0x4a5566, 0.55)
+    scene.add.rectangle(x, y, 0, PARRY_CHIP_H, 0x4a6882, 0.55)
       .setOrigin(0, 0)
       .setScrollFactor(0)
       .setDepth(d + 0.5)
@@ -59,7 +59,7 @@ export function buildParryChip(ctx: HudWidgetContext): ParryChipRefs {
     scene.add.text(x + PARRY_CHIP_W / 2, y + PARRY_CHIP_H / 2, '', {
       fontFamily: GAME_FONT,
       fontSize: '9px',
-      color: '#9fcad9',
+      color: '#b4e0f0',
       fontStyle: 'bold',
     })
       .setOrigin(0.5, 0.5)

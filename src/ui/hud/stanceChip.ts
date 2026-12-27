@@ -35,9 +35,9 @@ export function buildStanceChip(ctx: HudWidgetContext): StanceChipRefs {
   // and is 3 px tall). Stack: HP / whisky / stance.
   const y = 12 + hpBarH + 1 + 3 + 2;
   const bg = ctx.addEl(
-    scene.add.rectangle(x, y, STANCE_CHIP_W, STANCE_CHIP_H, 0x2a3344, 0.85)
+    scene.add.rectangle(x, y, STANCE_CHIP_W, STANCE_CHIP_H, 0x131826, 0.9)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x4a5566, 0.6)
+      .setStrokeStyle(1, 0x8e7b52, 0.68)
       .setScrollFactor(0)
       .setDepth(d),
   );
@@ -45,7 +45,7 @@ export function buildStanceChip(ctx: HudWidgetContext): StanceChipRefs {
     scene.add.text(x + STANCE_CHIP_W / 2, y + STANCE_CHIP_H / 2, '', {
       fontFamily: GAME_FONT,
       fontSize: '9px',
-      color: '#d4c8a8',
+      color: '#ece0c2',
       fontStyle: 'bold',
     })
       .setOrigin(0.5, 0.5)

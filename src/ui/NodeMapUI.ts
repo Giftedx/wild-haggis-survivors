@@ -34,9 +34,9 @@ export class NodeMapUI {
     this.scene = scene;
 
     this.bg = scene.add
-      .rectangle(0, 0, 1, 1, 0x0a0a10, 0.65)
+      .rectangle(0, 0, 1, 1, 0x101524, 0.86)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x2a2a32, 1)
+      .setStrokeStyle(1.5, 0xc8a040, 0.58)
       .setScrollFactor(0)
       .setDepth(DEPTH)
       .setVisible(false);
@@ -109,6 +109,13 @@ export class NodeMapUI {
 
     this.gfx.clear();
     this.gfx.setVisible(true);
+    // Subtle connecting moor-road thread linking the node pips
+    if (layout.icons.length > 1) {
+      const first = layout.icons[0]!;
+      const last = layout.icons[layout.icons.length - 1]!;
+      this.gfx.fillStyle(0xc8a040, 0.35);
+      this.gfx.fillRect(first.cx, first.cy - 0.75, last.cx - first.cx, 1.5);
+    }
     for (const icon of layout.icons) {
       const fill = NODE_ICON_FILL[icon.type];
       const alpha = icon.visited ? NODE_ICON_VISITED_ALPHA : 1;
