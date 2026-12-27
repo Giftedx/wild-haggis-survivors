@@ -14,6 +14,7 @@
  * propagate everywhere that matters.
  */
 
+import { drawPartyhat } from '../../art/partyhat';
 import type {
   VariantDef,
   HaggisPalette,
@@ -604,23 +605,7 @@ function drawHaggisAccent(
       g.fillEllipse(cx, cy + 12, 22, 4);
       break;
     case 'laird':
-      // ── Gold crown — three-point circlet with a red centre ruby
-      // and two accent gems. Previously paired with a clan-plaid
-      // swatch on the body, but the plaid read as a weird red
-      // rectangle at gameplay scale — removed for cleaner
-      // silhouette. The crown alone is enough to say "laird". ──
-      g.fillStyle(0xd4a017, 1);
-      g.fillRect(cx - 6, cy - 14, 12, 3);
-      g.fillTriangle(cx - 6, cy - 14, cx - 4, cy - 17, cx - 2, cy - 14);
-      g.fillTriangle(cx - 2, cy - 14, cx, cy - 18, cx + 2, cy - 14);
-      g.fillTriangle(cx + 2, cy - 14, cx + 4, cy - 17, cx + 6, cy - 14);
-      g.fillStyle(0xcc2222, 1);
-      g.fillCircle(cx, cy - 13, 0.8);
-      g.fillStyle(palette.accent, 1);
-      g.fillCircle(cx - 4, cy - 13, 0.6);
-      g.fillCircle(cx + 4, cy - 13, 0.6);
-      g.fillStyle(0xffffff, 0.4);
-      g.fillRect(cx - 5, cy - 13, 10, 0.5);
+      drawPartyhat(g, cx, cy - 11, 15);
       break;
     case 'pipe_breath': {
       // Cold-moor exhale. Pure wind — a tapered wisp-trail of breath

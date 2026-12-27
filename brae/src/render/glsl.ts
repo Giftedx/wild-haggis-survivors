@@ -227,6 +227,7 @@ vec3 paint(vec3 w, float slope){
 
 const two = (): THREE.Vector4[] => [new THREE.Vector4(), new THREE.Vector4()];
 export const shared = {
+  uTitle: { value: 0 },
   uPlay: { value: two() },
   uHill: { value: two() },
   uLap: { value: two() },

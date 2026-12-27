@@ -26,6 +26,20 @@ const ORDER = { grass: 1, ground: 2, sky: 3 } as const;
 /** The ground is cut into this many squares a side, so the ones out of sight cost nothing. */
 const TILES = 6;
 
+// Broken shoulders on the hill behind the title. Both the grass roots and the
+// ground use this relief. Keep the summit, the runner and all playable heights fixed.
+const SHOULDERS = /* glsl */ `
+  uniform float uTitle;
+  float shoulders(vec2 p) {
+    if (uTitle < 0.5) return 0.0;
+    vec2 q = p - uHill[0].xy;
+    float r = length(q);
+    float rim = smoothstep(2.0, 4.6, r) * (1.0 - smoothstep(0.56, 0.92, r / max(uHill[0].z, 0.01)));
+    rim *= smoothstep(2.0, 4.5, length(p - uPlay[0].xz));
+    return rim * (0.48*sin(q.x*0.8 + q.y*0.61) + 0.27*cos(q.x*1.54 - q.y*0.4) + 0.15*sin(q.y*2.3));
+  }
+`;
+
 /** Colour comes from the baked map. Contours, light and mist are worked out here, because they have to be sharp or to move. */
 function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THREE.Texture | null }; tiles: THREE.Group } {
   const g = terrain(place);
@@ -56,10 +70,13 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { uMoor: map, uCloudy: { value: cloudy } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSlope; varying vec3 vW; varying float vSlope;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vSlope = aSlope;');
+      .replace('#include <common>', `#include <common>
+        attribute float aSlope; varying vec3 vW; varying float vSlope;
+        uniform vec4 uHill[2], uPlay[2];
+        ${SHOULDERS}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += shoulders(position.xz); vW = transformed; vSlope = aSlope;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter, uTidal, uSea;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW; varying float vSlope; uniform vec3 uMist; uniform float uWinter, uTidal, uSea, uTitle;\n${NOISE}\n${LOOKUP}\n${PAINT}`)
       .replace('#include <color_fragment>', /* glsl */ `
         vec4 turf = moorAt(vW.xz);
         diffuseColor.rgb = turf.rgb;
@@ -77,14 +94,20 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
           float grit = cloudy(vW.xz*2.3 + vW.y);
           diffuseColor.rgb *= 1.0 + bare*((shelf - 0.5)*0.75 + (grit - 0.5)*0.5);
         }
+        if (uTitle > 0.5) {
+          float fleck = cloudy(vW.xz * 1.8);
+          float ribs = cloudy(vW.xz * vec2(0.52,0.28) + vW.y * 0.36);
+          float rock = smoothstep(0.66, 0.84, ribs + fleck*0.22) * smoothstep(0.32,0.6,vSlope);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19,0.165,0.16) * (0.5 + fleck), rock*0.8);
+        }
         // Contour lines, as on the map.
         float hl = vW.y, fw = max(fwidth(hl), 1e-4);
         float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
         float bold = 1.0 - smoothstep(0.8, 2.2, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
-        float show = smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
+        float show = (1.0 - uTitle) * smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
         diffuseColor.rgb = mix(diffuseColor.rgb, uWinter > 0.5 ? ${lin(0x5f86b4)} : ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= overcast(vW.xz);')
-      .replace('#include <emissivemap_fragment>', 'if (vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
+      .replace('#include <emissivemap_fragment>', 'if (uTitle < 0.5 && vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
         float low = (1.0 - smoothstep(-0.9, 1.3, vW.y)) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.1 : 0.3));
@@ -177,6 +200,7 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
       #endif
       ${NOISE}\n${HEIGHT}\n${LOOKUP}\n${PAINT}
+      ${SHOULDERS}
       vec3 scatter(uvec3 v){
         v = v*1664525u + 1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v >> 16u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y;
         return vec3(v >> 8u) / 16777216.0;
@@ -209,6 +233,16 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         size *= (uTidal > 0.5 ? smoothstep(0.8, 1.35, root.y) * 1.12 : smoothstep(-0.62, -0.3, root.y)) * (1.0 - smoothstep(0.62, 0.85, slope));
         if (uWinter > 0.5) size *= 0.25 + 0.95*moor.a * step(-0.6, root.y);
         size *= grows * (1.0 - smoothstep(0.86, 1.0, perimeter));
+        if (uTitle > 0.5) {
+          root.y += shoulders(gp);
+          // Leave short turf in the sightline to his feet and loose tussocks either side.
+          vec2 ray = uPlay[0].xz - cameraPosition.xz;
+          vec2 fromEye = gp - cameraPosition.xz;
+          float along = clamp(dot(fromEye, ray) / max(dot(ray, ray), 0.01), 0.0, 1.0);
+          float gap = length(fromEye - ray * along);
+          float tuft = smoothstep(0.23, 0.74, cloudy(gp * 1.4));
+          size *= mix(0.39, 1.08, smoothstep(0.46, 1.62, gap)) * (0.45 + 0.72*tuft);
+        }
         if (size < 0.02) return;
 
         // Lay down the grass along each active lap so tall heather cannot

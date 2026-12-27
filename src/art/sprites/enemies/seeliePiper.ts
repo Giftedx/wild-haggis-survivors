@@ -6,12 +6,13 @@
  * canvas, same pose-language, opposite palette (gold/warm vs
  * violet/cold) so the two read as court-mates at a glance.
  *
- * Anchor details: petal-crown, blonde-gold hair, cream tunic with
+ * Anchor details: blue paper partyhat, blonde-gold hair, cream tunic with
  * thistle embroidery, miniature bagpipes with a single drone sticking
  * up over the shoulder, butterfly-style wings, puffed cheeks blowing
  * into the chanter.
  */
 
+import { drawPartyhat } from '../../partyhat';
 import * as Phaser from 'phaser';
 import type { EnemyBodyFrame } from '../../../animation/frameDrawers/enemies/enemyFrameTypes';
 
@@ -86,13 +87,7 @@ export function drawSeelieBody(
   g.fillTriangle(cx - 4, cy - 6, cx - 5, cy - 7, cx - 3, cy - 5);
   g.fillTriangle(cx + 4, cy - 6, cx + 5, cy - 7, cx + 3, cy - 5);
 
-  // ── Petal crown — tiny pink blossoms as a circlet. ──
-  g.fillStyle(0xcc4477, 0.9);
-  g.fillCircle(cx - 3, cy - 10, 1);
-  g.fillCircle(cx, cy - 10, 1.1);
-  g.fillCircle(cx + 3, cy - 10, 1);
-  g.fillStyle(0xff80aa, 1);
-  g.fillCircle(cx, cy - 10, 0.6);
+  drawPartyhat(g, cx, cy - 9, 10);
 
   // ── Blonde-gold hair peeking below the crown, framing the face. ──
   g.fillStyle(0xddaa40, 1);

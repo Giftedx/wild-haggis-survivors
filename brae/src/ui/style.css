@@ -430,3 +430,30 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
 @media (min-width: 721px) and (max-width: 1000px) and (min-height: 521px) { .say { width: min(420px, 50vw); } }
 @media (min-width: 721px) and (min-height: 521px) { .end.won dl { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+
+/* Reserve the space between the links and the menu for the runner. */
+@media (orientation: portrait) and (max-width: 720px) {
+  .title { background: none; }
+  .title::before { content: ''; flex: 1 0 clamp(126px, 21vh, 220px); }
+  .title .in { position: relative; isolation: isolate; flex: none; }
+  .title .in::before {
+    content: ''; position: absolute; inset: -40px calc(-20px - var(--r)) calc(-18px - var(--b)) calc(-1 * clamp(20px, 6vw, 92px) - var(--l)); z-index: -1;
+    background: linear-gradient(transparent, rgba(36, 22, 44, .75) 52px, #251a2c 88%);
+    pointer-events: none;
+  }
+  .title .lead { margin-block: 10px 12px; }
+  .title .about { min-height: 0; margin-block: 10px; }
+  .title .where { margin-bottom: 10px; }
+}
+@media (orientation: portrait) and (max-width: 720px) and (max-height: 790px) {
+  .title .lead { display: none; }
+  .title h1 { margin-bottom: 16px; }
+}
+@media (orientation: portrait) and (max-width: 720px) and (max-height: 680px) {
+  /* The sticky controls need a full row clear of the moor picker. */
+  .title .where { flex-wrap: nowrap; overflow-x: auto; padding: 4px; margin: 0 -4px 6px; }
+  .title .chip { flex: none; }
+  .title .about { margin-block: 6px; }
+  .title .keys { margin-top: 12px; }
+}

@@ -152,10 +152,34 @@ export class HaggisModel {
       this.eyes.push(e);
       this.parts.add(e);
     }
-    solid([
-      [new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.9), 0xe8927c],
-      ...[-1, 1].map((s) => [new THREE.SphereGeometry(0.04, 6, 5).translate(s * 0.08, 0.03, 0.17), 0x120c0a] as const),
-    ], 0, 0.12, 0.98 * deep);
+    // A rolled edge round the snout and a pair of cupped ears. Carry them
+    // in the same draw, with their roots buried in each breed's winter coat.
+    const nose = 0.98 * deep;
+    const face: [THREE.BufferGeometry, number][] = [
+      [new THREE.SphereGeometry(1, 14, 8).scale(0.246, 0.17, 0.19).translate(0, 0.12, nose), 0xbd554e],
+      [new THREE.SphereGeometry(1, 14, 8).scale(0.227, 0.151, 0.103).translate(0, 0.14, nose + 0.115), 0xf29a85],
+    ];
+    for (const s of [-1, 1]) {
+      face.push([new THREE.SphereGeometry(1, 8, 5).scale(0.037, 0.054, 0.019).rotateZ(-s * 0.34)
+        .translate(s * 0.084, 0.15, nose + 0.204), 0x401b21]);
+      // The outer rim turns forward at the tip. The inner lining follows
+      // the same curve, leaving the darker fur showing round the edge.
+      for (const inside of [false, true]) {
+        const ear = new THREE.SphereGeometry(1, 10, 8);
+        const p = ear.attributes.position!;
+        const size = inside ? 0.73 : 1;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i) * size, y = p.getY(i) * size;
+          const fold = 0.105 * (x * x + 0.65 * y * y);
+          p.setXYZ(i, x * (0.178 - 0.046 * y), y * 0.31, fold + (inside ? 0.066 + 0.041 * p.getZ(i) : 0.086 * p.getZ(i)));
+        }
+        ear.computeVertexNormals();
+        ear.rotateZ(-s * 0.92).rotateY(s * 0.24)
+          .translate(s * 0.753 * wide, 0.455 * tall, 0.29 * deep);
+        face.push([ear, inside ? 0xeb907b : look.tip]);
+      }
+    }
+    solid(face, 0, 0, 0);
     // A bonnet with a bright toorie, so you can find him in any crowd.
     const hat = new THREE.Group();
     hat.position.set(-0.04 * side, 0.72 * tall, 0.06);

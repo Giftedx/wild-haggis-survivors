@@ -11,7 +11,7 @@
  *  - Shadow-form body with violet rim-light. No visible face under the
  *    crown — a void where features should be. The Unseelie are not
  *    people, even when they wear the shape of one.
- *  - Iron-thistle crown — court regalia rendered cold and barbed.
+ *  - A folded blue paper partyhat sits above the shadowed face.
  *  - Long heather-purple gown that bleeds into smoke at the hem; she
  *    does not stand, she *settles*.
  *  - Outstretched fingers gathering an XP gem (the Wild Hunt mechanic
@@ -26,6 +26,7 @@
  * spec — the sprite itself uses ungraded violets so the tinting reads.
  */
 
+import { drawPartyhat } from '../../partyhat';
 import * as Phaser from 'phaser';
 import type { EnemyBodyFrame } from '../../../animation/frameDrawers/enemies/enemyFrameTypes';
 
@@ -44,11 +45,6 @@ const VIOLET_RIM = 0xb060e8;
 const VIOLET_HI = 0xe4a8ff;
 const HEATHER_BLEED = 0x7028a0;
 const SMOKE_HEM = 0x2a103a;
-const CROWN_IRON = 0x1a1018;
-const CROWN_RIM = 0x4a3848;
-const CROWN_HI = 0x8a708a;
-const THISTLE_PURPLE = 0x803090;
-const THISTLE_HI = 0xc488d4;
 const HORSE_GHOST = 0xe8e0f4;
 const HORSE_GHOST_HI = 0xfffaff;
 const GEM_GREEN = 0x4afac8;
@@ -198,50 +194,7 @@ export function drawBossNicnevin(
   g.lineBetween(cx - 8, cy - 8, cx - 10, cy + 0);
   g.lineBetween(cx + 8, cy - 8, cx + 10, cy + 0);
 
-  // ── Iron-thistle crown ────────────────────────────────────────────
-  // Base band — cold metal, dark
-  g.fillStyle(CROWN_IRON, 1);
-  g.fillRect(cx - 8, cy - 20, 16, 4);
-  g.fillStyle(CROWN_RIM, 1);
-  g.fillRect(cx - 7, cy - 19, 14, 2.5);
-  g.fillStyle(CROWN_HI, 0.65);
-  g.fillRect(cx - 7, cy - 19, 14, 0.6);
-
-  // Five thistle-prong spires (jagged, asymmetric — no fairy-tale
-  // tidiness; this crown is *thorned*).
-  g.fillStyle(CROWN_IRON, 1);
-  g.fillTriangle(cx - 8, cy - 20, cx - 6, cy - 26, cx - 4, cy - 20);
-  g.fillTriangle(cx - 4, cy - 20, cx - 1, cy - 28, cx + 1, cy - 20);
-  g.fillTriangle(cx + 1, cy - 20, cx + 4, cy - 30, cx + 6, cy - 20);
-  g.fillTriangle(cx + 4, cy - 20, cx + 7, cy - 27, cx + 9, cy - 20);
-  g.fillTriangle(cx - 9, cy - 20, cx - 11, cy - 25, cx - 7, cy - 20);
-  // Spire shadows
-  g.fillStyle(CROWN_RIM, 0.85);
-  g.fillTriangle(cx - 7, cy - 20, cx - 6, cy - 25, cx - 5, cy - 20);
-  g.fillTriangle(cx - 2, cy - 20, cx - 1, cy - 27, cx, cy - 20);
-  g.fillTriangle(cx + 3, cy - 20, cx + 4, cy - 28, cx + 5, cy - 20);
-
-  // Thistle-bloom finials — three of the spires bear a tiny
-  // glowing thistle head, the only saturated colour on the boss.
-  g.fillStyle(THISTLE_PURPLE, 1);
-  g.fillCircle(cx - 1, cy - 28, 1.4);
-  g.fillCircle(cx + 4, cy - 30, 1.6);
-  g.fillCircle(cx - 6, cy - 26, 1.2);
-  g.fillStyle(THISTLE_HI, 0.85);
-  g.fillCircle(cx - 1, cy - 28.4, 0.55);
-  g.fillCircle(cx + 4, cy - 30.4, 0.7);
-  g.fillCircle(cx - 6, cy - 26.4, 0.5);
-  // Tiny thistle bristles (a couple of pixels each)
-  g.lineStyle(0.5, THISTLE_HI, 0.7);
-  g.lineBetween(cx - 1, cy - 29.2, cx - 0.5, cy - 30);
-  g.lineBetween(cx - 1, cy - 29.2, cx - 1.5, cy - 30);
-  g.lineBetween(cx + 4, cy - 31.2, cx + 4.5, cy - 32);
-  g.lineBetween(cx + 4, cy - 31.2, cx + 3.5, cy - 32);
-  g.lineBetween(cx - 6, cy - 27.2, cx - 5.5, cy - 28);
-
-  // ── Final dorsal violet glint along the crown band ────────────────
-  g.fillStyle(VIOLET_HI, 0.45);
-  g.fillEllipse(cx, cy - 19, 8, 0.8);
+  drawPartyhat(g, cx, cy - 16, 21);
 
   // ── A single Unseelie spark trailing from the gem (Wild Hunt
   // pre-tell) ───────────────────────────────────────────────────────

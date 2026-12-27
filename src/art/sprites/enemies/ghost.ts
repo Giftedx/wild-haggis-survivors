@@ -9,6 +9,7 @@
  * ghostly gown with a tartan bleed for Scotland.
  */
 
+import { drawPartyhat } from '../../partyhat';
 import * as Phaser from 'phaser';
 import type { EnemyBodyFrame } from '../../../animation/frameDrawers/enemies/enemyFrameTypes';
 import { HIGHLAND_TARTAN } from '../../kiltPalette';
@@ -135,14 +136,7 @@ export function drawGhostBody(
   g.fillStyle(0x6a2810, 1);
   g.fillEllipse(cx, cy + 3.5, 7, 3);
   g.fillRect(cx - 3, cy + 3, 6, 4);
-  // Small crown on the head — gold points
-  g.fillStyle(0xd8a848, 1);
-  g.fillRect(cx - 3, cy + 2, 6, 1.2);
-  g.fillTriangle(cx - 3, cy + 2, cx - 2, cy + 0.5, cx - 1, cy + 2);
-  g.fillTriangle(cx - 1, cy + 2, cx, cy + 0.5, cx + 1, cy + 2);
-  g.fillTriangle(cx + 1, cy + 2, cx + 2, cy + 0.5, cx + 3, cy + 2);
-  g.fillStyle(0xfadc6a, 1);
-  g.fillRect(cx - 3, cy + 2, 6, 0.5);
+  drawPartyhat(g, cx, cy + 3, 8);
   // Eye sockets — sunken shadow first so the closed eyes sit IN the
   // skull rather than ON it (audit dislike: "expression is minimal").
   g.fillStyle(0x8a6a48, 0.55);
