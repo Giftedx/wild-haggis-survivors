@@ -212,6 +212,39 @@ export class TutorialSystem {
   }
 
   /**
+   * Ensure at most ONE non-blocking tutorial tip banner occupies the combat
+   * arena at a time — stops 3–4 first-time triggers (elite + moor moment +
+   * ceilidh + standing stones) from piling opaque dark boxes over the haggis.
+   */
+  private clearActiveAmbientTips(): void {
+    if (this.eliteAffixTimerHandle) {
+      this.eliteAffixTimerHandle.cancel();
+      this.eliteAffixTimerHandle = null;
+    }
+    if (this.eliteAffixBanner) {
+      this.scene.tweens?.killTweensOf?.(this.eliteAffixBanner);
+      this.eliteAffixBanner.destroy();
+      this.eliteAffixBanner = null;
+    }
+    if (this.moorMomentTimerHandle) {
+      this.moorMomentTimerHandle.cancel();
+      this.moorMomentTimerHandle = null;
+    }
+    if (this.moorMomentBanner) {
+      this.scene.tweens?.killTweensOf?.(this.moorMomentBanner);
+      this.moorMomentBanner.destroy();
+      this.moorMomentBanner = null;
+    }
+    for (const h of this.oneShotTimerHandles) h.cancel();
+    this.oneShotTimerHandles = [];
+    for (const b of this.oneShotBanners) {
+      this.scene.tweens?.killTweensOf?.(b);
+      b.destroy();
+    }
+    this.oneShotBanners = [];
+  }
+
+  /**
    * Call when an elite receives its affix — shows a one-time banner with the
    * trait name (lifetime flag in meta save).
    */
@@ -219,12 +252,13 @@ export class TutorialSystem {
     if (this.metaSave.load().hasSeenEliteAffixTip) return;
     if (this.eliteAffixBanner) return;
     this.metaSave.update((cur) => ({ ...cur, hasSeenEliteAffixTip: true }));
+    this.clearActiveAmbientTips();
 
     const traitName = t(`ui.elite_affix.${affixId}.name`);
     const msg = t('tutorial.elite_affix_first', { name: traitName });
 
     const view = this.getUiViewport();
-    const { fontPx, wrap } = noteStyle(view, 14);
+    const { fontPx, wrap } = noteStyle(view, 13);
 
     this.eliteAffixBanner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
@@ -234,9 +268,9 @@ export class TutorialSystem {
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
-        backgroundColor: '#1a1020cc',
-        padding: { x: 12, y: 8 },
-        wordWrap: { width: wrap },
+        backgroundColor: '#141122e0',
+        padding: { x: 11, y: 6 },
+        wordWrap: { width: Math.min(wrap, 380) },
         align: 'center',
       })
       .setOrigin(0.5, 0)
@@ -280,10 +314,11 @@ export class TutorialSystem {
     if (this.metaSave.load().hasSeenMoorMomentTip) return;
     if (this.moorMomentBanner) return;
     this.metaSave.update((cur) => ({ ...cur, hasSeenMoorMomentTip: true }));
+    this.clearActiveAmbientTips();
 
     const msg = t('tutorial.moor_moment_first');
     const view = this.getUiViewport();
-    const { fontPx, wrap } = noteStyle(view, 14);
+    const { fontPx, wrap } = noteStyle(view, 13);
 
     this.moorMomentBanner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
@@ -293,9 +328,9 @@ export class TutorialSystem {
         fontStyle: 'bold',
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
-        backgroundColor: '#2a1a08cc',
-        padding: { x: 12, y: 8 },
-        wordWrap: { width: wrap },
+        backgroundColor: '#22170ce0',
+        padding: { x: 11, y: 6 },
+        wordWrap: { width: Math.min(wrap, 380) },
         align: 'center',
       })
       .setOrigin(0.5, 0)
@@ -370,8 +405,9 @@ export class TutorialSystem {
     msg: string,
     opts: { textColor: string; bgColor: string },
   ): void {
+    this.clearActiveAmbientTips();
     const view = this.getUiViewport();
-    const { fontPx, wrap } = noteStyle(view, 14);
+    const { fontPx, wrap } = noteStyle(view, 13);
     const banner = this.scene.add
       .text(view.x + view.width / 2, view.y, msg, {
         fontFamily: GAME_FONT,
@@ -381,8 +417,8 @@ export class TutorialSystem {
         stroke: COLORS_CSS.BLACK,
         strokeThickness: 3,
         backgroundColor: opts.bgColor,
-        padding: { x: 12, y: 8 },
-        wordWrap: { width: wrap },
+        padding: { x: 11, y: 6 },
+        wordWrap: { width: Math.min(wrap, 380) },
         align: 'center',
       })
       .setOrigin(0.5, 0)

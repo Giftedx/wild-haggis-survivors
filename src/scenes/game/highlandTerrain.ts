@@ -26,30 +26,42 @@ function poolTexture(scene: Phaser.Scene): string {
   for (let y = -30; y <= 30; y++) {
     const w = Math.round(Math.sqrt(900 - y * y) * 1.7);
     const x = Math.round(5 * Math.sin(y / 7) + 2 * Math.sin(y * 0.7)) - w;
+    // Soft feathered peat-bank rim (no harsh stair-stepped brown ring)
     ctx.fillStyle = ink(peat.shadow);
-    ctx.globalAlpha = 0.32;
-    ctx.fillRect(x - 5, y, 2 * w + 10, 1);
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = ink(y < -15 ? stone.shadow : y < 10 ? loch.deep : loch.mid);
+    ctx.globalAlpha = 0.14;
+    ctx.fillRect(x - 8, y, 2 * w + 16, 1);
+    ctx.globalAlpha = 0.26;
+    ctx.fillRect(x - 4, y, 2 * w + 8, 1);
+    // Layered tarn water depth (shadow shelf → deep loch → bright south edge)
+    ctx.globalAlpha = 0.88;
+    ctx.fillStyle = ink(y < -14 ? 0x1a3048 : y < 12 ? loch.deep : loch.mid);
     ctx.fillRect(x, y, w * 2, 1);
+    // Inner deeper pool centre
+    if (Math.abs(y) < 18) {
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = ink(0x132436);
+      ctx.fillRect(x + Math.round(w * 0.35), y, Math.round(w * 1.3), 1);
+    }
+    ctx.globalAlpha = 0.7;
     ctx.fillStyle = ink(loch.cool);
-    ctx.fillRect(x, y, 2, 1);
-    if (y % 4 === 0) ctx.fillRect(Math.round(w * Math.sin(y) * 0.6), y, 4 + y % 3, 1);
+    ctx.fillRect(x + 1, y, 2, 1);
+    if (y % 4 === 0) ctx.fillRect(Math.round(w * Math.sin(y) * 0.55), y, 5 + (y & 3), 1);
   }
-  for (let i = 0; i < 40; i++) {
+  ctx.globalAlpha = 0.85;
+  for (let i = 0; i < 24; i++) {
     const a = i * 2.4;
     const x = Math.round(52 * Math.cos(a));
     const y = Math.round(30 * Math.sin(a));
     ctx.fillStyle = ink(peat.shadow);
-    ctx.fillRect(x - 3, y, 7, 3);
-    ctx.fillStyle = ink(stone.highlight);
+    ctx.fillRect(x - 3, y, 6, 2);
+    ctx.fillStyle = ink(stone.mid);
     ctx.fillRect(x - 2, y - 1, 4, 2);
-    if (i % 3) continue;
+    if (i % 2) continue;
     ctx.fillStyle = ink(gold.aged);
-    ctx.fillRect(x, y - 8, 1, 8);
-    ctx.fillRect(x + 2, y - 5, 1, 6);
+    ctx.fillRect(x, y - 7, 1, 7);
+    ctx.fillRect(x + 2, y - 5, 1, 5);
     ctx.fillStyle = ink(peat.warm);
-    ctx.fillRect(x, y - 11, 2, 4);
+    ctx.fillRect(x, y - 9, 2, 3);
   }
   tex.refresh();
   return key;

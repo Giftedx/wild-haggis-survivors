@@ -5,18 +5,17 @@ import type { HudWidgetContext } from './hudWidget';
 
 export interface ShieldDashRefs {
   shield: Phaser.GameObjects.Image;
+  dashBg: Phaser.GameObjects.Rectangle;
   dashPrefix: Phaser.GameObjects.Text;
   dashSuffix: Phaser.GameObjects.Text;
   dashPips: Phaser.GameObjects.Image[];
 }
 
 /**
- * Shield icon + dash row — right of the HP bar.
+ * Shield icon + dash pill — right of the HP bar.
  *
- * Dash row was bumped 12px → 14px for readability under combat stress,
- * and the pip pool is rebuilt slightly larger so they scale along with
- * the text. All start hidden; visibility toggles in `updateShield` and
- * the dash-row update path.
+ * Wrapped in a subtle Highland slate pill so the gold text & tartan-cross pips
+ * read effortlessly over sunlit grass and stream water.
  */
 export function buildShieldDash(
   ctx: HudWidgetContext,
@@ -27,7 +26,13 @@ export function buildShieldDash(
     scene.add.image(12 + hpBarW + 10, 12 + hpBarH / 2, 'hud_shield')
       .setOrigin(0, 0.5).setScrollFactor(0).setDepth(d + 2).setVisible(false),
   ) as Phaser.GameObjects.Image;
-  const dashStyle = textStyle('body', { fontSize: '14px', color: COLORS_CSS.WHISKY_GOLD });
+  const dashBg = ctx.addEl(
+    scene.add.rectangle(12 + hpBarW + 6, 12 + hpBarH / 2 + 20, 108, 20, 0x101524, 0.76)
+      .setOrigin(0, 0.5)
+      .setStrokeStyle(1, 0xc8a040, 0.48)
+      .setScrollFactor(0).setDepth(d + 1).setVisible(false),
+  ) as Phaser.GameObjects.Rectangle;
+  const dashStyle = textStyle('body', { fontSize: '13px', color: COLORS_CSS.WHISKY_GOLD });
   const dashPrefix = ctx.addEl(
     scene.add.text(12 + hpBarW + 10, 12 + hpBarH / 2 + 20, '', dashStyle)
       .setOrigin(0, 0.5).setScrollFactor(0).setDepth(d + 2).setVisible(false),
@@ -44,5 +49,5 @@ export function buildShieldDash(
     scene.add.text(0, 0, '', dashStyle)
       .setOrigin(0, 0.5).setScrollFactor(0).setDepth(d + 2).setVisible(false),
   ) as Phaser.GameObjects.Text;
-  return { shield, dashPrefix, dashSuffix, dashPips };
+  return { shield, dashBg, dashPrefix, dashSuffix, dashPips };
 }

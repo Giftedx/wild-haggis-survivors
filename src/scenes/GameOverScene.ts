@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { COLORS, COLORS_CSS, UI } from '../config';
+import { COLORS_CSS, UI } from '../config';
 import type { GameOverPayload } from './gameOverPayload';
 import { t } from '../core/i18n';
 import { getSettingsManager } from '../core/SettingsManager';
@@ -24,6 +24,8 @@ import { renderGameOverSeedAndLinkRows } from './game-over/renderGameOverSeedAnd
 import { renderGameOverActionRow } from './game-over/renderGameOverActionRow';
 import { renderGameOverWeeTale } from './game-over/renderGameOverWeeTale';
 import { layoutGameOver, trackAdded } from './game-over/layoutGameOver';
+import { addMist } from '../art/softMist';
+import { PALETTE } from '../art/palettes';
 
 /**
  * Run result screen — owns UI after GameScene tears down (macro lifecycle).
@@ -107,13 +109,33 @@ export class GameOverScene extends Phaser.Scene {
     const panelTop = panelCenterY - PANEL_H / 2;
 
     const overlay = this.add
-      .rectangle(width / 2, height / 2, width, height, COLORS.BG_DARK, 1)
+      .rectangle(width / 2, height / 2, width, height, 0x0c101e, 1)
       .setScrollFactor(0)
       .setDepth(d)
       .setInteractive()
       .setAlpha(0);
+    // Atmospheric moor twilight & gentle hearth/grave glow framing the chronicle margins
+    if (typeof this.add.graphics === 'function') {
+      const bgArt = this.add.graphics().setScrollFactor(0).setDepth(d + 0.3).setAlpha(0);
+      bgArt.fillGradientStyle(0x0c1120, 0x0c1120, isVictory ? 0x261d34 : 0x241420, isVictory ? 0x1a2638 : 0x141320, 1);
+      bgArt.fillRect(0, 0, width, height);
+      const ridgeBase = height * 0.78;
+      bgArt.fillStyle(0x13192b, 0.85);
+      bgArt.beginPath().moveTo(0, height);
+      for (let i = 0; i <= 28; i++) {
+        const f = i / 28;
+        const rh = 38 + 26 * Math.sin(f * Math.PI * 3.2 + 0.5) + 12 * Math.cos(f * Math.PI * 6.8);
+        bgArt.lineTo(f * width, ridgeBase - rh);
+      }
+      bgArt.lineTo(width, height).closePath().fillPath();
+      this.tweens.add({ targets: bgArt, alpha: 0.92, duration: 480 });
+      const glowHue = isVictory ? PALETTE.gold.warm : PALETTE.red.dried;
+      const topGlow = addMist(this, width / 2, height * 0.14, width * 0.85, height * 0.45, glowHue, 0.22)
+        .setScrollFactor(0).setDepth(d + 0.4);
+      void topGlow;
+    }
     const panel = this.add
-      .rectangle(panelCenterX, panelCenterY, PANEL_W, PANEL_H, COLORS.PANEL, 0.98)
+      .rectangle(panelCenterX, panelCenterY, PANEL_W, PANEL_H, 0x101626, 0.98)
       .setScrollFactor(0)
       .setDepth(d + 1)
       .setStrokeStyle(2, highContrastUi ? 0x8fb4ff : panelStroke, 1)
@@ -316,6 +338,7 @@ export class GameOverScene extends Phaser.Scene {
 
     layoutGameOver(this, {
       panel, header, variantChip, curseChip, boxes, statCells, loadout, gold, renderUnlock, links, buttons, tale,
+      accentColor: highContrastUi ? 0x8fb4ff : panelStroke,
     }, uiScale);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

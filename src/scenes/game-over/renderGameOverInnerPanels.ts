@@ -82,28 +82,28 @@ export function renderGameOverInnerPanels(
   );
   const unlockPanelY = Math.min(unlockPanelCenterYIdeal, unlockPanelCenterYMax);
   const statsPanel = scene.add
-    .rectangle(panelCenterX, panelTop + (compact ? 204 : 226), innerW, 92, 0x131d32, 0.95)
+    .rectangle(panelCenterX, panelTop + (compact ? 204 : 226), innerW, 92, 0x131b30, 0.96)
     .setScrollFactor(0)
     .setDepth(d + 2)
-    .setStrokeStyle(1, 0x283a5f, 1)
+    .setStrokeStyle(1, 0x3b4d70, 0.85)
     .setAlpha(0);
   const goldPanel = scene.add
-    .rectangle(panelCenterX, goldPanelCenterY, innerW, goldPanelH, 0x141d2f, 0.95)
+    .rectangle(panelCenterX, goldPanelCenterY, innerW, goldPanelH, 0x181c2c, 0.96)
     .setScrollFactor(0)
     .setDepth(d + 2)
-    .setStrokeStyle(1, 0x2f435f, 1)
+    .setStrokeStyle(1.5, 0xc8a040, 0.65)
     .setAlpha(0);
   const weaponDamagePanel = scene.add
-    .rectangle(panelCenterX, weaponPanelCenterY, innerW, weaponPanelH, 0x0f1828, 0.95)
+    .rectangle(panelCenterX, weaponPanelCenterY, innerW, weaponPanelH, 0x101728, 0.96)
     .setScrollFactor(0)
     .setDepth(d + 2)
-    .setStrokeStyle(1, 0x243552, 1)
+    .setStrokeStyle(1, 0x324568, 0.85)
     .setAlpha(0);
   const unlockPanel = scene.add
-    .rectangle(panelCenterX, unlockPanelY, innerW, unlockPanelH, 0x121a2a, 0.95)
+    .rectangle(panelCenterX, unlockPanelY, innerW, unlockPanelH, 0x12192b, 0.96)
     .setScrollFactor(0)
     .setDepth(d + 2)
-    .setStrokeStyle(1, 0x283447, 1)
+    .setStrokeStyle(1, 0x36455e, 0.85)
     .setAlpha(0);
   scene.tweens.add({ targets: [statsPanel, weaponDamagePanel, goldPanel, unlockPanel], alpha: 1, duration: 260, delay: 520 });
 

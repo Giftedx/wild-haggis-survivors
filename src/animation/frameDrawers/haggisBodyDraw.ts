@@ -104,11 +104,14 @@ export function drawHaggisBody(
   g.fillStyle(palette.outline, 1);
   g.fillEllipse(cx, cy + 2, bodyW, bodyH);
 
-  // ── Furry body — layered ellipses for depth ──
+  // ── Furry body — layered ellipses for depth + upper-left moor light ──
   g.fillStyle(palette.bodyDark, 1);
   g.fillEllipse(cx, cy + 2, bodyW - 4, bodyH - 4);
   g.fillStyle(palette.bodyLight, 1);
-  g.fillEllipse(cx, cy, bodyW - 10, bodyH - 8);
+  g.fillEllipse(cx - 1, cy - 0.5, bodyW - 10, bodyH - 8);
+  // Subtle upper-left warm sunlit crown highlight (Art Style Bible Light Model)
+  g.fillStyle(0xfff0c8, 0.22);
+  g.fillEllipse(cx - 4, cy - 9, Math.round(bodyW * 0.48), 7);
 
   // ── Forager hump ──
   if (humpW > 0) {

@@ -407,6 +407,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Soft ground shadow that follows the player */
   private shadow: Phaser.GameObjects.Image | null = null;
+  /** Subtle warm hearth-gold ground locator ring for figure-ground clarity. */
+  private playerAura: Phaser.GameObjects.Ellipse | null = null;
 
   // Net slow debuff tracking — only apply once regardless of how many nets hit
   private netSlowStacks: number = 0;
@@ -498,10 +500,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       (this.height / 2) - this.BASE_HITBOX_RADIUS
     );
 
-    // Ground shadow — rendered below the sprite. Terrain lives at depth -10 to -5,
-    // so depth -1 places the shadow above terrain but below all entities (which
-    // default to depth 0).
-    this.shadow = scene.add.image(x, y + 22, 'entity_shadow').setDepth(-2).setScale(1.1);
+    // Ground shadow + subtle warm hearth-gold locator ring so the player haggis
+    // stays immediately readable across busy waves and peat/olive biomes.
+    if (typeof scene.add.ellipse === 'function') {
+      this.playerAura = scene.add.ellipse(x, y + 16, 44, 20, 0xffd066, 0.14)
+        .setStrokeStyle(1.5, 0xffe488, 0.42)
+        .setDepth(-2.2);
+    }
+    this.shadow = scene.add.image(x, y + 17, 'entity_shadow').setDepth(-2).setScale(1.1);
 
     // Derive the variant key from the legacy texture key so the same
     // variant selected upstream drives the animated atlas. All variant
@@ -719,9 +725,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const timeScale = this.time.getEffectiveTimeScale();
     const scaledDelta = delta * timeScale;
 
-    // Keep the ground shadow locked under the haggis at all times.
+    // Keep the ground shadow + locator ring locked snugly under the hooves.
+    const footY = this.y + this.height * this.scaleY * 0.31;
+    if (this.playerAura) {
+      this.playerAura.setPosition(this.x, footY).setScale(this.scaleX, this.scaleY);
+    }
     if (this.shadow) {
-      this.shadow.setPosition(this.x, this.y + this.height * this.scaleY * 0.4);
+      this.shadow.setPosition(this.x, footY);
     }
 
     if (this.mantleOverlay) {
@@ -2378,6 +2388,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // InputManager owns touch pointer listeners (must be explicitly torn down)
     this.inputManager.destroy();
 
+    this.playerAura?.destroy();
+    this.playerAura = null;
     this.shadow?.destroy();
     this.shadow = null;
 

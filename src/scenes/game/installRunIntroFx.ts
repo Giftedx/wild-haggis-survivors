@@ -57,26 +57,35 @@ export function installRunIntroFx(
   // visually balanced under the centred origin.
   const view = getUiViewport();
   const { x: hintX, y: hintY, width: hintW, height: hintH } = view;
-  // A phone has no keys. (A laptop with a touch screen does.) This goes over the side you steer with;
-  // the dash side has a label of its own.
+  const shape = hudShape(view);
+  // A phone has no keys, and any narrow viewport (<440px) shares the bottom
+  // edge with the minimap on the right — keep the hint tucked cleanly to the
+  // left of the minimap so it never collides with the radar or passive icons.
   const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
-  // On a phone it has the room left of the map. On one line it is clear of the item icons over it.
-  const room = touch ? minimapBox(view, getSettingsManager().load().uiScale).x - hintX : hintW;
+  const avoidMinimap = touch || shape === 'narrow';
+  const room = avoidMinimap
+    ? Math.max(120, minimapBox(view, getSettingsManager().load().uiScale).x - hintX - 10)
+    : hintW;
   const hint = scene.add
-    .text(hintX + room / 2, hintY + hintH - 36, t(touch ? 'ui.game.controls_hint_touch' : 'ui.game.controls_hint'), {
-      fontFamily: GAME_FONT,
-      fontSize: hudShape(view) === 'narrow' ? '12px' : '13px',
-      color: '#fff5db',
-      backgroundColor: '#181627',
-      padding: { x: 4, y: 3 },
-      stroke: '#0a0a0c',
-      strokeThickness: 3,
-      align: 'center',
-      wordWrap: { width: touch ? room - 16 : Math.max(220, hintW - 32) },
-    })
+    .text(
+      hintX + (avoidMinimap ? 10 + room / 2 : room / 2),
+      hintY + hintH - (avoidMinimap ? 24 : 30),
+      t(touch ? 'ui.game.controls_hint_touch' : 'ui.game.controls_hint'),
+      {
+        fontFamily: GAME_FONT,
+        fontSize: shape === 'narrow' ? '10px' : '12px',
+        color: '#f2e6c8',
+        backgroundColor: '#121626dd',
+        padding: { x: avoidMinimap ? 6 : 10, y: 4 },
+        stroke: '#0a0a0c',
+        strokeThickness: 2,
+        align: 'center',
+        wordWrap: { width: avoidMinimap ? room - 14 : Math.max(220, hintW - 32) },
+      },
+    )
     .setOrigin(0.5, 1)
     .setScrollFactor(0)
-    .setDepth(60)
+    .setDepth(46)
     .setAlpha(0);
   scene.tweens.add({
     targets: hint,

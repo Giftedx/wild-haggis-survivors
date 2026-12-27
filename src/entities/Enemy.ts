@@ -2771,8 +2771,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.baseSpeed = Math.ceil(this.baseSpeed * 1.5);
       this.recomputeSpeed();
       this.damage = Math.ceil(this.damage * 1.25);
-      this.baseTint = 0xff2200;
-      this.setTint(0xff2200);
+      this.baseTint = 0xff9988;
+      this.setTint(0xff9988);
       tryCameraShake(this.scene.cameras.main, 400, 0.02, getSettingsManager());
 
       // Dramatic enrage spectacle — expanding red ring + scale pulse + particles (pooled)

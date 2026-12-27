@@ -81,34 +81,66 @@ export const WINCE_DURATION_MS = 280;
 // ── Private drawing helpers ─────────────────────────────────────────────────
 
 const COLOR = {
-  outline: 0x1a0a04,
-  skinHappy: 0xc8a06a,
-  skinNeutral: 0xb89058,
-  skinWorried: 0xa87840,
-  skinGrimace: 0x8a5a28,
-  skinWince: 0x9a6838,
-  eyeDark: 0x1a0a04,
-  eyeHi: 0xfff8f0,
-  browMark: 0x3a1e08,
-  mouth: 0x2a1008,
+  bezelShadow: 0x0b0e18,
+  bezelGold: 0xc8a040,
+  bezelHi: 0xf4dc88,
+  backing: 0x151a2a,
+  outline: 0x26160a,
+  furHappy: 0x7b5626,
+  furLightHappy: 0xa47a3e,
+  furNeutral: 0x6f4e22,
+  furLightNeutral: 0x946c36,
+  furWorried: 0x624420,
+  furLightWorried: 0x845e30,
+  furGrimace: 0x523418,
+  furLightGrimace: 0x704824,
+  furWince: 0x5e3c1c,
+  furLightWince: 0x7c522a,
+  snout: 0xd4a472,
+  eyeWhite: 0xf8f6ee,
+  eyeDark: 0x140c06,
+  eyeHi: 0xffffff,
+  browMark: 0x2b1406,
+  mouth: 0x220c04,
 };
 
 function drawFace(g: Phaser.GameObjects.Graphics, mood: MoodState): void {
   const cx = FACE_W / 2;
   const cy = FACE_H / 2;
 
-  // Outer outline ellipse
-  g.fillStyle(COLOR.outline, 1);
-  g.fillEllipse(cx, cy, FACE_W, FACE_H - 2);
+  // Crafted Highland brass medallion bezel + dark slate backing
+  g.fillStyle(COLOR.bezelShadow, 0.85);
+  g.fillCircle(cx, cy + 1, 12.2);
+  g.fillStyle(COLOR.bezelGold, 0.95);
+  g.fillCircle(cx, cy, 11.6);
+  g.fillStyle(COLOR.bezelHi, 0.7);
+  g.fillCircle(cx - 2, cy - 2, 8.8);
+  g.fillStyle(COLOR.backing, 1);
+  g.fillCircle(cx, cy, 10.1);
 
-  // Skin fill
-  const skin = mood === 'happy' ? COLOR.skinHappy
-    : mood === 'neutral' ? COLOR.skinNeutral
-      : mood === 'worried' ? COLOR.skinWorried
-        : mood === 'grimace' ? COLOR.skinGrimace
-          : COLOR.skinWince;
-  g.fillStyle(skin, 1);
-  g.fillEllipse(cx, cy, FACE_W - 2, FACE_H - 4);
+  const furDark = mood === 'happy' ? COLOR.furHappy
+    : mood === 'neutral' ? COLOR.furNeutral
+      : mood === 'worried' ? COLOR.furWorried
+        : mood === 'grimace' ? COLOR.furGrimace
+          : COLOR.furWince;
+  const furLight = mood === 'happy' ? COLOR.furLightHappy
+    : mood === 'neutral' ? COLOR.furLightNeutral
+      : mood === 'worried' ? COLOR.furLightWorried
+        : mood === 'grimace' ? COLOR.furLightGrimace
+          : COLOR.furLightWince;
+
+  // Shaggy haggis head silhouette with tiny brow tufts
+  g.fillStyle(COLOR.outline, 1);
+  g.fillEllipse(cx, cy + 0.8, 17, 14);
+  g.fillStyle(furDark, 1);
+  g.fillEllipse(cx, cy + 0.8, 15.5, 12.5);
+  g.fillStyle(furLight, 1);
+  g.fillEllipse(cx - 0.8, cy - 0.5, 12, 9);
+  // Shaggy crown tuft
+  g.fillStyle(furLight, 0.95);
+  g.fillCircle(cx - 3.5, cy - 5.2, 2.2);
+  g.fillCircle(cx + 0.5, cy - 5.8, 2.4);
+  g.fillCircle(cx + 3.8, cy - 5.0, 2.0);
 
   if (mood === 'wince') {
     drawWinceFace(g, cx, cy);
@@ -116,21 +148,29 @@ function drawFace(g: Phaser.GameObjects.Graphics, mood: MoodState): void {
     drawNormalEyes(g, cx, cy);
     if (mood === 'worried') drawBrowMarks(g, cx, cy, 1);
     if (mood === 'grimace') drawBrowMarks(g, cx, cy, 2);
+    // Wee snout
+    g.fillStyle(COLOR.snout, 1);
+    g.fillEllipse(cx, cy + 1.8, 4.4, 3);
+    g.fillStyle(COLOR.eyeDark, 0.9);
+    g.fillCircle(cx, cy + 1.4, 0.9);
     drawMouth(g, cx, cy, mood);
   }
 }
 
 function drawNormalEyes(g: Phaser.GameObjects.Graphics, cx: number, cy: number): void {
-  const eyeY = cy - 2;
-  const leftX = cx - 4;
-  const rightX = cx + 4;
+  const eyeY = cy - 1.6;
+  const leftX = cx - 3.6;
+  const rightX = cx + 3.6;
+  g.fillStyle(COLOR.eyeWhite, 1);
+  g.fillCircle(leftX, eyeY, 2.7);
+  g.fillCircle(rightX, eyeY, 2.7);
   g.fillStyle(COLOR.eyeDark, 1);
-  g.fillCircle(leftX, eyeY, 2);
-  g.fillCircle(rightX, eyeY, 2);
-  // Tiny catch-light
-  g.fillStyle(COLOR.eyeHi, 0.9);
-  g.fillCircle(leftX + 0.8, eyeY - 0.8, 0.7);
-  g.fillCircle(rightX + 0.8, eyeY - 0.8, 0.7);
+  g.fillCircle(leftX + 0.4, eyeY + 0.2, 1.5);
+  g.fillCircle(rightX + 0.4, eyeY + 0.2, 1.5);
+  // Crisp catch-light
+  g.fillStyle(COLOR.eyeHi, 0.95);
+  g.fillCircle(leftX - 0.3, eyeY - 0.7, 0.7);
+  g.fillCircle(rightX - 0.3, eyeY - 0.7, 0.7);
 }
 
 function drawBrowMarks(

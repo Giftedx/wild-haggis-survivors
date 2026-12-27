@@ -16,6 +16,13 @@ import { buildUpgradeCardsDomFocusActions } from './upgradeCardsDomFocusActions'
 import { bindHubMenuKeyboardNav } from './hubMenuKeyboardNav';
 import { GamepadMenuNav, type GamepadMenuEntry } from '../utils/GamepadMenuNav';
 import { onViewportResize } from './onViewportResize';
+import { PALETTE } from '../art/palettes';
+import {
+  paintButtonShadow,
+  paintButtonTrim,
+  paintHighlandPanelFrame,
+  paintThistleDivider,
+} from './highlandChrome';
 
 const FRAME_KEY_BY_RARITY: Record<string, string> = {
   common: 'ui_card_frame_common',
@@ -168,6 +175,17 @@ export class UpgradeCardsUI {
       fitWidth(title, width - 16);
       subtitle.setFontSize(height < 350 ? 12 : this.fs(13)).setOrigin(0.5, 0).setY(title.y + title.displayHeight);
       fitWidth(subtitle, width - 16);
+    } else if (typeof this.scene.add.graphics === 'function') {
+      const headerCrest = this.scene.add.graphics().setScrollFactor(0).setDepth(depth + 1);
+      paintThistleDivider(
+        headerCrest,
+        centerX,
+        subtitleY + Math.round(20 * this.uiScale),
+        Math.min(320, width - 80),
+        PALETTE.gold.aged,
+        PALETTE.heather.bright,
+      );
+      this.elements.push(headerCrest);
     }
 
     const rerollEligible = this.rerollsLeft > 0 && this.onReroll !== null && !opts?.hideReroll;
@@ -181,16 +199,25 @@ export class UpgradeCardsUI {
       this.onReroll!();
     };
 
-    // Reroll button
+    // Reroll button — framed in a crafted slate & aged-gold Highland pill
     if (rerollEligible) {
       const rerollBtn = this.scene.add.text(centerX, rerollY, t('ui.upgradeCards.reroll', { count: this.rerollsLeft }), {
         fontFamily: GAME_FONT, fontSize: this.fs(18), color: titleColor,
         fontStyle: 'bold', stroke: '#000', strokeThickness: 3,
-        backgroundColor: '#2a2a3a', padding: { x: 16, y: 8 },
+        backgroundColor: '#181e32', padding: { x: 20, y: 9 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 3)
         .setInteractive({ useHandCursor: true });
       if (stacked) fitWidth(rerollBtn, width - 16);
       this.elements.push(rerollBtn);
+
+      if (typeof this.scene.add.graphics === 'function' && typeof rerollBtn.getBounds === 'function') {
+        const rb = rerollBtn.getBounds();
+        const rShadow = this.scene.add.graphics().setScrollFactor(0).setDepth(depth + 2);
+        const rTrim = this.scene.add.graphics().setScrollFactor(0).setDepth(depth + 4);
+        paintButtonShadow(rShadow, rb);
+        paintButtonTrim(rTrim, rb, { border: PALETTE.gold.aged, borderAlpha: 0.8, rivets: true });
+        this.elements.push(rShadow, rTrim);
+      }
 
       rerollBtn.on('pointerover', () => rerollBtn.setColor(titleHover));
       rerollBtn.on('pointerout', () => rerollBtn.setColor(titleColor));
@@ -237,7 +264,7 @@ export class UpgradeCardsUI {
       this.pendingHandles.push(handle);
     });
 
-    const navRing = 4;
+    const navRing = stacked ? 5 : 8;
     const navEntries: GamepadMenuEntry[] = [];
     for (let i = 0; i < cards.length; i++) {
       const { x, y } = this.lastPickCenters[i]!;
@@ -364,13 +391,48 @@ export class UpgradeCardsUI {
   ): void {
     const borderColor = RARITY_COLORS[card.rarity];
 
-    // Card background — the interactive hit area
-    const bg = this.scene.add.rectangle(x, y, w, h, COLORS.BG_DARK)
-      .setStrokeStyle(3, borderColor)
+    // Card background — deep Highland slate interactive hit area
+    const bg = this.scene.add.rectangle(x, y, w, h, 0x121728)
+      .setStrokeStyle(2.5, borderColor)
       .setScrollFactor(0)
       .setDepth(depth)
       .setInteractive({ useHandCursor: true });
     this.elements.push(bg);
+
+    // Crafted tartan weave, corner Mackintosh brackets, icon pedestal glow,
+    // and hotkey badge — guarded for unit-test scene mocks that omit graphics.
+    let cardChrome: Phaser.GameObjects.Graphics | undefined;
+    if (typeof this.scene.add.graphics === 'function') {
+      cardChrome = this.scene.add.graphics().setScrollFactor(0).setDepth(depth + 0.5);
+      const leftEdge = x - w / 2;
+      const topEdge = y - h / 2;
+      paintHighlandPanelFrame(cardChrome, leftEdge, topEdge, w, h, borderColor, {
+        tartanPrimary: borderColor,
+        tartanAlpha: 0.055,
+        headerBandH: 108,
+        cornerMarks: true,
+      });
+      // Soft luminous medallion glow behind the baked card frame pedestal
+      const iconCy = y - 72;
+      cardChrome.fillStyle(borderColor, 0.14);
+      cardChrome.fillCircle(x, iconCy, 46);
+      cardChrome.fillStyle(borderColor, 0.22);
+      cardChrome.fillCircle(x, iconCy, 32);
+      // Small engraved corner keycap backing for [1] / [2] / [3]
+      cardChrome.fillStyle(0x0b0e1a, 0.85);
+      cardChrome.fillRect(leftEdge + 11, topEdge + 11, 20, 18);
+      cardChrome.lineStyle(1, borderColor, 0.65);
+      cardChrome.strokeRect(leftEdge + 11, topEdge + 11, 20, 18);
+      this.elements.push(cardChrome);
+
+      const keyBadge = this.scene.add.text(leftEdge + 21, topEdge + 20, `${cardIndex + 1}`, {
+        fontFamily: GAME_FONT,
+        fontSize: '11px',
+        color: '#e8d4a0',
+        fontStyle: 'bold',
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(depth + 2);
+      this.elements.push(keyBadge);
+    }
 
     // Rarity glow — animated for legendary, static for rare + low-rarity
     const glowStyle = resolveCardRarityGlowStyle(card.rarity, borderColor);
@@ -455,12 +517,21 @@ export class UpgradeCardsUI {
     }
     // A name of two lines grows down, off the frame of the picture.
     const pictureBottom = y - 72 + (frame ? frame.displayHeight / 2 : 31);
-    name.setY(Math.max(y - 28, pictureBottom + 2 + name.height / 2));
+    name.setY(Math.max(y - 26, pictureBottom + 6 + name.height / 2));
     this.elements.push(name);
 
+    // Subtle gilded rule separating card title from body copy
+    const ruleY = name.y + name.height / 2 + 6;
+    if (cardChrome) {
+      cardChrome.fillStyle(borderColor, 0.35);
+      cardChrome.fillRect(x - w * 0.32, ruleY, w * 0.64, 1);
+      cardChrome.fillStyle(PALETTE.gold.aged, 0.8);
+      cardChrome.fillCircle(x, ruleY + 0.5, 2);
+    }
+
     // Description — shrink font if needed so body text never sits on the rarity pill.
-    const rarityPillY = y + h / 2 - 14;
-    const descTop = Math.max(y + 4, name.y + name.height / 2 + 4);
+    const rarityPillY = y + h / 2 - 22;
+    const descTop = Math.max(y + 8, ruleY + 8);
     const maxDescH = Math.max(36, rarityPillY - 14 - descTop);
     const descStr = t(card.description);
     let descFontPx = 14;
@@ -529,14 +600,14 @@ export class UpgradeCardsUI {
       [bg, icon, name, rarityLabel, rarityPillBg];
     if (frame) cardElements.push(frame);
     bg.on('pointerover', () => {
-      bg.setFillStyle(0x2a2244);
+      bg.setFillStyle(0x1f2240);
       for (const el of cardElements) {
         el.setScale(el.scaleX * 1.05, el.scaleY * 1.05);
       }
     });
 
     bg.on('pointerout', () => {
-      bg.setFillStyle(COLORS.BG_DARK);
+      bg.setFillStyle(0x121728);
       // Reset scales — must match the values set at creation (icon is 1.4,
       // frame backing is 1.6, everything else is 1). Using the wrong baseline
       // permanently shrinks/expands chrome after hover.
@@ -574,20 +645,33 @@ export class UpgradeCardsUI {
     card: UpgradeCard, depth: number, cardIndex: number,
   ): void {
     const borderColor = RARITY_COLORS[card.rarity];
-    const bg = this.scene.add.rectangle(x, y, w, h, COLORS.BG_DARK)
-      .setStrokeStyle(3, borderColor)
+    const bg = this.scene.add.rectangle(x, y, w, h, 0x121728)
+      .setStrokeStyle(2.5, borderColor)
       .setInteractive({ useHandCursor: true });
-    bg.on('pointerover', () => bg.setFillStyle(0x2a2244));
-    bg.on('pointerout', () => bg.setFillStyle(COLORS.BG_DARK));
+    bg.on('pointerover', () => bg.setFillStyle(0x1f2240));
+    bg.on('pointerout', () => bg.setFillStyle(0x121728));
     bg.on('pointerdown', () => this.commitCardPick(card, cardIndex));
 
-    const pad = 8;
+    const pad = 10;
     const frameKey = FRAME_KEY_BY_RARITY[card.rarity] ?? 'ui_card_frame_common';
     const frame = this.scene.add.sprite(x, y, frameKey);
     const pictureScale = Math.min(1.6, (h - pad * 2) / frame.height);
     frame.setScale(pictureScale).setX(x - w / 2 + pad + frame.displayWidth / 2);
     const icon = this.scene.add.sprite(frame.x, y, this.resolveIconKey(card))
       .setScale(pictureScale * (1.4 / 1.6));
+
+    if (typeof this.scene.add.graphics === 'function') {
+      const rowChrome = this.scene.add.graphics().setScrollFactor(0).setDepth(depth + 0.5);
+      paintHighlandPanelFrame(rowChrome, x - w / 2, y - h / 2, w, h, borderColor, {
+        tartanPrimary: borderColor,
+        tartanAlpha: 0.055,
+        headerBandH: 26,
+        cornerMarks: true,
+      });
+      rowChrome.fillStyle(borderColor, 0.18);
+      rowChrome.fillCircle(frame.x, y, Math.min(36, h * 0.36));
+      this.elements.push(rowChrome);
+    }
 
     // Largest text that fits the card: shrink all three together.
     const textX = frame.x + frame.displayWidth / 2 + pad;

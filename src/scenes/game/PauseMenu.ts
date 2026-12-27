@@ -34,6 +34,9 @@ import {
 import { resolveToggleTextColor } from '../toggleTextPalette';
 import { createGameButton, resolveTierBorder, type ButtonTier } from '../../ui/gameButton';
 import { textStyle } from '../../ui/typography';
+import { PALETTE } from '../../art/palettes';
+import { addMist } from '../../art/softMist';
+import { paintButtonShadow, paintButtonTrim, paintThistleDivider } from '../../ui/highlandChrome';
 import { onViewportResize } from '../../ui/onViewportResize';
 import { fitWidth, flowRows, installMenuScroll, isTightLayout, showInMenu, type MenuScroll } from '../../ui/smallScreen';
 import { audio } from '../../systems/AudioSystem';
@@ -337,7 +340,12 @@ export class PauseMenu {
     this.elements.push(resumeLabel);
     addTo(referenceRows,
       scene.add.text(x + width / 2, resumeY + Math.round(36 * uiScale), t('ui.pause.keys_resume'),
-        textStyle('small', { color: COLORS_CSS.STATUS_TAN, align: 'center', ...tightWrap }),
+        textStyle('small', {
+          color: COLORS_CSS.STATUS_TAN,
+          align: 'center',
+          wordWrap: { width: Math.max(220, Math.min(400, (width - 56) / Math.max(1, uiScale))) },
+          ...tightWrap,
+        }),
       ).setOrigin(0.5).setScrollFactor(0).setDepth(d + 2).setScale(uiScale)
     );
 
@@ -506,12 +514,6 @@ export class PauseMenu {
 
     // The fixed positions of the desktop layout do not know how tall the texts
     // are. Stack them above RESUME, or use the phone layout if they do not fit.
-    if (!hc && !tight) {
-      const glen = scene.add.graphics().setScrollFactor(0).setDepth(d);
-      const panel = Math.max(...[...statusRows, ...referenceRows].map(row => row.displayWidth)) + 48;
-      paintPauseGlen(glen, x, y, width, height, panel);
-      this.elements.push(glen);
-    }
     const aboveResume = [...statusRows.map((text) => [text]), ...relicRows];
     const stackTop = resumeBtn.y - resumeBtn.displayHeight / 2 - 8
       - aboveResume.reduce((h, row) => h + Math.max(...row.map((o) => o.displayHeight)) + 4, 0);
@@ -527,6 +529,23 @@ export class PauseMenu {
     );
     if (!tight && !crowded) flowRows(aboveResume, stackTop, 4);
     if (crowded && cropElite) eliteText.setCrop();
+
+    if (!hc && !tight && typeof scene.add.graphics === 'function') {
+      const glen = scene.add.graphics().setScrollFactor(0).setDepth(d + 0.2);
+      const maxRowW = Math.max(0, ...[...statusRows, ...referenceRows].map((row) => row.displayWidth));
+      const panelW = Math.min(480, Math.max(420, maxRowW + 48));
+      const moonInfo = paintPauseGlen(glen, x, y, width, height, panelW);
+      this.elements.push(glen);
+      if (moonInfo && typeof scene.textures?.exists === 'function' && typeof scene.add.image === 'function') {
+        const haloOuter = addMist(
+          scene, moonInfo.mx, moonInfo.my, moonInfo.moon * 7.2, moonInfo.moon * 7.2, PALETTE.gold.warm, 0.34,
+        ).setScrollFactor(0).setDepth(d + 0.22);
+        const haloInner = addMist(
+          scene, moonInfo.mx, moonInfo.my, moonInfo.moon * 3.6, moonInfo.moon * 3.6, PALETTE.gold.bright, 0.15,
+        ).setScrollFactor(0).setDepth(d + 0.22);
+        this.elements.push(haloOuter, haloInner);
+      }
+    }
 
     if (tight || crowded) {
       for (const [rect, label] of [[resumeBtn, resumeLabel] as const, ...relicRows, ...buttonRows]) {
@@ -556,6 +575,50 @@ export class PauseMenu {
         depth: d + 3,
         apply: (scroll) => { for (const m of moving) m.o.y = m.y - scroll; },
       });
+    } else if (typeof scene.add.graphics === 'function') {
+      // Paint Highland bevel trim, drop shadows, inset cards, and a clean thistle crest.
+      const chrome = scene.add.graphics().setScrollFactor(0).setDepth(d + 0.6);
+      const trim = scene.add.graphics().setScrollFactor(0).setDepth(d + 1.5);
+      const statsObj = statusRows[statusRows.length - 1];
+      if (statsObj && statsObj !== statusRows[0]) {
+        // Give the title/name/quip header cluster breathing room above the stats card
+        if (stackTop >= y + 22) {
+          for (let i = 0; i < statusRows.length - 1; i++) {
+            statusRows[i]!.y -= 14;
+          }
+        }
+        const sb = statsObj.getBounds();
+        // Thistle divider sits cleanly halfway between quip and the stats card top border
+        paintThistleDivider(chrome, x + width / 2, sb.top - 11, Math.min(260, width - 90));
+        chrome.fillStyle(0x131a2e, 0.78);
+        chrome.fillRect(x + width / 2 - 184, sb.top - 4, 368, sb.height + 10);
+        chrome.lineStyle(1, PALETTE.gold.aged, 0.32);
+        chrome.strokeRect(x + width / 2 - 184, sb.top - 4, 368, sb.height + 10);
+      }
+      // Subtle inset card behind the elite-affix reference guide
+      if (eliteText && typeof eliteText.getBounds === 'function') {
+        const eb = eliteText.getBounds();
+        chrome.fillStyle(0x101628, 0.72);
+        chrome.fillRect(x + width / 2 - 184, eb.top - 4, 368, Math.min(eb.height, eliteShownH) + 8);
+        chrome.lineStyle(1, PALETTE.stone.highlight, 0.22);
+        chrome.strokeRect(x + width / 2 - 184, eb.top - 4, 368, Math.min(eb.height, eliteShownH) + 8);
+      }
+      const pauseBtns: Array<{ rect: Phaser.GameObjects.Rectangle; primary: boolean }> = [
+        { rect: resumeBtn, primary: true },
+        ...relicRows.map(([r]) => ({ rect: r, primary: false })),
+        ...buttonRows.map(([r]) => ({ rect: r, primary: false })),
+      ];
+      for (const { rect, primary } of pauseBtns) {
+        if (typeof rect.getBounds !== 'function') continue;
+        const b = rect.getBounds();
+        paintButtonShadow(chrome, b, primary ? 0x1a78d8 : undefined);
+        paintButtonTrim(trim, b, {
+          border: primary ? PALETTE.gold.warm : PALETTE.gold.aged,
+          borderAlpha: primary ? 0.9 : 0.48,
+          rivets: primary,
+        });
+      }
+      this.elements.push(chrome, trim);
     }
 
     const buildPauseDomActions = (): DomFocusAction[] =>

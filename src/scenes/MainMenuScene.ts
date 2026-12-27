@@ -40,6 +40,7 @@ import type { FriendChallengeRecord } from '../utils/save/friendChallenges';
 import { createNewGameLink } from './main-menu/newGameLink';
 import { newGameUrl } from '../utils/basePath';
 import { fitWidth, installMenuScroll, isTightLayout, NARROW_SCREEN_PX, pinToScreen, stackRows } from '../ui/smallScreen';
+import { paintButtonShadow, paintButtonTrim, paintThistleDivider } from '../ui/highlandChrome';
 
 /**
  * Entry hub after boot: shows persistent meta stats and routes into loadout (Menu).
@@ -93,73 +94,122 @@ export class MainMenuScene extends Phaser.Scene {
     // so this is belt-and-braces but ensures consistent color.
     addSceneBackdrop(this, -100);
 
-    const horizonY = height * 0.62; // full-canvas art — keeps moor edge-to-edge
-    // The last light catches the high ridge and leaves the pines in shadow.
+    const horizonY = height * 0.61; // full-canvas art — keeps moor edge-to-edge
+    // Highland twilight sky: deep loch zenith warming into heather dusk and harvest moon glow.
     const dusk = this.add.graphics().setDepth(-14);
-    dusk.fillGradientStyle(mountainDark, mountainDark, PALETTE.heather.dark, PALETTE.loch.mid, 0.68);
-    dusk.fillRect(0, 0, width, horizonY + 30);
-    addMist(this, width * 0.74, horizonY - 48, width, height * 0.6, PALETTE.gold.warm, 0.35).setDepth(-13);
+    dusk.fillGradientStyle(mountainDark, 0x0f182c, 0x3b2a4f, 0x2c4260, 1);
+    dusk.fillRect(0, 0, width, horizonY + 34);
+    addMist(this, width * 0.78, horizonY - 52, width * 0.9, height * 0.56, PALETTE.gold.warm, 0.34).setDepth(-13);
+    addMist(this, width * 0.22, horizonY - 24, width * 0.68, height * 0.42, PALETTE.heather.dark, 0.24).setDepth(-13);
+
     const sky = this.add.graphics().setDepth(-11);
     const stars = new Phaser.Math.RandomDataGenerator(['glen_sky']);
-    for (let i = 0; i < width / 13; i++) {
+    for (let i = 0; i < width / 12; i++) {
       const sx = stars.between(0, width);
-      const sy = stars.between(0, Math.floor(horizonY * 0.76));
-      if (Math.abs(sx - cx) < 168) continue;
-      sky.fillStyle(PALETTE.heather.bright, stars.realInRange(0.3, 0.95));
+      const sy = stars.between(0, Math.floor(horizonY * 0.74));
+      if (Math.abs(sx - cx) < 176 && sy < 170) continue;
+      const starCol = i % 5 === 0 ? PALETTE.gold.warm : PALETTE.heather.bright;
+      sky.fillStyle(starCol, stars.realInRange(0.28, 0.92));
       sky.fillRect(sx, sy, 2, 2);
       if (i % 9 === 0) {
         sky.fillRect(sx - 2, sy, 6, 1);
         sky.fillRect(sx, sy - 2, 1, 6);
       }
     }
-    if (vp.width > 680) {
-      const mx = vp.x + vp.width * 0.81;
-      const my = horizonY * 0.46;
-      const r = Math.min(36, vp.width * 0.035);
-      addMist(this, mx, my, r * 7, r * 7, PALETTE.gold.warm, 0.44).setDepth(-12);
-      sky.fillStyle(PALETTE.gold.warm, 0.96);
-      sky.fillCircle(mx, my, r);
-      sky.fillStyle(PALETTE.peat.mid, 0.15);
-      sky.fillCircle(mx - r * 0.36, my + r * 0.24, r * 0.29);
-      sky.fillCircle(mx - r * 0.1, my + r * 0.52, r * 0.12);
-      sky.fillCircle(mx + r * 0.44, my - r * 0.3, r * 0.16);
-    }
-    const mtGfx = this.add.graphics().setDepth(-10);
-    const rng = new Phaser.Math.RandomDataGenerator(['menu_mountains']);
-    // Back ridge (darker, smaller triangles)
-    mtGfx.fillStyle(mountainDark, 0.85);
-    for (let i = 0; i < 16; i++) {
-      const mx = (i / 15) * width + rng.between(-20, 20);
-      const mh = rng.between(60, 140);
-      const mw = rng.between(180, 320);
-      mtGfx.fillTriangle(mx - mw / 2, horizonY, mx, horizonY - mh, mx + mw / 2, horizonY);
-      mtGfx.fillStyle(PALETTE.loch.cool, 0.28);
-      mtGfx.fillTriangle(mx, horizonY - mh, mx + mw * 0.12, horizonY - mh * 0.4, mx + mw / 2, horizonY);
-      mtGfx.fillStyle(mountainDark, 0.85);
-    }
-    // Front ridge (lighter, larger, lower)
-    mtGfx.fillStyle(mountainLight, 0.8);
-    for (let i = 0; i < 12; i++) {
-      const mx = (i / 11) * width + rng.between(-30, 30);
-      const mh = rng.between(40, 90);
-      const mw = rng.between(160, 300);
-      mtGfx.fillTriangle(mx - mw / 2, horizonY + 30, mx, horizonY + 30 - mh, mx + mw / 2, horizonY + 30);
+    const showMoon = vp.width > 680;
+    const moonX = vp.x + vp.width * 0.81;
+    const moonY = horizonY * 0.42;
+    const moonR = Math.min(36, vp.width * 0.035);
+    if (showMoon) {
+      addMist(this, moonX, moonY, moonR * 8.5, moonR * 8.5, PALETTE.gold.warm, 0.42).setDepth(-12);
+      addMist(this, moonX, moonY, moonR * 4.2, moonR * 4.2, PALETTE.gold.bright, 0.22).setDepth(-12);
+      sky.fillStyle(PALETTE.gold.warm, 0.98);
+      sky.fillCircle(moonX, moonY, moonR);
+      sky.fillStyle(0xfff2c2, 0.45);
+      sky.fillCircle(moonX - moonR * 0.22, moonY - moonR * 0.22, moonR * 0.65);
+      sky.fillStyle(PALETTE.peat.mid, 0.16);
+      sky.fillCircle(moonX - moonR * 0.32, moonY + moonR * 0.24, moonR * 0.28);
+      sky.fillCircle(moonX - moonR * 0.08, moonY + moonR * 0.5, moonR * 0.13);
+      sky.fillCircle(moonX + moonR * 0.42, moonY - moonR * 0.28, moonR * 0.16);
     }
 
-    // The moor itself, so that the hills stand on something.
-    mtGfx.fillGradientStyle(0x231d36, 0x231d36, 0x14111c, 0x14111c, 1);
-    mtGfx.fillRect(0, horizonY + 30, width, height - horizonY - 30);
+    // Organic layered Scottish Munro ridges (Cairngorm shoulders, not jagged uniform teeth).
+    const mtGfx = this.add.graphics().setDepth(-10);
+    const rng = new Phaser.Math.RandomDataGenerator(['menu_mountains']);
+    const drawRidge = (
+      baseY: number,
+      amp: number,
+      col: number,
+      alpha: number,
+      seedPhase: number,
+      rimCol?: number,
+    ): void => {
+      const steps = Math.max(48, Math.ceil(width / 18));
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i <= steps; i++) {
+        const tFrac = i / steps;
+        const x = tFrac * width;
+        // Dip gently in the center glen so the title & buttons breathe cleanly
+        const valley = 0.62 + 0.38 * Math.min(1, Math.abs(tFrac - 0.5) * 2.2);
+        const h = amp * valley * (
+          0.52
+          + 0.28 * Math.sin(tFrac * Math.PI * 3.8 + seedPhase)
+          + 0.14 * Math.sin(tFrac * Math.PI * 8.6 + seedPhase * 1.7)
+          + 0.06 * Math.cos(tFrac * Math.PI * 17.0 + seedPhase * 0.9)
+        );
+        pts.push([x, baseY - Math.max(8, h)]);
+      }
+      mtGfx.fillStyle(col, alpha);
+      mtGfx.beginPath();
+      mtGfx.moveTo(0, baseY + 40);
+      for (const [px, py] of pts) mtGfx.lineTo(px, py);
+      mtGfx.lineTo(width, baseY + 40);
+      mtGfx.closePath();
+      mtGfx.fillPath();
+
+      if (rimCol !== undefined) {
+        mtGfx.lineStyle(1.5, rimCol, 0.24);
+        mtGfx.beginPath();
+        mtGfx.moveTo(pts[0]![0], pts[0]![1]);
+        for (let i = 1; i < pts.length; i++) mtGfx.lineTo(pts[i]![0], pts[i]![1]);
+        mtGfx.strokePath();
+      }
+    };
+    // Far blue-violet Bens with moonlight rim
+    drawRidge(horizonY + 8, 138, 0x1b243b, 0.92, 0.7, PALETTE.loch.cool);
+    // Mid heather-slate shoulders
+    drawRidge(horizonY + 20, 96, mountainLight, 0.95, 2.3, PALETTE.heather.mid);
+    // Loch band glistening quietly below the distant bens
+    mtGfx.fillGradientStyle(0x1b2c44, 0x223852, 0x151e30, 0x182338, 0.92);
+    mtGfx.fillRect(0, horizonY + 14, width, 24);
+    if (showMoon) {
+      for (let i = 0; i < 8; i++) {
+        const ry = horizonY + 17 + i * 2.6;
+        const rw = Math.max(10, (56 - i * 4.5) * (0.8 + 0.2 * Math.sin(i * 2.1)));
+        mtGfx.fillStyle(PALETTE.gold.warm, 0.34 - i * 0.032);
+        mtGfx.fillRect(moonX - rw / 2 + Math.sin(i * 1.9) * 5, ry, rw, 1.5);
+      }
+    }
+    // Near foreground rolling moor hillocks (softly breaking the horizon line)
+    drawRidge(horizonY + 46, 36, 0x1c172b, 1, 4.1);
+    mtGfx.fillGradientStyle(0x1e182e, 0x1e182e, 0x110e1a, 0x110e1a, 1);
+    mtGfx.fillRect(0, horizonY + 38, width, height - horizonY - 38);
+    // Soft organic moor-heather light pools (no sharp oval seams)
+    addMist(this, width * 0.18, horizonY + 95, width * 0.62, 130, PALETTE.heather.dark, 0.16).setDepth(-9.5);
+    addMist(this, width * 0.82, horizonY + 115, width * 0.62, 140, PALETTE.heather.dark, 0.14).setDepth(-9.5);
+
+    // Scots pine silhouettes framing left and right glens
     mtGfx.fillStyle(mountainDark, 1);
-    for (let i = 0; i < width / 20; i++) {
+    for (let i = 0; i < width / 22; i++) {
       const px = rng.between(0, width);
-      if (Math.abs(px - cx) < 175) continue;
-      const foot = horizonY + rng.between(32, 54);
-      const h = rng.between(20, 86);
+      if (Math.abs(px - cx) < 185) continue;
+      const foot = horizonY + rng.between(36, 56);
+      const h = rng.between(22, 82);
       mtGfx.fillRect(px - 2, foot - h * 0.4, 4, h * 0.4);
       for (let j = 0; j < 3; j++) {
-        const w = h * (0.11 + j * 0.05);
-        const tip = foot - h * (1 - j * 0.2);
-        mtGfx.fillTriangle(px, tip, px - w, tip + h * 0.43, px + w, tip + h * 0.43);
+        const w = h * (0.12 + j * 0.055);
+        const tip = foot - h * (1 - j * 0.21);
+        mtGfx.fillTriangle(px, tip, px - w, tip + h * 0.42, px + w, tip + h * 0.42);
       }
     }
 
@@ -240,8 +290,9 @@ export class MainMenuScene extends Phaser.Scene {
     const tight = isTightLayout(vp.width, vp.height, uiScale);
     const drop = tight ? 0 : Phaser.Math.Clamp(vp.height - 820, 0, 64);
 
-    // === Title (bigger, bobs) ===
-    const titleY = uiTop + 116 + drop;
+    // === Title (warm hearth glow behind display letters) ===
+    const titleY = uiTop + 128 + drop;
+    addMist(this, cx, titleY - 6, Math.min(540, vp.width * 0.9), 150, PALETTE.gold.warm, 0.16).setDepth(-3);
     const titleText = this.add
       .text(cx, titleY, t('ui.menu.title'),
         textStyle('display', { color: titleColor, align: 'center' }),
@@ -259,38 +310,31 @@ export class MainMenuScene extends Phaser.Scene {
       this.cozyTweenTargets.push(titleText);
     }
 
-    // === Layer -1: Haggis mascot above the title ===
-    // Faces the player with wide eyes — the game's emotional center, resting
-    // between runs. Gentle sway tween (skipped on reduceParticles).
-    // In a tall window it sits on top of the title. Where there is no room for
-    // that it looks over the title, so its legs are left out.
+    // === Hero Haggis mascot proudly above the title (crisp pixel-art, no rotation shear!) ===
     const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
-    // Keep a small gap above the title letters (accounting for the 4px bob tween).
-    const lettersTop = titleY - titleText.displayHeight / 2 - 6 * uiScale - uiTop;
-    const mascotY = Math.min(50, Math.max(16, lettersTop * 0.56));
+    const lettersTop = titleY - titleText.displayHeight / 2 - 10 * uiScale - uiTop;
+    const mascotY = Math.round(Math.max(30, lettersTop * 0.52));
     const mascot = this.add
-      .sprite(cx, uiTop + mascotY, mascotTexture)
-      .setDepth(-1);
-    const belowCenter = (drop < 48 ? 0.24 : 0.5) * mascot.height;
+      .image(cx, Math.round(uiTop + mascotY), mascotTexture)
+      .setDepth(2);
     const maxScaleTop = (mascotY - 4) / (mascot.height * 0.5);
-    const maxScaleBottom = (lettersTop - mascotY - 4) / belowCenter;
-    mascot.setScale(Math.max(0.5, Math.min(2.2 * uiScale, maxScaleTop, maxScaleBottom)));
-    if (drop < 48) mascot.setCrop(0, 0, mascot.width, mascot.height * 0.74);
+    const maxScaleBottom = (lettersTop - mascotY - 2) / (mascot.height * 0.5);
+    const mascotScale = Math.max(0.85, Math.min(1.5 * uiScale, maxScaleTop, maxScaleBottom));
+    mascot.setScale(mascotScale);
+    addMist(this, cx, mascot.y + 4, mascot.displayWidth * 2.4, mascot.displayHeight * 2.0, PALETTE.gold.warm, 0.24).setDepth(1);
     if (!reduceParticles) {
       this.tweens.add({
         targets: mascot,
-        y: mascot.y + 4,
-        duration: 1800,
-        ...TWEEN_INFINITE_BREATHE,
-      });
-      this.tweens.add({
-        targets: mascot,
-        angle: { from: -3, to: 3 },
-        duration: 2600,
+        y: mascot.y + 3,
+        duration: 2100,
         ...TWEEN_INFINITE_BREATHE,
       });
       this.cozyTweenTargets.push(mascot);
     }
+
+    // Thistle crest graphics — painted AFTER stackRows settles so it centers cleanly
+    // between the title and kill-credit text on both desktop and narrow mobile.
+    const crestGfx = this.add.graphics().setDepth(1);
 
     // Warmer zero-state on a fresh save: "The glen stirs — yir first run awaits."
     // instead of "The glen remembers: 0 lifetime culls".
@@ -298,8 +342,8 @@ export class MainMenuScene extends Phaser.Scene {
       ? t('ui.menu.kill_credits', { count: meta.totalKills })
       : t('ui.menu.kill_credits_fresh');
     const killCreditText = this.add
-      .text(cx, titleY + 88, killCreditCopy,
-        textStyle('body', { fontSize: '20px', color: subduedColor, align: 'center', wordWrap: { width: Math.max(120, (vp.width - 40) / Math.max(1, uiScale)) } }),
+      .text(cx, titleY + 94, killCreditCopy,
+        textStyle('body', { fontSize: '18px', color: subduedColor, align: 'center', wordWrap: { width: Math.max(120, (vp.width - 40) / Math.max(1, uiScale)) } }),
       )
       .setOrigin(0.5);
     killCreditText.setScale(uiScale);
@@ -320,31 +364,24 @@ export class MainMenuScene extends Phaser.Scene {
     const hintText = this.add
       .text(
         cx,
-        titleY + 128,
+        titleY + 116,
         hintCopy,
-        textStyle('body', { fontSize: '14px', color: hintColor, align: 'center', wordWrap: { width: Math.max(120, (vp.width - 80) / Math.max(1, uiScale)) } }),
+        textStyle('body', { fontSize: '13px', color: hintColor, align: 'center', wordWrap: { width: Math.max(120, (vp.width - 80) / Math.max(1, uiScale)) } }),
       )
       .setOrigin(0.5);
     hintText.setScale(uiScale);
 
     // === Button cluster — tightened and pulled up ===
-    // Previous layout had ~176px of dead space between the hint and the
-    // first button. We now anchor the cluster to sit just below the hint
-    // (with a ~60px cushion) and keep it compact.
-    const btnW = Math.min(240, (vp.width - 24) / uiScale);
-    const btnLabelW = btnW * uiScale - 12;
-    const btnH = 48;
+    const btnW = Math.min(252, (vp.width - 28) / uiScale);
+    const btnLabelW = btnW * uiScale - 16;
+    const btnH = 46;
     const bx = cx;
-    // Scaled step helpers — scene sets setScale(uiScale) on each button,
-    // so visual heights grow with comfort scale. Hardcoded pixel offsets
-    // (btnH + 14) would let neighbouring buttons overlap vertically at
-    // uiScale 1.4 (48 + 14 = 62 < 48 * 1.4 = 67.2).
-    const gap = Math.round(14 * uiScale);
+    const gap = Math.round(13 * uiScale);
     const gapTight = Math.round(10 * uiScale);
-    const gapLink = Math.round(16 * uiScale);
+    const gapLink = Math.round(15 * uiScale);
     const btnHs = Math.round(btnH * uiScale);
-    const btnH42 = Math.round(42 * uiScale);
-    const startY = titleY + 128 + 60;
+    const btnH42 = Math.round(40 * uiScale);
+    const startY = titleY + 116 + 48;
     let metaY = startY + btnHs + gap;
     let abandonBtn: Phaser.GameObjects.Rectangle | null = null;
     let abandonLabel: Phaser.GameObjects.Text | null = null;
@@ -413,7 +450,7 @@ export class MainMenuScene extends Phaser.Scene {
       x: bx, y: dailyBtnY, width: btnW, height: btnH,
       label: t('ui.menu.daily_challenge'),
       tier: 'secondary', fontSize: '17px', uiScale,
-      fillOverride: 0x8b6914, hoverOverride: 0xa87e1a, textColorOverride: '#fff3d1',
+      fillOverride: 0x7b5614, hoverOverride: 0x986b1a, textColorOverride: '#fff3d1',
     });
     dailyBtn.setScale(uiScale);
     // Shift title up to make room for the subtitle — offsets scale with
@@ -504,7 +541,7 @@ export class MainMenuScene extends Phaser.Scene {
       x: bx, y: metaY2, width: btnW, height: btnH,
       label: t('ui.menu.meta_upgrades'),
       tier: 'secondary', fontSize: '18px', uiScale,
-      fillOverride: 0x2d6a3e, hoverOverride: 0x3a8f4f,
+      fillOverride: 0x245638, hoverOverride: 0x30714a,
     });
     metaBtn.setScale(uiScale);
     metaTxt.setScale(uiScale);
@@ -779,6 +816,42 @@ export class MainMenuScene extends Phaser.Scene {
       const contentBottom = stackRows([...menuRows, ...footerRows], 2);
       installMenuScroll(this, { contentBottom: contentBottom + 8 });
     }
+
+    // Paint Scottish thistle divider cleanly centered between title and kill credit
+    const titleBot = titleText.getBounds().bottom;
+    const creditTop = killCreditText.getBounds().top;
+    if (creditTop - titleBot >= 12) {
+      paintThistleDivider(
+        crestGfx,
+        cx,
+        Math.round((titleBot + creditTop) / 2) + 1,
+        Math.min(260, vp.width - 72),
+        PALETTE.gold.aged,
+        PALETTE.heather.bright,
+      );
+    }
+
+    // Paint handcrafted Highland bevels, shadows, brass trim, and corner rivets
+    // around every laid-out button AFTER responsive stacking settles.
+    const btnShadowGfx = this.add.graphics().setDepth(-0.5);
+    const btnTrimGfx = this.add.graphics().setDepth(0.5);
+    const frameBtn = (
+      rect: Phaser.GameObjects.Rectangle | null,
+      opts: { border: number; borderAlpha: number; rivets?: boolean; glow?: number },
+    ): void => {
+      if (!rect) return;
+      const b = rect.getBounds();
+      paintButtonShadow(btnShadowGfx, b, opts.glow);
+      paintButtonTrim(btnTrimGfx, b, opts);
+    };
+    frameBtn(startBtn, { border: PALETTE.gold.warm, borderAlpha: 0.9, rivets: true, glow: 0x1a78d8 });
+    frameBtn(abandonBtn, { border: PALETTE.stone.highlight, borderAlpha: 0.55 });
+    frameBtn(dailyBtn, { border: PALETTE.gold.bright, borderAlpha: 0.8, rivets: true });
+    frameBtn(metaBtn, { border: 0x76b888, borderAlpha: 0.72, rivets: true });
+    frameBtn(chronicleBtn, { border: PALETTE.heather.mid, borderAlpha: 0.52 });
+    frameBtn(almanacBtn, { border: PALETTE.heather.mid, borderAlpha: 0.52 });
+    frameBtn(deedsBtn, { border: PALETTE.heather.mid, borderAlpha: 0.52 });
+    frameBtn(optBtn, { border: PALETTE.loch.cool, borderAlpha: 0.45 });
 
     const words = [...menuRows, ...footerRows, [creditBuilt], [creditVer]].flat().map((o) => o.getBounds());
     const lightFire = (x: number, y: number): void => {

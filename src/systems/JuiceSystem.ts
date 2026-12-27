@@ -41,7 +41,7 @@ import { MOOR_MOMENT_TOKEN_KEYS } from '../art/sprites/moorMomentTokens';
 import type { BossSpectaclePools } from './juice/bossSpectacle';
 import { playBossDeathSpectacle, playMidRunBossDeathSpectacle } from './juice/bossSpectacle';
 import { playEvolutionSpectacle } from './juice/evolutionSpectacle';
-import { drawDangerVignette } from './juice/vignette';
+import { drawAmbientMoorVignette, drawDangerVignette } from './juice/vignette';
 import { isExtendedComboWindowEnabled } from './accessibility/AssistMode';
 import { getComboTimeoutMs } from './comboAssist';
 
@@ -97,6 +97,9 @@ export class JuiceSystem {
   private liveToasts: Phaser.GameObjects.Text[] = [];
   private pendingToasts: Array<{ message: string; color: string }> = [];
 
+  // Static subtle twilight edge framing behind the HUD
+  private ambientVignette: Phaser.GameObjects.Graphics;
+
   // Danger vignette (low HP warning)
   private vignette: Phaser.GameObjects.Graphics;
   private vignetteAlpha: number = 0;
@@ -139,6 +142,8 @@ export class JuiceSystem {
     this.layoutWidth = width;
     this.layoutHeight = height;
 
+    // Subtle permanent moor vignette framing the arena & lifting HUD readability
+    this.ambientVignette = scene.add.graphics().setScrollFactor(0).setDepth(44);
     // Danger vignette — red border glow, hidden by default
     this.vignette = scene.add.graphics().setScrollFactor(0).setDepth(45).setAlpha(0);
     this.drawVignette();
@@ -667,8 +672,8 @@ export class JuiceSystem {
     const toast = this.scene.add.text(x + width - 14, y, message, {
       fontFamily: GAME_FONT, fontSize: scaledFontSize(fontPx), color,
       fontStyle: 'bold', stroke: COLORS_CSS.INK, strokeThickness: scaledStrokeThickness(3),
-      backgroundColor: '#1a1a2ef0', padding: { x: 10, y: 5 },
-      wordWrap: { width: Math.min(wrap, 320) },
+      backgroundColor: '#121626eb', padding: { x: 12, y: 6 },
+      wordWrap: { width: Math.min(wrap, 300) },
     }).setScrollFactor(0).setDepth(85).setOrigin(1, 0);
     placeNote(this.scene, toast, view);
     this.liveToasts.push(toast);
@@ -826,6 +831,7 @@ export class JuiceSystem {
   }
 
   private drawVignette(): void {
+    drawAmbientMoorVignette(this.ambientVignette, this.layoutWidth, this.layoutHeight);
     drawDangerVignette(this.vignette, this.layoutWidth, this.layoutHeight);
   }
 
@@ -1050,6 +1056,7 @@ export class JuiceSystem {
     this.bossSpectaclePools.ringPool = [];
     this.scene.tweens.killTweensOf(this.comboText);
     this.comboText.destroy();
+    this.ambientVignette.destroy();
     this.vignette.destroy();
     this.flashRect.destroy();
   }
@@ -1087,6 +1094,7 @@ export class JuiceSystem {
     }
     this.comboWrap = wrap;
     this.comboFontPx = streak.fontPx;
+    this.ambientVignette.setPosition(x, y);
     this.vignette.setPosition(x, y);
     if (sizeChanged) this.drawVignette();
   }
