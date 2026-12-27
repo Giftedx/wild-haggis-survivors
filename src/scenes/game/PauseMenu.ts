@@ -518,7 +518,13 @@ export class PauseMenu {
     const passiveText = passives.length > 0 ? referenceRows[referenceRows.length - 1] : null;
     const listsMeet = passiveText !== null
       && passiveText.y - passiveText.displayHeight < eliteText.y + eliteShownH;
-    const crowded = !tight && (stackTop < y + 8 || listsMeet);
+    const crowded = !tight && (
+      height < 520
+      || stackTop < y + 8
+      || listsMeet
+      || audioY - sfxText.displayHeight / 2 < resumeY + 40
+      || quitY + quitBtn.displayHeight / 2 > y + height - 8
+    );
     if (!tight && !crowded) flowRows(aboveResume, stackTop, 4);
     if (crowded && cropElite) eliteText.setCrop();
 

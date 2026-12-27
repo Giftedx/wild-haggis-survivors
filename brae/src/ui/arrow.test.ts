@@ -22,6 +22,12 @@ describe('the arrow to what you cannot see', () => {
     expect(fromHim(p, 844, 390)).toBeGreaterThanOrEqual(88);
     expect(busy.some((r) => p.x > r.left - 40 && p.x < r.right + 40 && p.y > r.top - 40 && p.y < r.bottom + 40)).toBe(false);
   });
+  it('keeps clear of the bus clock on a landscape phone', () => {
+    const clock = { left: 360, right: 484, top: 18, bottom: 78 };
+    const p = arrowSpot(UP, 844, 390, [clock]);
+    expect(fromHim(p, 844, 390)).toBeGreaterThanOrEqual(88);
+    expect(p.x > clock.left - 56 && p.x < clock.right + 56 && p.y > clock.top - 56 && p.y < clock.bottom + 56).toBe(false);
+  });
   it('stays off him even when there is nowhere good to go', () => {
     const p = arrowSpot(0.4, 320, 320, [{ left: -999, right: 999, top: -999, bottom: 999 }]);
     expect(fromHim(p, 320, 320)).toBeGreaterThanOrEqual(88);

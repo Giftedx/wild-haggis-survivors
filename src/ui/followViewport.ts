@@ -24,6 +24,14 @@ export function followViewport(game: Phaser.Game): void {
     game.scale.refresh();
   });
 
+  const onResize = (): void => {
+    game.scale.refresh();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', onResize);
+    game.events.once('destroy', () => window.removeEventListener('resize', onResize));
+  }
+
   const watched = new WeakSet<Phaser.Scene>();
   game.events.on('prestep', () => {
     for (const scene of game.scene.getScenes(true)) {
