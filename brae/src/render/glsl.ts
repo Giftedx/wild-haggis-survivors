@@ -91,6 +91,14 @@ vec3 moorColor(vec2 p, float h, float slope){
   float rut = 1.0 - smoothstep(0.06, 0.22, abs(t.r - 0.52));
   road *= 1.0 - 0.32*rut;
   road = mix(road, ${lin(0xc8bda6)}, smoothstep(0.74, 0.93, n)*(1.0 - rut)*0.65);
+  // Older setts break through the grit at the shoulders. Bake into the
+  // road map once, so the stone joints cost nothing in the frame shader.
+  if (t.r > .05 && t.r < .88) {
+    vec2 sett = paving(p*1.28);
+    float edge = 1.0 - smoothstep(.29, .8, t.r + .35*(grit - .5));
+    vec3 face = mix(${lin(0x78685e)}, ${lin(0xc9b695)}, sett.y) * (.84 + .24*n);
+    road = mix(road, mix(${lin(0x54473f)}, face, smoothstep(.03,.18,sett.x)), edge*.88);
+  }
   c = mix(c, ${lin(0x7a6340)}, smoothstep(0.01, 0.14, t.r)*0.8);
   c = mix(c, road, smoothstep(0.14, 0.24, t.r) * (1.0 - 0.8*smoothstep(0.8, 0.95, t.r + (grit - 0.5)*0.3)));
   c = mix(c, mix(${lin(0x8a6a42)}, ${lin(0xb8955f)}, grit) * (0.85 + 0.25*n), smoothstep(0.1, 0.4, t.g)*0.85);
@@ -153,7 +161,9 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
       float ch = fract(ang * (count / 6.28318) + off * .37 - uTime * .68);
       float chev = (1.0 - smoothstep(.26, .34, ch)) * smoothstep(.0, .065, ch) * (1.0 - smoothstep(.69, .84, off));
       float line = 1.0 - smoothstep(.045,.125,off);
-      c += ahead0 * (chev * lap.z * 1.30 + line * .18) * (1.0 - done) * near;
+      // Leave the player's own ring distinct where it crosses an arrow.
+      float clear = smoothstep(.92, 2.0, pd);
+      c += ahead0 * (chev * lap.z * 1.12 + line * .18) * (1.0 - done) * near * clear;
     }
   }
   return c;
