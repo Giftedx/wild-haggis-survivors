@@ -837,7 +837,7 @@ export const ui = {
   culturalContent: {
     title: 'Aboot the voices ye\'ll hear',
     body: 'The wee haggis speaks Scots, Doric, Shetlandic, and Gaelic in different places — drafted with care by one developer, but no\' yet checked by native speakers in every register. If ye hear something that disnae quite ring true, that\'s on me. Yer feedback is welcome at the project page.',
-    hint: 'Native-speaker review is open — see docs/C2_DIALECT_REVIEW.md',
+    hint: 'Native-speaker feedback is always welcome on the project page.',
     dismiss: 'Aye, understood',
   },
   /** W2 Moor Road — the between-act modal. */
