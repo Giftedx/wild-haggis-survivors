@@ -479,6 +479,11 @@ async function start(): Promise<void> {
       // On a very long run the ghost gives out before they did.
       if (!view.rival && !sim.over && sim.time > them.time) ui.ghost(them, !dare, true);
     }
+    if (state === 'title' && innerWidth <= 720 && innerWidth <= innerHeight) {
+      // The number of lines changes with the breed, language and unlocked moors.
+      const menu = ui.sheet?.querySelector<HTMLElement>('.title .in');
+      if (menu) view.titleEdge = menu.getBoundingClientRect().top;
+    }
     if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
     if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, sayWon(sim));
     if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim) ?? signpost(), state === 'play' ? controls.thumbs : [], look);

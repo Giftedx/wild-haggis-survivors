@@ -83,6 +83,7 @@ export class View {
   /** How brightly the standing stones are calling. */
   private stones = 0;
   private fresh = true;
+  titleEdge = 0;
   private w = 1;
   private h = 1;
   detail: Detail = 2;
@@ -530,6 +531,7 @@ export class View {
     }
 
     // --- light on the ground
+    shared.uTitle.value = scene === 'title' ? 1 : 0;
     shared.uTime.value = t;
     shared.uSea.value = sim.tide.y;
     this.world.live(t, sim.pie <= 0, sim.tide.y);
@@ -638,6 +640,7 @@ export class View {
     const k = this.fresh ? 1 : Math.min(1, dt * 4.5);
     const cam = this.camera;
     this.shake = Math.max(0, this.shake - dt * 2.4);
+    if (cam.view?.enabled) cam.clearViewOffset();
     if (scene === 'title') {
       this.focus.set(x, y, z);
       const h = sim.hills[0]!;
@@ -649,6 +652,17 @@ export class View {
       const cz = h.z + Math.sin(a) * r;
       const pos = tmp.set(cx, Math.max(this.ground.height(cx, cz) + 1.7, y - 0.3), cz);
       cam.position.lerp(pos, this.fresh ? 1 : Math.min(1, dt * 3));
+      if (this.w <= this.h && this.w <= 720 && this.titleEdge > 0) {
+        // Move the framing, not the horizon tilt. Leave space for the bonnet and the feet.
+        const height = Math.max(110, this.titleEdge - 70);
+        const centre = 70 + height * 0.5;
+        cam.lookAt(x, y + 1, z);
+        const distance = cam.position.distanceTo(tmp.set(x, y + 1, z));
+        const span = Math.max(2.8, this.h * 3.65 / height);
+        this.setFov(2 * Math.atan(span / (2 * distance)) * 180 / Math.PI, 1);
+        cam.setViewOffset(this.w, this.h, 0, this.h * 0.5 - centre, this.w, this.h);
+        return;
+      }
       const wide = this.w > this.h ? 0.30 : 0;
       cam.lookAt(x + (z - cz) * wide, y + (wide ? 1.4 : -1.45), z - (x - cx) * wide);
       // Leave room above the bonnet for the Back button on a phone.

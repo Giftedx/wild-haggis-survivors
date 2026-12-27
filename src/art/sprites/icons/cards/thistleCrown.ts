@@ -1,55 +1,12 @@
+import { drawPartyhat } from '../../../partyhat';
 import * as Phaser from 'phaser';
 import { cardIconBg } from './_shared';
-/**
- * `ucard_thistle_crown` — crown fashioned from a thistle. Design pivot
- * (v2): prior icon was gold tines + band + bare purple ball on top +
- * loose gems. The thistle read was weak — just a purple circle with
- * no plant anchor (no green, no spikes, no calyx). Looked like any
- * crown with a jewel. New pitch: BIG THISTLE BLOOM dominates the top
- * half with GREEN SPIKY CALYX (the armoured cup that says "thistle"
- * unmistakably), bristly PURPLE/PINK FLORETS fanning upward, lower
- * gold crown band with just THREE tines (reduced from five so the
- * thistle wins centre-mass). Single ruby at band-centre as the royal
- * gem. Green leaves flank the calyx so "plant" reads even before
- * colour registers. Crown + thistle now stack cleanly, thistle wins.
- */
+
+/** The same folded hat as the wearable, with its thistle behind the band. */
 export function drawThistleCrown(scene: Phaser.Scene): void {
   const s = 32, g = scene.add.graphics();
   cardIconBg(g, s, 0x3a214d);
   const cx = 16, cy = 18;
-
-  // Lower crown band — brass/gold, thick chunky band
-  g.fillStyle(0x5a4008, 1);
-  g.fillRect(cx - 10, cy + 4, 20, 5);
-  g.fillStyle(0xbb8818, 1);
-  g.fillRect(cx - 10, cy + 5, 20, 3);
-  g.fillStyle(0xffdd55, 1);
-  g.fillRect(cx - 10, cy + 5, 20, 1);
-  // Band bottom shadow line
-  g.fillStyle(0x2a1c04, 1);
-  g.fillRect(cx - 10, cy + 8, 20, 1);
-
-  // Three small gold tines on the band — low profile so thistle dominates
-  const tines = [-7, 0, 7];
-  const theights = [3, 4, 3];
-  for (let i = 0; i < 3; i++) {
-    const tx = cx + tines[i];
-    const th = theights[i];
-    g.fillStyle(0x5a4008, 1);
-    g.fillTriangle(tx - 2, cy + 5, tx, cy + 5 - th, tx + 2, cy + 5);
-    g.fillStyle(0xbb8818, 1);
-    g.fillTriangle(tx - 1.3, cy + 5, tx, cy + 6 - th, tx + 1.3, cy + 5);
-    g.fillStyle(0xffdd55, 0.85);
-    g.fillTriangle(tx - 0.6, cy + 5, tx, cy + 6.5 - th, tx, cy + 5);
-  }
-
-  // Ruby at band centre — royal gem
-  g.fillStyle(0x5a0404, 1);
-  g.fillCircle(cx, cy + 6.5, 1.8);
-  g.fillStyle(0xcc1818, 1);
-  g.fillCircle(cx, cy + 6.5, 1.3);
-  g.fillStyle(0xff5a4a, 1);
-  g.fillCircle(cx - 0.3, cy + 6.2, 0.6);
 
   // GREEN SPIKY CALYX — the armoured cup that makes this specifically
   // a thistle not any round flower. Pointed green triangles forming
@@ -116,6 +73,7 @@ export function drawThistleCrown(scene: Phaser.Scene): void {
   g.fillStyle(0xffffff, 0.85);
   g.fillCircle(cx - 1.3, cy - 7.3, 0.4);
 
+  drawPartyhat(g, cx, cy + 11, 24);
   g.generateTexture('ucard_thistle_crown', s, s);
   g.destroy();
 }

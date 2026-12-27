@@ -18,7 +18,7 @@ export const passive = {
     flavour: 'Drawn from a burn that feeds into a loch that no-one names. Peat-dark. Cold. The haggis holds it close; so does whatever else is in it.',
   },
   thistle_crown: {
-    flavour: 'Woven by the bairn who invented the Thistle Shot. Gran says it has never been removed; the haggis is not sure who is wearing whom.',
+    flavour: 'Folded by the bairn who invented the Thistle Shot. Gran says it has never been removed; the haggis is not sure who is wearing whom.',
   },
   highland_shield: {
     flavour: 'Round, oak-faced, oxhide-bound. The targe at Culloden. It saved some and not others. The haggis carries one anyway.',

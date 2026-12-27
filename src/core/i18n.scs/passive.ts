@@ -18,7 +18,7 @@ export const passive = {
     flavour: 'Drawn fae a burn that feeds intae a loch nae-body names. Peat-daurk. Cauld. Tha haggis hauds it close; sae does whitivver else is in it.',
   },
   thistle_crown: {
-    flavour: 'Woven bi tha bairn wha invented tha Thistle Shot. Gran says it\'s nivver been removed; tha haggis isnae sure wha\'s wearin whom.',
+    flavour: 'Faulded bi tha bairn wha invented tha Thistle Shot. Gran says it\'s nivver been removed; tha haggis isnae sure wha\'s wearin whom.',
   },
   highland_shield: {
     flavour: 'Roond, aik-faced, oxhide-boond. Tha targe at Culloden. It saved some an no ithers. Tha haggis carries ane onyway.',

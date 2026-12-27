@@ -5,13 +5,14 @@
  * the Sluagh. The fiddler's tunes are said to make grown men weep,
  * then follow him into the bog.
  *
- * Anchor details: crown of thorns, raven-black hair, dark-plum
+ * Anchor details: blue paper partyhat, raven-black hair, dark-plum
  * hooded cloak, fiddle tucked under the chin with a bow drawn tight,
  * bat-style ragged wings, cold-cyan eye-glow. Pose-paired with
  * `seelie_piper` so the two read as the light-and-dark beat of a
  * Seelie/Unseelie court duet.
  */
 
+import { drawPartyhat } from '../../partyhat';
 import * as Phaser from 'phaser';
 import type { EnemyBodyFrame } from '../../../animation/frameDrawers/enemies/enemyFrameTypes';
 
@@ -86,16 +87,7 @@ export function drawUnseelieFiddlerBody(
   g.fillTriangle(cx - 4, cy - 6, cx - 5, cy - 7, cx - 3, cy - 5);
   g.fillTriangle(cx + 4, cy - 6, cx + 5, cy - 7, cx + 3, cy - 5);
 
-  // ── Crown of thorns — black twisted circlet above the brow. ──
-  g.fillStyle(0x0a040f, 1);
-  g.fillRect(cx - 4, cy - 10, 8, 1);
-  // Thorn spikes
-  g.fillTriangle(cx - 3, cy - 11, cx - 2, cy - 12, cx - 2, cy - 10);
-  g.fillTriangle(cx, cy - 11, cx + 1, cy - 13, cx + 1, cy - 10);
-  g.fillTriangle(cx + 3, cy - 11, cx + 4, cy - 12, cx + 4, cy - 10);
-  // Cold gleam on the crown
-  g.fillStyle(0x5a4078, 0.7);
-  g.fillRect(cx - 2, cy - 10, 4, 0.5);
+  drawPartyhat(g, cx, cy - 9, 10);
 
   // ── Raven-black hair — long, straight, framing the pale face. ──
   g.fillStyle(0x0a040f, 1);

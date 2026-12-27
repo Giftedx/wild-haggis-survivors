@@ -1,3 +1,4 @@
+import { drawPartyhat } from '../../../partyhat';
 import * as Phaser from 'phaser';
 import { cardIconBg, darkenHex } from './_shared';
 import { resolveKiltPalette } from '../../../kiltPalette';
@@ -152,14 +153,7 @@ function drawKiltSignature(
       break;
     }
     case 'laird': {
-      // Crown pip — three gold tines and a ruby.
-      g.fillStyle(0xd4a017, 1);
-      g.fillRect(cx - 2, yc, 4, 1);
-      g.fillTriangle(cx - 2, yc, cx - 1, yc - 1.3, cx, yc);
-      g.fillTriangle(cx, yc, cx, yc - 1.6, cx + 1, yc);
-      g.fillTriangle(cx, yc, cx + 1, yc - 1.3, cx + 2, yc);
-      g.fillStyle(0xcc2222, 1);
-      g.fillCircle(cx, yc - 0.8, 0.4);
+      drawPartyhat(g, cx, yc + 1, 6);
       break;
     }
     case 'glaswegian': {
