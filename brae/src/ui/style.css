@@ -87,7 +87,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #ui.pair .reel { bottom: calc(26px + var(--b)); }
 .touch .reel { left: calc(20px + var(--l)); transform: none; bottom: calc(84px + var(--b)); }
 #ui.pair.touch .reel { left: 50%; transform: translateX(-50%); }
-.say { position: absolute; top: max(106px, 13%); left: 50%; transform: translateX(-50%); width: min(620px, 86vw); text-align: center; font: 400 calc(clamp(18px, 2.3vw, 25px) * var(--k))/1.4 var(--display); text-wrap: balance; opacity: 0; transition: opacity .25s; }
+.say { position: absolute; top: max(158px, 18%); left: 50%; transform: translateX(-50%); width: min(620px, 86vw); text-align: center; font: 400 calc(clamp(18px, 2.3vw, 25px) * var(--k))/1.4 var(--display); text-wrap: balance; opacity: 0; transition: opacity .25s; }
 .say span {
   display: inline-block;
   max-width: 100%;
