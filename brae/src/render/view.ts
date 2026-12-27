@@ -72,6 +72,7 @@ export class View {
   /** What the camera can see this frame. */
   private readonly sight = new THREE.Frustum();
   private readonly swarms: Record<'dart' | 'caber' | 'bottle' | 'oat' | 'food' | 'net' | 'blade' | 'ball' | 'hail' | 'pie' | 'ripple', Swarm>;
+  private readonly shadows: Swarm;
   private readonly focus = new THREE.Vector3();
   private flung: Flung[] = [];
   private shake = 0;
@@ -128,11 +129,36 @@ export class View {
     const hot = (hex: number, k: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
     const painted = lam({ vertexColors: true });
     const sword = mergeGeometries([
-      paintedGeometry(new THREE.BoxGeometry(1.7, 0.05, 0.2).translate(1.05, 0, 0), 0xf2f6ff),
-      paintedGeometry(new THREE.ConeGeometry(0.1, 0.3, 4).rotateZ(-Math.PI / 2).scale(1, 0.4, 1).translate(2.0, 0, 0), 0xffffff),
-      paintedGeometry(new THREE.BoxGeometry(0.1, 0.1, 0.7).translate(0.2, 0, 0), 0xd9a93c),
-      paintedGeometry(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 6).rotateZ(Math.PI / 2).translate(-0.05, 0, 0), 0x6a3420),
+      // Classic Scottish two-handed claymore: broader tapered steel blade, dark fuller spine, sloped gold crossguard and pommel.
+      paintedGeometry(new THREE.BoxGeometry(1.75, 0.055, 0.25).translate(1.08, 0, 0), 0xe6edf8),
+      paintedGeometry(new THREE.BoxGeometry(1.45, 0.068, 0.07).translate(1.0, 0, 0), 0x9aa8bd),
+      paintedGeometry(new THREE.ConeGeometry(0.135, 0.36, 4).rotateZ(-Math.PI / 2).scale(1, 0.42, 1).translate(2.12, 0, 0), 0xf8fbff),
+      paintedGeometry(new THREE.BoxGeometry(0.11, 0.11, 0.44).rotateY(0.28).translate(0.26, 0, 0.22), 0xd8a236),
+      paintedGeometry(new THREE.BoxGeometry(0.11, 0.11, 0.44).rotateY(-0.28).translate(0.26, 0, -0.22), 0xd8a236),
+      paintedGeometry(new THREE.CylinderGeometry(0.065, 0.065, 0.56, 6).rotateZ(Math.PI / 2).translate(-0.08, 0, 0), 0x5c2d1b),
+      paintedGeometry(new THREE.SphereGeometry(0.1, 8, 6).translate(-0.38, 0, 0), 0xe8b948),
     ])!;
+    const rippleMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }',
+      fragmentShader: /* glsl */ `
+        varying vec2 vU;
+        void main(){
+          float r = length(vU);
+          if (r > 1.0) discard;
+          float outer = 1.0 - smoothstep(0.03, 0.16, abs(r - 0.84));
+          float inner = (1.0 - smoothstep(0.03, 0.14, abs(r - 0.54))) * 0.55;
+          float a = (outer + inner) * 0.42 * (1.0 - smoothstep(0.86, 1.0, r));
+          gl_FragColor = vec4(0.88, 0.96, 0.98, a);
+        }`,
+    });
+    const shadowMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying vec2 vU; void main(){ float d = dot(vU, vU); if (d > 1.0) discard; float a = pow(1.0 - d, 1.85) * 0.36; gl_FragColor = vec4(0.08, 0.05, 0.09, a); }',
+    });
+    this.shadows = new Swarm(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), shadowMat, 460);
+    this.shadows.mesh.renderOrder = 3;
     const dart = mergeGeometries([
       paintedGeometry(new THREE.ConeGeometry(0.07, 0.55, 5).rotateX(Math.PI / 2).translate(0, 0, 0.2), 0xb8f07a),
       paintedGeometry(new THREE.IcosahedronGeometry(0.16, 0).translate(0, 0, -0.15), 0xd86bff),
@@ -160,7 +186,7 @@ export class View {
       net: new Swarm(new THREE.TorusGeometry(0.34, 0.07, 6, 10), hot(0xff5a48, 1.7), 40),
       ball: new Swarm(new THREE.IcosahedronGeometry(0.3, 1), hot(0xfff2dc, 1.25), 60),
       hail: new Swarm(new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.9, 0.7), hot(0xbfeaff, 1.3), 24, true),
-      ripple: new Swarm(new THREE.RingGeometry(0.62, 0.8, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xdff2f4, transparent: true, opacity: 0.5, depthWrite: false }), 220),
+      ripple: new Swarm(new THREE.PlaneGeometry(2.1, 2.1).rotateX(-Math.PI / 2), rippleMat, 220),
       pie: new Swarm(
         mergeGeometries([
           paintedGeometry(new THREE.CylinderGeometry(0.62, 0.5, 0.34, 14).translate(0, 0.17, 0), 0xb9762f),
@@ -174,7 +200,7 @@ export class View {
     // On top of the water, not under it.
     this.swarms.ripple.mesh.renderOrder = 5;
     this.scene.add(
-      this.world.root, this.folk.root, this.coach.root, this.crone.root, this.worm.root, this.wraith.root, this.glow.points, this.dust.points,
+      this.world.root, this.folk.root, this.coach.root, this.crone.root, this.worm.root, this.wraith.root, this.shadows.mesh, this.glow.points, this.dust.points,
       ...Object.values(this.swarms).map((s) => s.mesh),
     );
     this.join();
@@ -187,12 +213,23 @@ export class View {
     const model = new HaggisModel(this.herd.length ? 0x58c8ff : 0xffc440);
     if (this.detail < 1) model.setDetail(false);
     const arc = new THREE.Mesh(
-      new THREE.RingGeometry(0.35, 1, 40, 1, 0, Math.PI * 0.6).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(0.32, 1, 44, 1, 0, Math.PI * 0.65).rotateX(-Math.PI / 2),
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         uniforms: { uA: { value: 0 } },
         vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: 'varying vec3 vP; uniform float uA; void main(){ float a = atan(-vP.z, vP.x)/1.885; float r = length(vP.xz); gl_FragColor = vec4(vec3(0.75,0.88,1.0)*pow(max(0.0,1.0-a),2.0)*smoothstep(0.35,0.95,r)*uA, 1.0); }',
+        fragmentShader: /* glsl */ `
+          varying vec3 vP; uniform float uA;
+          void main(){
+            float a = clamp(atan(-vP.z, vP.x) / 2.042, 0.0, 1.0);
+            float r = length(vP.xz);
+            float trail = pow(max(0.0, 1.0 - a), 2.5);
+            float edge = smoothstep(0.75, 0.96, r) * (1.0 - smoothstep(0.965, 1.0, r));
+            float core = smoothstep(0.87, 0.975, r) * pow(max(0.0, 1.0 - a), 1.45);
+            float body = smoothstep(0.45, 0.9, r) * 0.1;
+            vec3 col = mix(vec3(0.62, 0.82, 1.0), vec3(1.0, 0.84, 0.42), core * 0.78 + (1.0 - a) * 0.28);
+            gl_FragColor = vec4(col * (body + edge * 0.92 + core * 0.75) * trail * uA, 1.0);
+          }`,
       }),
     );
     this.scene.add(model.root, arc);
@@ -622,9 +659,9 @@ export class View {
     const g = this.ground;
     const x = lerp(sim.px, sim.x, alpha);
     const z = lerp(sim.pz, sim.z, alpha);
-    o.model.near(scene === 'title' || sim.over !== '');
+    o.model.near(scene === 'title' || sim.over !== '', scene === 'title');
     o.model.update({
-      x, y: lerp(sim.py, sim.y, alpha), z, vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: this.time, hot: sim.tilting,
+      x, y: lerp(sim.py, sim.y, alpha), z, groundY: g.height(x, z), vx: sim.vx, vz: sim.vz, heading: sim.heading, gx: g.gradX(x, z), gz: g.gradZ(x, z), dt, time: this.time, hot: sim.tilting,
       stride: sim.stride, wobble: sim.wobble, tumbling: sim.tumble > 0, dizzy: sim.dizzy > 0, airborne: sim.airborne, vy: sim.vy,
       hurt: sim.grace > 0 && sim.tumble <= 0 && !sim.over ? (this.calm ? 0.45 : 0.35 + 0.35 * Math.sin(this.time * BLINK)) : 0, dead: sim.over === 'dead',
     });
@@ -772,8 +809,16 @@ export class View {
   private drawFolk(sim: Sim, a: number, dt: number): void {
     const f = this.folk;
     const g = this.ground;
+    const sh = this.shadows;
+    const drop = (x: number, y: number, z: number, r: number): void => {
+      if (sim.wet(x, z) && !sim.place.winter) return;
+      const gx = g.gradX(x, z);
+      const gz = g.gradZ(x, z);
+      sh.put(x, Math.max(y, sim.place.winter ? -0.68 : -9) + 0.06, z, -Math.atan(gz), 0, Math.atan(gx), r, 1, r);
+    };
     f.begin();
-    this.beasts.draw(f, sim.x, sim.z, sim.stride, dt, (x, y, z, r) => this.seen(x, y, z, r));
+    sh.begin();
+    this.beasts.draw(f, sim.x, sim.z, sim.stride, dt, (x, y, z, r) => this.seen(x, y, z, r), drop);
     for (const e of sim.enemies) {
       const x = lerp(e.px, e.x, a);
       const y = lerp(e.py, e.y, a);
@@ -785,8 +830,10 @@ export class View {
       const ph = sim.time * pace + e.phase;
       // Something that size would light up the whole hill.
       const flash = e.flash > 0 ? (this.calm ? 0.2 : 0.6) / (e.big * e.big) : e.mode === 'aim' ? (this.calm ? 0.35 : 0.25 + 0.25 * Math.sin(sim.time * BLINK)) : 0;
+      const groundY = g.height(x, z);
       if (e.kind === 'snowball') {
         f.put(e.kind, e.id, x, y + 0.6, z, e.heading, 0, flash, size, sim.time * e.pace * 1.5 + e.phase);
+        drop(x, groundY, z, 0.7 * size);
         if (this.now(0.1, dt)) this.dust.add(x, y + 0.2, z, 0, 1, 0, 2, 0.5, 0.7, 0xf4f8fc);
         continue;
       }
@@ -794,6 +841,7 @@ export class View {
         // Lie to the slope, or the skis stick out of it.
         const lean = -Math.atan(Math.cos(e.heading) * g.gradX(x, z) + Math.sin(e.heading) * g.gradZ(x, z));
         f.put(e.kind, e.id, x, y + 0.05, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
+        drop(x, groundY, z, 0.65 * size);
         if (e.pace > 5 && this.now(0.25, dt)) this.dust.add(x, y + 0.2, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 5, 0.6, 0.9, 0xf4f8fc);
         continue;
       }
@@ -801,17 +849,20 @@ export class View {
         const wet = sim.wet(x, z);
         const bump = wet ? Math.sin(ph * 1.7) * 0.07 : 0;
         f.put(e.kind, e.id, x, y + (wet ? 0.12 : 0) + bump, z, e.heading, ph, flash, size, wet ? -Math.min(0.22, e.pace * 0.02) + bump : 0, e.flash > 0 ? 0.6 : 0);
+        if (!wet) drop(x, groundY, z, 0.9 * size);
         if (wet && e.pace > 5 && this.now(0.5, dt)) this.dust.add(x - Math.cos(e.heading) * 1.4, sim.tide.y + 0.1, z - Math.sin(e.heading) * 1.4, (Math.random() - 0.5) * 3, 3.4, (Math.random() - 0.5) * 3, 10, 0.55, 0.7, 0xeaf6f8);
         continue;
       }
       if (e.kind === 'crow' || e.kind === 'gull') {
         const swoop = e.mode === 'charge' ? Math.sin(Math.min(1, e.t / 0.95) * Math.PI) : 0;
         f.put(e.kind, e.id, x, y + 1.3 - swoop * 1.7 + Math.sin(ph * 0.3) * 0.2, z, e.heading, e.mode === 'charge' ? 0.6 : ph, flash, size, swoop * 0.35);
+        drop(x, groundY, z, (0.42 + swoop * 0.28) * size);
         continue;
       }
       const bob = e.kind === 'midge' ? 0.35 + Math.sin(ph * 0.3) * 0.25 : Math.abs(Math.sin(ph)) * lift;
       const lean = e.mode === 'charge' ? 0.12 : e.mode === 'aim' && (e.kind === 'coo' || e.kind === 'partan') ? 0.16 + Math.sin(sim.time * 34) * 0.03 : 0;
       f.put(e.kind, e.id, x, y + bob, z, e.heading, ph, flash, size, lean, e.flash > 0 ? 0.6 : 0);
+      if (e.kind !== 'midge') drop(x, groundY, z, (e.kind === 'coo' || e.kind === 'partan' || e.kind === 'snowman' ? 1.15 : 0.62) * size);
     }
     sim.dogs.forEach((o, i) => {
       const x = lerp(o.px, o.x, a);
@@ -820,7 +871,14 @@ export class View {
       const ph = this.time * (4 + o.speed * 0.95) + i;
       const lean = -Math.atan(Math.cos(o.heading) * g.gradX(x, z) + Math.sin(o.heading) * g.gradZ(x, z));
       f.put('collie', i, x, y + Math.abs(Math.sin(ph * 0.5)) * 0.02 * o.speed, z, o.heading, ph, 0, 1.3, lean);
+      drop(x, y, z, 0.72);
     });
+    if (sim.boss && !sim.over) {
+      const bx = lerp(sim.boss.px, sim.boss.x, a);
+      const bz = lerp(sim.boss.pz, sim.boss.z, a);
+      if (sim.boss.kind === 'cailleach') drop(bx, g.height(bx, bz), bz, 2.35);
+      else if (sim.boss.kind === 'bus') sh.put(bx, g.height(bx, bz) + 0.07, bz, 0, Math.PI / 2 - sim.boss.heading, 0, BUS.halfWidth * 1.4, 1, BUS.halfLength * 1.18);
+    }
     let n = 0;
     for (const c of this.flung) {
       c.life -= dt;
@@ -843,6 +901,7 @@ export class View {
     }
     this.flung.length = n;
     f.end();
+    sh.end();
   }
 
   private drawKit(sim: Sim, a: number, t: number, dt: number, each: (what: (o: Shown) => void) => void): void {

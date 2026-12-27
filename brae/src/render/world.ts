@@ -80,13 +80,28 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
       .replace('#include <color_fragment>', /* glsl */ `
         vec4 turf = moorAt(vW.xz);
         diffuseColor.rgb = turf.rgb;
+        // Close-up velvety peat/turf micro-grain so hills never look blurry-plastic up close.
+        float grain = cloudy(vW.xz * 4.8) * 0.55 + cloudy(vW.xz * 14.5) * 0.45;
+        float fine = cloudy(vW.xz * 29.0);
+        diffuseColor.rgb *= 0.85 + 0.28 * grain + (fine - 0.5) * (0.08 + uTitle * 0.14);
+        // Subtle warm sunlit ridge lift vs cooler valley hollows so elevation reads intuitively.
+        if (uWinter < 0.5 && uTidal < 0.5) {
+          float hi = smoothstep(2.0, 7.8, vW.y);
+          float lo = 1.0 - smoothstep(-0.5, 1.8, vW.y);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 1.03, 0.94), hi * 0.55);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.91, 0.94, 1.04), lo * 0.45);
+        }
         // Fine gravel in the wheel tracks, softer at a distance.
         if (turf.a < 0.2) {
           float stone = cloudy(vW.xz*8.0);
           diffuseColor.rgb *= 0.75 + 0.5*stone + 0.3*smoothstep(0.72, 0.83, stone);
         }
-        // The sand stays wet a while after the sea has been over it.
-        if (uTidal > 0.5) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.62, 0.66), (1.0 - smoothstep(uSea + 0.05, uSea + 0.5, vW.y)) * (1.0 - smoothstep(0.8, 1.3, vW.y)));
+        // The sand stays wet a while after the sea has been over it, with fine damp shingle grain.
+        if (uTidal > 0.5) {
+          float damp = (1.0 - smoothstep(uSea + 0.05, uSea + 0.52, vW.y)) * (1.0 - smoothstep(0.8, 1.35, vW.y));
+          float shingle = 0.88 + 0.24 * cloudy(vW.xz * 10.5);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.64, 0.64, 0.66) * shingle, damp);
+        }
         // Where it is too steep for grass, the bare side of the hill: worn into shelves, with loose bits showing.
         float bare = smoothstep(0.5, 0.85, vSlope) * step(0.4, vW.y);
         if (bare > 0.0) {
@@ -95,26 +110,36 @@ function ground(place: Place): { whole: THREE.BufferGeometry; map: { value: THRE
           diffuseColor.rgb *= 1.0 + bare*((shelf - 0.5)*0.75 + (grit - 0.5)*0.5);
         }
         if (uTitle > 0.5) {
-          float fleck = cloudy(vW.xz * 1.8);
+          float fleck = cloudy(vW.xz * 2.2);
           float ribs = cloudy(vW.xz * vec2(0.52,0.28) + vW.y * 0.36);
           float rock = smoothstep(0.66, 0.84, ribs + fleck*0.22) * smoothstep(0.32,0.6,vSlope);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19,0.165,0.16) * (0.5 + fleck), rock*0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19,0.165,0.16) * (0.52 + fleck), rock*0.78);
         }
-        // Contour lines, as on the map.
+        // Contour lines, as on an Ordnance Survey map: crisp 5m index contours + finer 1m lines.
         float hl = vW.y, fw = max(fwidth(hl), 1e-4);
-        float line = 1.0 - smoothstep(0.6, 1.6, abs(fract(hl - 0.5) - 0.5) / fw);
-        float bold = 1.0 - smoothstep(0.8, 2.2, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
-        float show = (1.0 - uTitle) * smoothstep(0.12, 0.3, vSlope) * step(0.5, hl);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uWinter > 0.5 ? ${lin(0x5f86b4)} : ${lin(0xf2c48a)}, (line*0.2 + bold*0.22) * show);`)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= overcast(vW.xz);')
+        float line = 1.0 - smoothstep(0.55, 1.5, abs(fract(hl - 0.5) - 0.5) / fw);
+        float bold = 1.0 - smoothstep(0.75, 2.0, abs(fract(hl/5.0 - 0.5) - 0.5)*5.0 / fw);
+        float show = (1.0 - uTitle) * smoothstep(0.11, 0.28, vSlope) * step(0.5, hl);
+        vec3 contourCol = uWinter > 0.5 ? ${lin(0x406ea8)} : ${lin(0xf6cf92)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, contourCol, (line*0.22 + bold*0.32) * show);`)
+      .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+        reflectedLight.directDiffuse *= overcast(vW.xz);
+        // Subtle sunlit snow crystal sparkle in the corrie.
+        if (uWinter > 0.5) {
+          float sp = smoothstep(0.92, 0.99, cloudy(vW.xz * 19.0 + uTime * 0.04) * cloudy(vW.xz * 27.0 - 3.0));
+          reflectedLight.directDiffuse += vec3(0.55, 0.65, 0.8) * sp * (1.0 - uTitle * 0.5);
+        }`)
       .replace('#include <emissivemap_fragment>', 'if (uTitle < 0.5 && vW.y > uSea - 0.35) totalEmissiveRadiance += paint(vW, vSlope);')
       .replace('#include <fog_fragment>', /* glsl */ `
-        float low = (1.0 - smoothstep(-0.9, 1.3, vW.y)) * smoothstep(0.35, 0.75, cloudy(vW.xz*0.05 + vec2(uTime*0.02, uTime*0.011)));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.1 : 0.3));
+        float low = (1.0 - smoothstep(-0.9, 1.45, vW.y)) * smoothstep(0.32, 0.74, cloudy(vW.xz*0.048 + vec2(uTime*0.02, uTime*0.011)));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist, low*(uTidal > 0.5 ? 0.12 : uWinter > 0.5 ? 0.28 : 0.38));
         #include <fog_fragment>
-        // A cold silhouette above the bank of warm mist.
-        float crag = smoothstep(10.0, 28.0, vW.y) * smoothstep(98.0, 122.0, length(vW.xz));
-        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.67, 0.74, 0.95), crag);`);
+        // Layered Highland bens: misty violet-slate valley skirts rising to cool ridge silhouettes.
+        float distRim = smoothstep(95.0, 124.0, length(vW.xz));
+        float crag = smoothstep(8.0, 28.0, vW.y) * distRim;
+        float ridgeSun = smoothstep(14.0, 30.0, vW.y) * distRim * cloudy(vW.xz * 0.09);
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.64, 0.71, 0.92), crag);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist * 1.05, ridgeSun * 0.22);`);
   };
   const tiles = new THREE.Group();
   const side = n / TILES;
@@ -274,14 +299,15 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
         b.xz += normalize(away + 1e-3) * press * aTip * 0.5 * min(size, 1.0); b.y *= 1.0 - press*0.6;
 
         vec3 base = moor.rgb * (1.0 - 0.36 * lane);
-        vec3 top = mix(base*1.55 + ${lin(0x2c3616)}, mix(${lin(0x8f6ab4)}, ${lin(0xca91d6)}, luck.z), heath*0.85);
+        vec3 heathTip = mix(mix(${lin(0x744094)}, ${lin(0xb26ec8)}, luck.z), ${lin(0xdba0e4)}, smoothstep(0.6, 0.95, luck.x));
+        vec3 top = mix(base*1.55 + ${lin(0x2e3916)}, heathTip, heath*0.86);
         if (uTidal > 0.5) top = mix(base*1.4 + ${lin(0x2c3010)}, ${lin(0xd8cf94)}, luck.z*luck.z*0.7);
         if (uWinter > 0.5) top = mix(${lin(0xc9a964)}, ${lin(0xf2f0e6)}, luck.z);
         else {
-          // Bog cotton where it lies wet, and wee yellow and white flowers everywhere else.
-          float bog = (1.0 - smoothstep(0.0, 0.35, root.y)) * smoothstep(0.5, 0.62, cloudy(gp*0.11 + 5.0)) * (1.0 - uTidal);
+          // Bog cotton where it lies wet, and delicate yellow and cream flowers elsewhere.
+          float bog = (1.0 - smoothstep(0.0, 0.35, root.y)) * smoothstep(0.52, 0.66, cloudy(gp*0.11 + 5.0)) * (1.0 - uTidal);
           float bloom = fract(luck.x*91.7 + luck.y*57.3);
-          if (heath < 0.3 && bloom < 0.03 + bog*0.14) { top = mix(bloom < 0.02 ? ${lin(0xffd23a)} : ${lin(0xf4eef0)}, ${lin(0xfffdf4)}, bog); b.y *= 1.12 + bog*0.35; b.xz *= 1.0 - bog*0.35; }
+          if (heath < 0.3 && bloom < 0.022 + bog*0.11) { top = mix(bloom < 0.015 ? ${lin(0xf4c436)} : ${lin(0xf2e8d4)}, ${lin(0xfcf6e8)}, bog); b.y *= 1.04 + bog*0.22; b.xz *= 0.72 - bog*0.2; }
         }
 
         // It takes the light of the ground it grows from, or it would stand out against it.
@@ -307,8 +333,9 @@ function grass(place: Place, map: { value: THREE.Texture | null }): Grass {
           }
         #endif
         // A thin blade catches light at the tip; its root shades its neighbours.
-        float sheen = aTip * sun * (0.03 + 0.08*luck.z);
-        vCol = mix(base*0.43, top*(1.0 + sheen) * (0.74 + 0.36*luck.z), aTip) * light * RECIPROCAL_PI + min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
+        // Never paint gameplay rings onto grass on the title screen.
+        float sheen = aTip * sun * (0.04 + 0.1*luck.z);
+        vCol = mix(base*0.43, top*(1.0 + sheen) * (0.76 + 0.34*luck.z), aTip) * light * RECIPROCAL_PI + (1.0 - uTitle) * min(paint(root, slope), vec3(1.6)) * (0.4 + 0.45*aTip);
         vCol = mix(vCol, fogColor, smoothstep(fogNear, fogFar, -mv.z));
         gl_Position = projectionMatrix * mv;
       }`,
@@ -420,24 +447,27 @@ function sky(): THREE.Mesh {
       ${NOISE}
       void main(){
         vec3 d = normalize(vD); float h = max(d.y, 0.0);
-        vec3 c = mix(uLow, uTop, pow(smoothstep(0.0, 0.62, h), 0.7));
+        vec3 c = mix(uLow, uTop, pow(smoothstep(0.0, 0.64, h), 0.68));
         float s = max(dot(d, normalize(uSun)), 0.0);
-        c += uSunC * (pow(s, 6.0)*0.35 + pow(s, 60.0)*0.6 + smoothstep(0.9988, 0.9993, s)*3.0);
-        vec2 q = d.xz/(h + 0.12);
-        // Long banks of cloud with a cool belly and a sunlit lip.
-        vec2 sky = q*vec2(0.082, 0.21) + uTime*0.0009;
-        float veil = texture2D(uCloudy, sky*2.7).r;
-        float cl = texture2D(uCloudy, sky).r + (veil - 0.5)*0.28;
-        float shade = smoothstep(0.48, 0.67, cl);
-        float edge = smoothstep(0.39, 0.53, cl) * (1.0 - shade);
-        float openSky = smoothstep(0.015, 0.14, h);
-        c = mix(c, uTop*0.86 + uLow*0.12, shade*openSky*0.58);
-        c += (uLow*0.18 + uSunC*(0.14 + s*s*0.28))*edge*openSky*(1.0 - min(uNight, 1.0));
-        float st = step(0.9965, hash21(floor(q*70.0))) * smoothstep(0.1, 0.5, h);
-        c += st * uNight * 0.9;
-        float au = fbm(vec2(q.x*0.9 + sin(q.y*0.6 + uTime*0.06), uTime*0.05));
-        float curtain = smoothstep(0.42, 0.7, au) * smoothstep(0.08, 0.25, h) * (1.0 - smoothstep(0.3, 0.85, h));
-        c += mix(${lin(0x2fd6a0)}, ${lin(0x8a5cf0)}, smoothstep(0.2, 0.6, h)) * curtain * uNight * 0.55;
+        // Warm atmospheric horizon scatter catching the Highland sun.
+        float glowBand = (1.0 - smoothstep(0.0, 0.24, h)) * (0.28 + 0.72 * pow(s, 2.2)) * (1.0 - min(uNight, 1.0));
+        c += uSunC * (glowBand * 0.22 + pow(s, 6.0)*0.38 + pow(s, 60.0)*0.65 + smoothstep(0.9988, 0.9993, s)*3.0);
+        vec2 q = d.xz/(h + 0.14);
+        // Multi-layered Highland cloud banks: cool heather bellies and warm sunlit lips.
+        vec2 sky = q*vec2(0.075, 0.17) + vec2(uTime*0.0009, uTime*0.0003);
+        float veil = texture2D(uCloudy, sky*2.6 + vec2(0.17, 0.31)).r;
+        float wisp = texture2D(uCloudy, q*vec2(0.14, 0.26) - vec2(uTime*0.0005, 0.0)).r;
+        float cl = texture2D(uCloudy, sky).r + (veil - 0.5)*0.3 + (wisp - 0.5)*0.14;
+        float shade = smoothstep(0.49, 0.69, cl);
+        float edge = smoothstep(0.38, 0.54, cl) * (1.0 - shade);
+        float openSky = smoothstep(0.015, 0.15, h);
+        c = mix(c, uTop*0.8 + uLow*0.16, shade*openSky*0.56);
+        c += (uLow*0.2 + uSunC*(0.18 + pow(s, 2.5)*0.38))*edge*openSky*(1.0 - min(uNight, 1.0));
+        float st = step(0.996, hash21(floor(q*76.0))) * smoothstep(0.1, 0.48, h);
+        c += st * (0.7 + 0.3*sin(uTime*2.3 + q.x*19.0)) * uNight * 0.95;
+        float au = fbm(vec2(q.x*0.95 + sin(q.y*0.65 + uTime*0.06), uTime*0.05));
+        float curtain = smoothstep(0.4, 0.7, au) * smoothstep(0.08, 0.24, h) * (1.0 - smoothstep(0.32, 0.85, h));
+        c += mix(${lin(0x2ee4a8)}, ${lin(0x9566f6)}, smoothstep(0.18, 0.6, h)) * curtain * uNight * 0.62;
         gl_FragColor = vec4(c, 1.0);
         ${GRADE}
       }`,
@@ -472,19 +502,19 @@ function spike(x: number, y: number, z: number, a: number, up: number, from: num
   here.makeTranslation(x, y, z).multiply(step.makeScale(1, squash, 1)).multiply(step.makeRotationY(a)).multiply(step.makeRotationZ(up - Math.PI / 2));
   return here.multiply(step.makeTranslation(0, from + long / 2, 0)).multiply(step.makeScale(wide, long, wide));
 }
-/** Whin: all jags, and yellow with flowers nearly all year. Or juniper, with snow lying on it. */
+/** Whin: thorny olive-green dome dotted with clustered golden blossoms. Or snow-dusted juniper. */
 function bush(heap: Heap, x: number, y: number, z: number, r: number, seed: number, snow: boolean): void {
-  y += r * 0.35;
-  heap.cap(BALL, spot(x, y, z, r * 0.8, r * 0.64, r * 0.8), snow ? 0x3f5f58 : 0x3a5a28, snow ? 0xe8eff6 : 0x50702e, snow ? 0.55 : 0.3);
-  for (let i = 0; i < 24; i++) {
+  y += r * 0.34;
+  heap.cap(BALL, spot(x, y, z, r * 0.84, r * 0.66, r * 0.84), snow ? 0x3b5b54 : 0x355324, snow ? 0xeaf1f8 : 0x4b6b2b, snow ? 0.52 : 0.28);
+  for (let i = 0; i < 22; i++) {
     const a = i * 2.4 + seed;
     // Evenly all over a dome.
-    const up = Math.asin((i + 0.6) / 24);
-    heap.add(CONE, spike(x, y, z, a, up, r * 0.55, r * 0.17, r * (0.55 + ((i * 7 + seed) % 5) * 0.07)), snow ? (i % 4 ? 0x5c7f78 : 0xf0f5fa) : i % 3 ? 0x4d6a30 : 0x6a8a3c);
-    if (snow || i % 5 === 4) continue;
-    const d = r * (0.93 + (i % 3) * 0.07);
-    const big = r * (0.17 + (i % 4) * 0.02);
-    heap.add(FLOWER, spot(x + Math.cos(a) * Math.cos(up) * d, y + Math.sin(up) * d, z - Math.sin(a) * Math.cos(up) * d, big, big, big), i % 4 ? 0xf0c22e : 0xffdf5a);
+    const up = Math.asin((i + 0.6) / 22);
+    heap.add(CONE, spike(x, y, z, a, up, r * 0.5, r * 0.16, r * (0.5 + ((i * 7 + seed) % 5) * 0.06)), snow ? (i % 4 ? 0x567b74 : 0xf0f5fa) : i % 3 ? 0x45632a : 0x5f7f35);
+    if (snow || i % 4 === 3) continue;
+    const d = r * (0.86 + (i % 3) * 0.05);
+    const big = r * (0.14 + (i % 3) * 0.025);
+    heap.cap(BALL, spot(x + Math.cos(a) * Math.cos(up) * d, y + Math.sin(up) * d, z - Math.sin(a) * Math.cos(up) * d, big * 1.1, big * 0.9, big * 1.1, a), i % 3 ? 0xd8961c : 0xeab424, 0xffe464, 0.25);
   }
 }
 /** Bracken on the turn: fronds arching out of the one spot. */
@@ -505,38 +535,56 @@ function bracken(heap: Heap, x: number, y: number, z: number, r: number, seed: n
   }
 }
 
-/** Flower heads with a dark burr, pale tips and jagged leaves. */
+/** Authentic Scottish thistle: slender spiny stem, splayed leaf rosette, bulbous green calyx and feathery heather crown. */
 function thistle(heap: Heap, x: number, y: number, z: number, h: number, seed: number): void {
-  heap.add(BOX, spot(x, y + h * 0.5, z, 0.035, h, 0.035), 0x46704f);
+  const lean = Math.sin(seed * 3.1) * 0.08;
+  heap.add(POLE, spot(x, y + h * 0.46, z, 0.36, h * 0.92, 0.36, seed, lean), 0x436d45);
+  // Basal serrated leaf rosette hugging the stem.
   for (let i = 0; i < 5; i++) {
-    const a = seed + i * 2.4;
-    heap.add(CONE, spike(x, y + h * (0.18 + i * 0.09), z, a, 0.5, 0, 0.105, 0.44), i % 2 ? 0x669865 : 0x41774e);
-    heap.add(CONE, spike(x, y + h, z, a, 1.06, 0.07, 0.08, 0.22), i % 2 ? 0xee98dd : 0xc462cb);
+    const a = seed + i * 1.26;
+    heap.add(CONE, spike(x, y + h * (0.14 + (i % 3) * 0.12), z, a, 0.34 + (i % 2) * 0.2, 0, 0.085, 0.36), i % 2 ? 0x5a8955 : 0x3a6741);
   }
-  heap.cap(FLOWER, spot(x, y + h, z, 0.19, 0.25, 0.19, seed), 0x235b42, 0x783697, 0.1);
+  // Rounded green spiny calyx bulb beneath the purple bloom.
+  const topX = x - Math.sin(lean) * h * 0.44;
+  const topY = y + h * 0.88;
+  heap.cap(BALL, spot(topX, topY, z, 0.12, 0.13, 0.12, seed), 0x2f5e3b, 0x567f48, 0.35);
+  // Feathery three-tiered heather-purple thistle tuft bursting out of the calyx.
+  for (let i = 0; i < 7; i++) {
+    const a = seed + i * 0.9;
+    const lift = i < 4 ? 1.15 : 1.38;
+    const len = i < 4 ? 0.19 : 0.23;
+    heap.add(CONE, spike(topX, topY + 0.05, z, a, lift, 0.04, 0.052, len), i % 3 === 0 ? 0xd696e8 : i % 2 ? 0xb072c8 : 0x864ea8);
+  }
 }
 
 function skyline(place: Place, stand: (x: number, z: number) => Heap): void {
   const g = terrain(place);
   const { winter: snow, tidal } = place;
-  // Beyond the dyke the forest climbs in separate stands. Leave the
-  // shore open to the sea. Nothing here changes collision or steering.
+  // Beyond the dyke, Caledonian woodland climbs in irregular organic groves
+  // rather than a uniform picket fence. Leave the shore open to the sea.
   if (!tidal) {
     const fir = shape(new THREE.ConeGeometry(1, 1, 6));
-    for (let i = 0; i < 720; i++) {
-      const a = i * 2.4;
-      if (Math.sin(a * 9) + Math.cos(a * 21) < -0.35) continue;
-      const distance = WORLD_R + 4 + i % 14;
+    for (let i = 0; i < 640; i++) {
+      const a = i * 2.39996;
+      const grove = Math.sin(a * 5 + 0.7) * 0.65 + Math.cos(a * 13 - 1.2) * 0.45 + Math.sin(a * 23) * 0.25;
+      if (grove < -0.18) continue;
+      const jitter = Math.sin(i * 19.3) * 0.5 + 0.5;
+      const distance = WORLD_R + 4.5 + ((i * 7) % 17) + jitter * 4.5;
       const x = Math.cos(a) * distance;
       const z = Math.sin(a) * distance;
-      const base = g.height(x, z) - 1.1;
+      const base = g.height(x, z) - 1.2;
       const heap = stand(x, z);
-      const h = 4.5 + 3 * Math.sin(a * 3) + (i % 5);
-      heap.add(BOX, spot(x, base + h * 0.28, z, 0.32, h * 0.6, 0.32), 0x4e3531);
-      for (let j = 0; j < 3; j++) {
-        const w = h * (0.24 - 0.044 * j);
-        heap.add(fir, spot(x, base + h * (0.46 + j * 0.16), z, w, h * 0.5, w, a),
-          snow && j === 2 ? 0xd7e4f4 : j === 0 ? 0x152d37 : j === 1 ? 0x214843 : 0x35644e);
+      const h = 3.6 + 3.4 * Math.max(0, grove + 0.3) + (i % 5) * 0.75 + jitter * 1.4;
+      const lean = (Math.sin(i * 11.7) * 0.07);
+      heap.add(BOX, spot(x, base + h * 0.28, z, 0.28, h * 0.58, 0.28, a, lean), 0x4b332e);
+      const tiers = h > 6.5 ? 4 : 3;
+      for (let j = 0; j < tiers; j++) {
+        const frac = j / (tiers - 1);
+        const w = h * (0.26 - 0.095 * frac) * (0.85 + 0.25 * jitter);
+        const shade = snow
+          ? (j === tiers - 1 ? 0xdbe6f4 : j === tiers - 2 ? 0x8ea8c0 : j === 1 ? 0x3b5b6c : 0x223b4a)
+          : (j === 0 ? 0x162e36 : j === 1 ? 0x20443e : j === 2 ? 0x2d5846 : 0x3b6a4e);
+        heap.add(fir, spot(x - lean * j * 0.4, base + h * (0.42 + frac * 0.36), z, w, h * (0.42 - frac * 0.06), w, a + j * 0.7, lean), shade);
       }
     }
   }

@@ -29,29 +29,35 @@ vec3 wildColor(vec2 p, float h, float slope){
   float n = fbm(p*0.11);
   float m = fbm(p*0.6 + 4.0);
   if (uWinter > 0.5) {
-    vec3 w = mix(${lin(0xc9d6e6)}, ${lin(0xf2f4f6)}, smoothstep(0.25, 0.7, n*0.6 + m*0.4));
-    w = mix(w, ${lin(0x9c9078)}, bareAt(p, slope)*(0.35 + 0.4*m));
-    w = mix(w, ${lin(0x8f9aac)}, smoothstep(0.68, 0.95, slope + (m-0.5)*0.6)*0.7);
+    // Crisp sunlit snow on hilltops, cool glacial-blue powder in low hollows.
+    float high = smoothstep(0.6, 5.5, h);
+    vec3 w = mix(${lin(0xb8cde4)}, ${lin(0xf5f8fc)}, clamp(smoothstep(0.22, 0.72, n*0.55 + m*0.45)*0.78 + high*0.26, 0.0, 1.0));
+    w = mix(w, ${lin(0x9a8b72)}, bareAt(p, slope)*(0.35 + 0.42*m));
+    w = mix(w, ${lin(0x7c8ca4)}, smoothstep(0.65, 0.94, slope + (m-0.5)*0.55)*0.72);
     return w * (0.9 + 0.12*m);
   }
   if (uTidal > 0.5) {
     // Machair on top, then marram, then sand: dry, ribbed, and wet all the way down.
-    vec3 turf = mix(${lin(0x67803a)}, ${lin(0xa9aa52)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
-    float blooms = smoothstep(0.66, 0.8, fbm(p*0.13 + 11.0));
-    turf = mix(turf, mix(${lin(0xe2c23c)}, ${lin(0xd97a9c)}, step(0.5, vnoise(p*0.05 + 3.0))), blooms*smoothstep(0.55, 0.8, vnoise(p*2.6))*0.8);
-    turf = mix(turf, ${lin(0x8b8578)}, smoothstep(0.6, 0.86, slope + (m-0.5)*0.55)*0.75);
+    vec3 turf = mix(${lin(0x5a7833)}, ${lin(0xa8ac4c)}, smoothstep(0.28, 0.75, n*0.7 + m*0.3));
+    turf = mix(turf, ${lin(0xb6b25c)}, smoothstep(2.4, 7.5, h)*0.24);
+    float blooms = smoothstep(0.64, 0.8, fbm(p*0.13 + 11.0));
+    turf = mix(turf, mix(${lin(0xe8c63c)}, ${lin(0xde7ca0)}, step(0.5, vnoise(p*0.05 + 3.0))), blooms*smoothstep(0.52, 0.78, vnoise(p*2.6))*0.82);
+    turf = mix(turf, ${lin(0x888175)}, smoothstep(0.6, 0.86, slope + (m-0.5)*0.55)*0.75);
     float rib = 0.5 + 0.5*sin(p.x*2.1 + p.y*3.4 + fbm(p*0.35)*13.0);
-    vec3 sand = mix(${lin(0xc9ae7a)}, ${lin(0xeedcae)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.12*rib*(1.0 - smoothstep(0.0, 0.6, h)));
+    vec3 sand = mix(${lin(0xc5a772)}, ${lin(0xf1dfb2)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.13*rib*(1.0 - smoothstep(0.0, 0.6, h)));
     float wrack = (1.0 - smoothstep(0.0, 0.3, abs(h - 0.86 - (m-0.5)*0.3))) * (0.35 + 0.65*smoothstep(0.3, 0.7, fbm(p*1.1)));
-    sand = mix(sand, ${lin(0x7d6238)}, wrack*0.62);
+    sand = mix(sand, ${lin(0x755930)}, wrack*0.64);
     return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
   }
-  // Cool greens in the hollows, then straw, rust and heather on the braes.
-  vec3 c = mix(${lin(0x35634a)}, ${lin(0x9ba645)}, smoothstep(0.3, 0.75, n*0.7 + m*0.3));
-  c = mix(c, ${lin(0xab5929)}, smoothstep(0.62, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.6);
-  c = mix(c, ${lin(0x774787)}, heatherAt(p)*0.78);
-  c = mix(c, ${lin(0x4a3423)}, (1.0 - smoothstep(-0.75, 0.15, h))*0.8);
-  c = mix(c, ${lin(0x807a70)}, smoothstep(0.62, 0.9, slope + (m-0.5)*0.55)*0.75);
+  // Deep cool moss-peat in hollows, warm golden-bracken and rich heather on the high braes.
+  vec3 c = mix(${lin(0x2f5c43)}, ${lin(0x9ca443)}, smoothstep(0.28, 0.75, n*0.68 + m*0.32));
+  float high = smoothstep(1.4, 6.8, h);
+  c = mix(c, ${lin(0xb28a3e)}, high * (0.16 + 0.14*n));
+  c = mix(c, ${lin(0xb25b28)}, smoothstep(0.6, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.64);
+  vec3 heathCol = mix(${lin(0x6d3b80)}, ${lin(0x945ba4)}, smoothstep(0.3, 0.75, m));
+  c = mix(c, heathCol, heatherAt(p)*0.8);
+  c = mix(c, ${lin(0x412c1d)}, (1.0 - smoothstep(-0.75, 0.2, h))*0.82);
+  c = mix(c, ${lin(0x7a746a)}, smoothstep(0.6, 0.88, slope + (m-0.5)*0.55)*0.76);
   return c * (0.82 + 0.36*m);
 }
 /** Road, path and burn, each 0 at the edge to 1 down the middle, ragged where the grass has crept in. */
@@ -139,10 +145,11 @@ float overcast(vec2 p){
   return 1.0 - uCloud * smoothstep(0.47, 0.62, cloudy(q) + (cloudy(q*3.1 + 4.0) - 0.5)*0.22);
 }
 vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 done0, vec3 ahead0){
-  // A wee pool of light at his feet, so you never lose him in the crowd.
+  // A crisp pool of hearth-light at his feet so you never lose him in a crowd.
   float pd = length(w.xz - at.xz);
-  float rim = 1.0 - smoothstep(0.045, 0.14, abs(pd - 1.55));
-  vec3 c = mix(ahead0, done0, at.w) * (rim * 1.08 + (1.0 - smoothstep(.4,1.7,pd))*.24);
+  float rim = 1.0 - smoothstep(0.035, 0.13, abs(pd - 1.52));
+  float inner = 1.0 - smoothstep(0.02, 0.08, abs(pd - 1.24));
+  vec3 c = mix(ahead0, done0, at.w) * (rim * 1.15 + inner * 0.24 * at.w + (1.0 - smoothstep(0.35, 1.65, pd)) * 0.22);
   if (hill.w > 0.01) {
     vec2 q = w.xz - hill.xy;
     float rho = length(q);
@@ -151,19 +158,23 @@ vec3 runner(vec3 w, float slope, vec4 at, vec4 hill, vec4 lap, float side, vec3 
       float off = abs(w.y - at.y) / max(slope, 0.16);
       float ang = mod((atan(q.y, q.x) - lap.x) * side, 6.28318);
       float done = step(ang, lap.y);
-      // It starts from nothing, and doesn't end on a line until it is a whole one.
+      // It starts from nothing, and glows warmer as the lap closes in.
       float fade = smoothstep(0.0, 0.14, ang);
-      float band = (1.0 - smoothstep(0.1, 0.3, off)) + 0.16*(1.0 - smoothstep(0.2, 1.5, off));
-      c += done0 * band * done * fade * near * 1.35;
-      // Whole arrows around the circumference. Round only the hill's
-      // fixed radius: running across the hillside must not rephase them.
+      float core = 1.0 - smoothstep(0.06, 0.22, off);
+      float halo = 1.0 - smoothstep(0.18, 1.4, off);
+      float tip = smoothstep(lap.y - 0.35, lap.y, ang) * done;
+      c += mix(done0, vec3(1.0, 0.96, 0.8), tip * 0.45) * (core * 1.15 + halo * 0.22) * done * fade * near * 1.3;
+      // Tapered directional chevrons around the circumference.
       float count = max(8.0, floor(hill.z * 1.9 + 0.5));
-      float ch = fract(ang * (count / 6.28318) + off * .37 - uTime * .68);
-      float chev = (1.0 - smoothstep(.26, .34, ch)) * smoothstep(.0, .065, ch) * (1.0 - smoothstep(.69, .84, off));
-      float line = 1.0 - smoothstep(.045,.125,off);
+      float ch = fract(ang * (count / 6.28318) + off * 0.44 - uTime * 0.72);
+      float taper = 1.0 - smoothstep(0.55, 0.82, off);
+      float chev = (1.0 - smoothstep(0.2, 0.29, ch)) * smoothstep(0.0, 0.055, ch) * taper;
+      float line = 1.0 - smoothstep(0.04, 0.12, off);
+      // Subtle hill-foot contour hint so the orbit zone reads at a glance.
+      float skirt = (1.0 - smoothstep(0.02, 0.08, abs(rho / max(hill.z, 1.0) - 0.94))) * 0.16 * hill.w;
       // Leave the player's own ring distinct where it crosses an arrow.
-      float clear = smoothstep(.92, 2.0, pd);
-      c += ahead0 * (chev * lap.z * 1.12 + line * .18) * (1.0 - done) * near * clear;
+      float clear = smoothstep(0.95, 2.05, pd);
+      c += ahead0 * ((chev * lap.z * 1.15 + line * 0.22) * (1.0 - done) * near * clear + skirt * (1.0 - done));
     }
   }
   return c;
@@ -198,13 +209,19 @@ vec3 paint(vec3 w, float slope){
   for (int i = 0; i < 4; i++) {
     if (uRings[i].w <= 0.0) break;
     vec2 q = w.xz - uRings[i].xy;
-    float d = length(q) - uRings[i].z + sin(atan(q.y, q.x)*23.0 + uRings[i].z)*0.16;
-    c += ${lin(0x7fe4ff)} * uRings[i].w * ((1.0 - smoothstep(0.1, 0.75, abs(d)))*2.4 + smoothstep(-3.0, 0.0, d)*step(d, 0.0)*0.5);
+    float d = length(q) - uRings[i].z + sin(atan(q.y, q.x)*23.0 + uRings[i].z)*0.14;
+    float ridge = 1.0 - smoothstep(0.06, 0.62, abs(d));
+    float crest = 1.0 - smoothstep(0.0, 0.18, abs(d));
+    c += (mix(${lin(0x4cb8ff)}, ${lin(0xdcf8ff)}, crest) * ridge * 2.1 + ${lin(0x52c2ff)} * smoothstep(-3.2, 0.0, d) * step(d, 0.0) * 0.42) * uRings[i].w;
   }
   for (int i = 0; i < 12; i++) {
     if (uMarks[i].w <= 0.0) break;
     float d = length(w.xz - uMarks[i].xy) / uMarks[i].w;
-    c += ${lin(0x2f8cff)} * ((1.0 - smoothstep(0.02, 0.12, abs(d - 1.0)))*2.0 + step(d, uMarks[i].z)*0.6);
+    float outer = 1.0 - smoothstep(0.015, 0.1, abs(d - 1.0));
+    float fillEdge = 1.0 - smoothstep(0.015, 0.09, abs(d - uMarks[i].z));
+    float center = 1.0 - smoothstep(0.05, 0.14, d);
+    // High-contrast arctic cobalt border & vivid cyan countdown ring so hail pops cleanly on snow.
+    c += ${lin(0x1858d6)} * (outer * 1.85 + step(d, uMarks[i].z) * 0.36) + ${lin(0x64dcff)} * (fillEdge * 1.45 + center * 0.9);
   }
   if (uGust.w > 0.0) {
     float al = dot(w.xz, uGust.xy), ac = dot(w.xz, vec2(-uGust.y, uGust.x));
@@ -217,9 +234,14 @@ vec3 paint(vec3 w, float slope){
     vec2 q = w.xz - uLane.xy;
     vec2 f = vec2(cos(uLane.z), sin(uLane.z));
     float al = dot(q, f), si = abs(dot(q, vec2(-f.y, f.x)));
-    float edge = (1.0 - smoothstep(0.05, 0.35, abs(si - 1.9)));
-    float stripes = step(0.5, fract(al*0.28 - uTime*2.4));
-    c += ${lin(0xff3b30)} * step(4.0, al) * (1.0 - smoothstep(30.0, 52.0, al)) * uLane.w * (edge*1.3 + step(si, 1.9)*stripes*0.28);
+    float rail = 1.0 - smoothstep(0.04, 0.28, abs(si - 1.92));
+    float railCore = 1.0 - smoothstep(0.0, 0.09, abs(si - 1.92));
+    // Forward-pointing warning chevrons marching down the charge lane.
+    float ch = fract((al - si * 0.62) * 0.31 - uTime * 2.15);
+    float chev = smoothstep(0.04, 0.12, ch) * (1.0 - smoothstep(0.32, 0.44, ch)) * (1.0 - smoothstep(1.55, 1.88, si));
+    float inside = step(si, 1.92);
+    float span = step(3.8, al) * (1.0 - smoothstep(30.0, 52.0, al)) * uLane.w;
+    c += (mix(${lin(0xd8222a)}, ${lin(0xff8a58)}, railCore * 0.65) * rail * 1.4 + ${lin(0xff4234)} * (chev * 0.52 + inside * 0.14)) * span;
   }
   return c;
 }

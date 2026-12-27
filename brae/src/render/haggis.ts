@@ -57,6 +57,7 @@ export class HaggisModel {
   private giving = 0;
   private wasUp = false;
   private readonly ghost: THREE.Mesh;
+  private readonly groundShadow: THREE.Mesh;
 
   constructor(glow = 0xffc440) {
     // A bit bigger than the rules think he is, because he is who you are looking at.
@@ -66,6 +67,18 @@ export class HaggisModel {
     this.spin.position.y = 1.02;
     this.spin.add(this.parts);
     this.setDetail(true);
+    // Soft radial contact shadow anchored to the turf below him; shrinks as he leaps.
+    this.groundShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 2.7).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { uAlpha: { value: 0.44 } },
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: 'varying vec2 vU; uniform float uAlpha; void main(){ float d = dot(vU, vU); if (d > 1.0) discard; float a = pow(1.0 - d, 1.9) * uAlpha; gl_FragColor = vec4(0.08, 0.05, 0.09, a); }',
+      }),
+    );
+    this.groundShadow.renderOrder = 3;
+    this.root.add(this.groundShadow);
     // When the crowd is between you and him, his outline shows through it. Only things well in front of him count, not grass or his own hat.
     this.ghost = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14).scale(...BODY), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, uniforms: { uGlow: { value: new THREE.Color(glow) } },
@@ -158,6 +171,7 @@ export class HaggisModel {
     const face: [THREE.BufferGeometry, number][] = [
       [new THREE.SphereGeometry(1, 14, 8).scale(0.246, 0.17, 0.19).translate(0, 0.12, nose), 0xbd554e],
       [new THREE.SphereGeometry(1, 14, 8).scale(0.227, 0.151, 0.103).translate(0, 0.14, nose + 0.115), 0xf29a85],
+      [new THREE.SphereGeometry(1, 8, 6).scale(0.085, 0.042, 0.032).translate(0.03, 0.22, nose + 0.165), 0xffcbb8],
     ];
     for (const s of [-1, 1]) {
       face.push([new THREE.SphereGeometry(1, 8, 5).scale(0.037, 0.054, 0.019).rotateZ(-s * 0.34)
@@ -247,9 +261,10 @@ export class HaggisModel {
   }
 
   /** From up where you play, a quarter as much fur looks the same. Up close you would see between the layers. */
-  near(close: boolean): void {
+  near(close: boolean, title = false): void {
     const all = this.fur!.geometry.attributes.aShell!.count;
     this.fur!.count = close ? all : Math.ceil(all / 4);
+    this.ghost.visible = !title;
   }
 
   setDetail(high: boolean): void {
@@ -298,12 +313,13 @@ export class HaggisModel {
           // Short dark guard hairs and a cream saddle break up the coat.
           tip *= 0.74 + 0.49*strand;
           tip = mix(tip, ${lin(0xffdda2)}, 0.24*smoothstep(0.35, 0.65, vP.y)*patchy);
-          // Paler underneath and round the face, the way most small beasts are.
+          // Paler underneath and round the face, with subtle grounding occlusion right under his belly.
           tip = mix(tip, uTip2*1.12, 0.6*max((1.0 - smoothstep(-0.5, 0.0, vP.y)), smoothstep(0.72, 0.95, vP.z)));
-          diffuseColor.rgb = mix(root, tip, pow(vS, 0.62)) * (0.86 + 0.3*strand);`)
+          float bellyAO = 0.78 + 0.22 * smoothstep(-0.62, -0.05, vP.y);
+          diffuseColor.rgb = mix(root, tip, pow(vS, 0.62)) * (0.86 + 0.3*strand) * bellyAO;`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.0);
-          totalEmissiveRadiance += diffuseColor.rgb*0.3 + uRim*rim*vS*0.55 + ${lin(0xffa23a)}*uHot*vS*vS*(0.5 + rim*1.4) + vec3(1.0,0.35,0.25)*uHurt*0.9;`);
+          totalEmissiveRadiance += diffuseColor.rgb*0.28 + uRim*rim*vS*0.62 + ${lin(0xffa23a)}*uHot*vS*vS*(0.52 + rim*1.5) + vec3(1.0,0.35,0.25)*uHurt*0.9;`);
     };
     const fur = new THREE.InstancedMesh(geo, mat, shells);
     const id = new THREE.Matrix4();
@@ -320,7 +336,7 @@ export class HaggisModel {
   }
 
   update(o: {
-    x: number; y: number; z: number; vx: number; vz: number; heading: number; gx: number; gz: number; dt: number; time: number;
+    x: number; y: number; z: number; groundY: number; vx: number; vz: number; heading: number; gx: number; gz: number; dt: number; time: number;
     hot: boolean; stride: number; wobble: number; tumbling: boolean; dizzy: boolean; airborne: boolean; vy: number; hurt: number; dead: boolean;
   }): void {
     const speed = Math.hypot(o.vx, o.vz);
@@ -330,6 +346,13 @@ export class HaggisModel {
     const s = Math.sin(o.heading);
     const ahead = o.gx * c + o.gz * s;
     const right = -o.gx * s + o.gz * c;
+    // Keep the soft contact shadow hugging the hillside right beneath him even mid-leap.
+    const lift = Math.max(0, o.y - o.groundY);
+    this.groundShadow.position.set(0, -lift / 1.16 + 0.06, 0);
+    this.groundShadow.rotation.set(-Math.atan(ahead), 0, -Math.atan(right));
+    const shadowScale = Math.max(0.45, 1 - lift * 0.14);
+    this.groundShadow.scale.set(shadowScale, 1, shadowScale);
+    ((this.groundShadow.material as THREE.ShaderMaterial).uniforms.uAlpha!).value = Math.max(0.14, 0.44 * (1 - lift * 0.16));
     const ease = Math.min(1, o.dt * 10);
     this.gait += speed * o.dt * 2.1;
     const jog = Math.min(1, speed / 5);

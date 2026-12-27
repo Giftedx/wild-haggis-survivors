@@ -48,7 +48,7 @@ export class Particles {
       fragmentShader: /* glsl */ `
         varying vec3 vC; varying float vA; uniform float uGain;
         void main(){ float d = length(gl_PointCoord - 0.5)*2.0; if (d > 1.0) discard;
-          ${glow ? 'gl_FragColor = vec4(vC * vA * pow(1.0 - d, 1.5) * uGain, 1.0);' : 'gl_FragColor = vec4(vC, vA * (1.0 - smoothstep(0.35, 1.0, d)) * 0.6);'} }`,
+          ${glow ? 'float halo = pow(1.0 - d, 1.8); float core = exp(-d * d * 7.5); vec3 tint = mix(vC, vec3(1.0, 0.97, 0.88), core * 0.45); gl_FragColor = vec4(tint * vA * (halo * 0.82 + core * 0.48) * uGain, 1.0);' : 'gl_FragColor = vec4(vC, vA * (1.0 - smoothstep(0.3, 1.0, d)) * 0.58);'} }`,
     });
     this.points = new THREE.Points(g, m);
     this.points.frustumCulled = false;

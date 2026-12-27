@@ -14,12 +14,20 @@ export function postcard(shot: HTMLCanvasElement, sim: Sim, line: string): HTMLC
   const g = c.getContext('2d')!;
   g.fillStyle = '#f6eedb';
   g.fillRect(0, 0, c.width, c.height);
+  // Subtle deckled parchment outer frame rule.
+  g.strokeStyle = 'rgba(138, 104, 62, .28)';
+  g.lineWidth = 2;
+  g.strokeRect(10, 10, c.width - 20, c.height - 20);
   g.drawImage(shot, pad, pad);
   const dusk = g.createLinearGradient(0, pad, 0, pad + 210);
-  dusk.addColorStop(0, 'rgba(36,22,44,.72)');
-  dusk.addColorStop(1, 'rgba(36,22,44,0)');
+  dusk.addColorStop(0, 'rgba(32,18,40,.76)');
+  dusk.addColorStop(1, 'rgba(32,18,40,0)');
   g.fillStyle = dusk;
   g.fillRect(pad, pad, w, 210);
+  // Crisp inner white print border framing the moor photograph.
+  g.strokeStyle = 'rgba(255, 248, 232, .45)';
+  g.lineWidth = 2;
+  g.strokeRect(pad + 6, pad + 6, w - 12, h - 12);
   const face = '"Hammersmith One", "Trebuchet MS", sans-serif';
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#fff6e0';
@@ -52,6 +60,25 @@ export function postcard(shot: HTMLCanvasElement, sim: Sim, line: string): HTMLC
   g.fillStyle = '#fff6e0';
   g.font = `17px ${face}`;
   g.fillText('1st', sx + 17, sy + 33);
+  // Classic wavy postmark cancellation ink grazing the stamp corner.
+  g.save();
+  g.strokeStyle = 'rgba(36, 22, 40, .42)';
+  g.lineWidth = 2.2;
+  g.beginPath();
+  g.arc(sx - 18, sy + 104, 34, 0, 7);
+  g.stroke();
+  g.beginPath();
+  g.arc(sx - 18, sy + 104, 24, 0, 7);
+  g.stroke();
+  for (let k = 0; k < 3; k++) {
+    g.beginPath();
+    const py = sy + 92 + k * 12;
+    g.moveTo(sx + 16, py);
+    g.quadraticCurveTo(sx + 34, py - 6, sx + 52, py);
+    g.quadraticCurveTo(sx + 70, py + 6, sx + 88, py);
+    g.stroke();
+  }
+  g.restore();
   g.fillStyle = '#2b2028';
   g.font = `600 27px Cabin, "Trebuchet MS", sans-serif`;
   g.fillText(line, pad + 4, h + pad + 53, w - 190);
