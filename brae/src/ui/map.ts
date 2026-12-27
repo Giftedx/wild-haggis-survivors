@@ -76,6 +76,29 @@ function sheet(place: Place, sea: number | null): HTMLCanvasElement {
   }
   g.fillStyle = '#2b2028';
   g.fillRect(at(croft.x) - 5, at(croft.z) - 4, 10, 8);
+  // Antique Ordnance Survey paper vignette, fine engraved bezel rule and cardinal compass ticks.
+  const vig = g.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.3, SIZE / 2, SIZE / 2, SIZE * 0.5);
+  vig.addColorStop(0, 'rgba(130,96,52,0)');
+  vig.addColorStop(1, winter ? 'rgba(60,92,136,.16)' : 'rgba(128,88,44,.18)');
+  g.fillStyle = vig;
+  g.fillRect(0, 0, SIZE, SIZE);
+  g.strokeStyle = winter ? 'rgba(42,68,110,.34)' : 'rgba(92,58,34,.32)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 7, 0, 7);
+  g.stroke();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    g.beginPath();
+    g.moveTo(SIZE / 2 + Math.cos(a) * (SIZE / 2 - 14), SIZE / 2 + Math.sin(a) * (SIZE / 2 - 14));
+    g.lineTo(SIZE / 2 + Math.cos(a) * (SIZE / 2 - 4), SIZE / 2 + Math.sin(a) * (SIZE / 2 - 4));
+    g.stroke();
+  }
+  g.fillStyle = winter ? '#2c466e' : '#5e3a24';
+  g.font = '700 16px Cabin, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
+  g.fillText('N', SIZE / 2, 13);
   return c;
 }
 
@@ -121,9 +144,13 @@ export class MiniMap {
       const y = at(h.z);
       const lit = sim.lit[i];
       if (lit) {
-        g.fillStyle = 'rgba(255,170,40,.5)';
+        const pulse = 17 + 2.2 * Math.sin(time * 4 + i);
+        const halo = g.createRadialGradient(x, y, 4, x, y, pulse + 4);
+        halo.addColorStop(0, 'rgba(255,190,56,.75)');
+        halo.addColorStop(1, 'rgba(255,140,28,0)');
+        g.fillStyle = halo;
         g.beginPath();
-        g.arc(x, y, 17, 0, 7);
+        g.arc(x, y, pulse + 4, 0, 7);
         g.fill();
       }
       g.fillStyle = lit ? '#d2430f' : '#2b2028';

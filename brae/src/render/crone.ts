@@ -42,10 +42,13 @@ export class CroneModel {
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*0.55 + ${lin(0x16243c)}*0.4, ta*0.4*uPlaid);
             diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xc9dcec)}, tl*0.4*uPlaid);
             float frost = smoothstep(0.42, 0.7, fbm(vP.xy*1.6 + vP.z)) * (1.0 - smoothstep(0.0, 4.0, vP.y));
-            diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xe6f4ff)}, frost*(1.0 - uThaw)*0.85);`)
+            float hemTrim = (1.0 - smoothstep(0.0, 0.16, abs(vP.y - 0.55))) * uPlaid;
+            diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xe6f4ff)}, frost*(1.0 - uThaw)*0.85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ${lin(0xdff6ff)}, hemTrim * 0.65);`)
           .replace('#include <emissivemap_fragment>', /* glsl */ `
-            float rim = pow(1.0 - min(1.0, abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.4);
-            totalEmissiveRadiance += mix(${lin(0x5cc4ff)}*rim*0.8, ${lin(0xff8a3a)}*(rim*1.1 + 0.16), uThaw) + vec3(uFlash)*0.5;`);
+            float rim = pow(1.0 - min(1.0, abs(dot(normalize(vNormal), normalize(vViewPosition)))), 2.2);
+            float hemGlow = (1.0 - smoothstep(0.0, 0.22, abs(vP.y - 0.55))) * uPlaid * 0.28;
+            totalEmissiveRadiance += mix(${lin(0x64ccff)}*(rim*0.95 + hemGlow), ${lin(0xff8a3a)}*(rim*1.15 + 0.16), uThaw) + vec3(uFlash)*0.5;`);
       };
       return m;
     };

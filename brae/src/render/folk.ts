@@ -118,15 +118,17 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
   ]),
   midge: () => build([0, 1, 2, 3, 4].flatMap((i): Part[] => {
     const a = i * 2.51;
-    const d = i === 0 ? 0 : 0.42;
+    const d = i === 0 ? 0 : 0.36;
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
-    const y = 0.9 + (i % 3) * 0.3;
-    const limb: [number, number, number, number] = [y - 0.5, z, 0.5, i * 1.3];
+    const y = 0.88 + (i % 3) * 0.28;
+    const limb: [number, number, number, number] = [y - 0.45, z, 0.55, i * 1.3];
     return [
-      { geo: ball(0.15, x, y, z, 0.85, 0.85, 1.7, 6), color: 0x35202e, limb },
-      { geo: box(0.5, 0.012, 0.13, x, y + 0.12, z - 0.02), color: 0xffffff, limb, tint: true },
-      { geo: ball(0.09, x, y + 0.02, z + 0.24, 1, 1, 1, 5), color: 0xff4a3a, limb },
+      { geo: ball(0.11, x, y, z, 0.78, 0.82, 1.55, 6), color: 0x2b1826, limb },
+      // Delicate swept V-wings instead of boxy grey wing planks.
+      { geo: new THREE.ConeGeometry(0.085, 0.34, 4).rotateZ(Math.PI / 2 + 0.32).rotateY(0.26).scale(1, 0.14, 1).translate(x - 0.18, y + 0.1, z - 0.03), color: 0xd8d2e8, limb, tint: true },
+      { geo: new THREE.ConeGeometry(0.085, 0.34, 4).rotateZ(-Math.PI / 2 - 0.32).rotateY(-0.26).scale(1, 0.14, 1).translate(x + 0.18, y + 0.1, z - 0.03), color: 0xd8d2e8, limb, tint: true },
+      { geo: ball(0.065, x, y + 0.02, z + 0.19, 1, 1, 1, 5), color: 0xff4a3a, limb },
     ];
   })),
   hunter: () => build([
@@ -152,19 +154,21 @@ const MODELS: Record<Body, (sort: number) => THREE.BufferGeometry> = {
       p.push({ geo: tube(0.17, 0.19, 0.14, x, 0.07, z, 7), color: 0x3a2a24, limb });
     }
     p.push({ geo: ball(0.85, 0, 1.3, 0, 0.92, 0.82, 1.42, 12), color: 0xffffff, tint: true });
-    // Shag: rows of hanging wedges down each flank.
-    for (let i = 0; i < 9; i++) {
+    // Flowing Highland shag tucked closely down each flank so it drapes like heavy wool.
+    for (let i = 0; i < 8; i++) {
       for (const s of [-1, 1]) {
-        const z = -1.0 + i * 0.25;
-        p.push({ geo: new THREE.ConeGeometry(0.2, 0.85, 4).rotateX(Math.PI).translate(s * (0.72 - Math.abs(z) * 0.12), 0.92 + (i % 2) * 0.12, z), color: i % 2 ? 0xe4c9a8 : 0xffffff, tint: true });
+        const z = -0.88 + i * 0.25;
+        p.push({ geo: new THREE.ConeGeometry(0.18, 0.72, 5).rotateX(Math.PI).rotateZ(s * 0.14).translate(s * (0.66 - Math.abs(z) * 0.14), 0.96 + (i % 2) * 0.08, z), color: i % 2 ? 0xe0c09a : 0xf4dec0, tint: true });
       }
     }
     p.push({ geo: ball(0.46, 0, 1.5, 1.35, 0.95, 1, 1.05, 10), color: 0xffffff, tint: true });
     p.push({ geo: ball(0.27, 0, 1.28, 1.76, 1.15, 0.8, 0.8, 8), color: 0xf0b8a4 });
-    for (let i = -2; i <= 2; i++) p.push({ geo: new THREE.ConeGeometry(0.13, 0.62, 4).rotateX(Math.PI + 0.25).translate(i * 0.15, 1.55, 1.72), color: 0xfff0d8, tint: true });
+    // Iconic shaggy Highland dossan hanging over its eyes.
+    for (let i = -2; i <= 2; i++) p.push({ geo: new THREE.ConeGeometry(0.14, 0.64, 5).rotateX(Math.PI + 0.22).translate(i * 0.14, 1.56, 1.72), color: i % 2 ? 0xf2d9b4 : 0xfff0d8, tint: true });
     for (const s of [-1, 1]) {
-      p.push({ geo: tube(0.09, 0.12, 0.72, 0, 0, 0, 7).rotateZ(Math.PI / 2 + s * 0.12).translate(s * 0.75, 1.82, 1.3), color: 0xe9dcc0 });
-      p.push({ geo: new THREE.ConeGeometry(0.09, 0.6, 7).rotateZ(-s * 0.45).translate(s * 1.2, 2.08, 1.3), color: 0xf7efdc });
+      p.push({ geo: tube(0.085, 0.115, 0.68, 0, 0, 0, 7).rotateZ(Math.PI / 2 + s * 0.12).translate(s * 0.72, 1.82, 1.3), color: 0xe6d6b8 });
+      p.push({ geo: new THREE.ConeGeometry(0.085, 0.56, 7).rotateZ(-s * 0.42).translate(s * 1.14, 2.06, 1.3), color: 0xf2e8d2 });
+      p.push({ geo: new THREE.ConeGeometry(0.036, 0.2, 6).rotateZ(-s * 0.42).translate(s * 1.26, 2.31, 1.3), color: 0x3a322e });
     }
     p.push({ geo: tube(0.05, 0.05, 0.9, 0, 1.2, -1.28, 5), color: 0xffffff, tint: true, limb: [1.6, -1.2, 0.3, 0] });
     return build(p);
@@ -450,8 +454,8 @@ export class Folk {
         .replace('#include <common>', '#include <common>\nvarying vec3 vC; varying float vF; uniform vec3 uRim;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vC;')
         .replace('#include <emissivemap_fragment>', /* glsl */ `
-          float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.5);
-          totalEmissiveRadiance += vC*0.1 + uRim*rim*0.3 + vec3(1.0, 0.86, 0.7)*vF*(0.45 + rim*1.7);`);
+          float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
+          totalEmissiveRadiance += vC*0.1 + uRim*rim*0.36 + vec3(1.0, 0.86, 0.7)*vF*(0.45 + rim*1.7);`);
     };
   }
   private welcome(k: Body): void {

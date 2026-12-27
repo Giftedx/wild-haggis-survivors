@@ -30,7 +30,7 @@ export class Critters {
     return !place.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1);
   }
 
-  draw(folk: Folk, x: number, z: number, scary: number, dt: number, seen: (x: number, y: number, z: number, r: number) => boolean): void {
+  draw(folk: Folk, x: number, z: number, scary: number, dt: number, seen: (x: number, y: number, z: number, r: number) => boolean, shadow?: (x: number, y: number, z: number, r: number) => void): void {
     const { winter, tidal } = this.place;
     const kind = winter ? 'hare' : tidal ? 'puffin' : 'sheep';
     const fast = winter ? 12 : tidal ? 4.5 : 8.5;
@@ -61,6 +61,7 @@ export class Critters {
       const hop = b.run > 0 ? Math.abs(Math.sin(b.phase)) * (winter ? 0.6 : 0.16) : 0;
       const lean = -Math.atan(Math.cos(b.h) * this.g.gradX(b.x, b.z) + Math.sin(b.h) * this.g.gradZ(b.x, b.z));
       folk.put(kind, i, b.x, y + hop, b.z, b.h, b.phase, 0, b.size * (tidal ? 1.25 : winter ? 1.15 : 1.2), tidal ? 0 : lean);
+      shadow?.(b.x, y, b.z, b.size * (tidal ? 0.42 : winter ? 0.46 : 0.68) * Math.max(0.55, 1 - hop * 0.45));
     }
   }
 }
