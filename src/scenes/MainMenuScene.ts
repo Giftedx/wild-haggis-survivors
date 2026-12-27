@@ -265,14 +265,16 @@ export class MainMenuScene extends Phaser.Scene {
     // In a tall window it sits on top of the title. Where there is no room for
     // that it looks over the title, so its legs are left out.
     const mascotTexture = getVariantByKey(DEFAULT_VARIANT_KEY).textureKey;
-    // Its eyes end at its middle. The larger the words, the higher the title
-    // reaches, so the haggis moves up and gets smaller to keep its face free.
-    const lettersTop = titleY - titleText.displayHeight / 2 + 9 * uiScale - uiTop;
-    const mascotY = Math.min(58, lettersTop * 0.66);
+    // Keep a small gap above the title letters (accounting for the 4px bob tween).
+    const lettersTop = titleY - titleText.displayHeight / 2 - 6 * uiScale - uiTop;
+    const mascotY = Math.min(50, Math.max(16, lettersTop * 0.56));
     const mascot = this.add
       .sprite(cx, uiTop + mascotY, mascotTexture)
-      .setScale(Math.min(2.4 * uiScale, (mascotY - 5) / 17.4))
       .setDepth(-1);
+    const belowCenter = (drop < 48 ? 0.24 : 0.5) * mascot.height;
+    const maxScaleTop = (mascotY - 4) / (mascot.height * 0.5);
+    const maxScaleBottom = (lettersTop - mascotY - 4) / belowCenter;
+    mascot.setScale(Math.max(0.5, Math.min(2.2 * uiScale, maxScaleTop, maxScaleBottom)));
     if (drop < 48) mascot.setCrop(0, 0, mascot.width, mascot.height * 0.74);
     if (!reduceParticles) {
       this.tweens.add({

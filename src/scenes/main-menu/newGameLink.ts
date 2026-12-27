@@ -51,26 +51,27 @@ export function createNewGameLink(
   const text = scene.add
     .text(x + MARGIN + PAD, y + MARGIN + HEIGHT / 2, line, {
       fontFamily: GAME_FONT,
-      fontSize: '13px',
-      fontStyle: 'italic',
+      fontSize: '15px',
       color: style.idle.color,
       stroke: style.idle.stroke,
-      strokeThickness: style.idle.strokeThickness,
+      strokeThickness: Math.max(2, style.idle.strokeThickness),
     })
     .setOrigin(0, 0.5);
   if (fit() < uiScale) text.setText(splitInTwo(line));
   text.setScale(fit());
 
   const box = scene.add
-    .rectangle(x + MARGIN, y + MARGIN, text.displayWidth + PAD * 2, HEIGHT, 0x000000, 0)
+    .rectangle(x + MARGIN, y + MARGIN, text.displayWidth + PAD * 2, HEIGHT, 0x130b1c, 0.62)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  const paint = (s: SeedLinkStyleSet['idle']) => {
+  text.setDepth(box.depth + 1);
+  const paint = (s: SeedLinkStyleSet['idle'], bgAlpha: number) => {
     text.setColor(s.color);
-    text.setStroke(s.stroke, s.strokeThickness);
+    text.setStroke(s.stroke, Math.max(2, s.strokeThickness));
+    box.setFillStyle(0x130b1c, bgAlpha);
   };
-  box.on('pointerover', () => paint(style.hover));
-  box.on('pointerout', () => paint(style.idle));
+  box.on('pointerover', () => paint(style.hover, 0.82));
+  box.on('pointerout', () => paint(style.idle, 0.62));
   box.on('pointerdown', onActivate);
   return box;
 }
