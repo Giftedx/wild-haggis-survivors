@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -51,6 +51,10 @@ import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/S
  * regression ever surfaces.
  */
 
+// Headless Chromium disables accelerated Canvas by default on Windows.
+// Let it use the desktop GPU when available for the frame-rate measurement.
+// The shared fixture still selects Phaser Canvas, as in the other tests.
+test.use({ launchOptions: { args: ['--enable-gpu'] } });
 test.setTimeout(90_000);
 
 // Steady-state floor. ≥90% of post-warmup samples must be ≥ this FPS.
@@ -98,26 +102,7 @@ test.describe('Perf smoke (chromium-only)', () => {
     await page.bringToFront();
     await canvas.focus();
 
-    const booted = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: {
-          scenes: Array<{ scene: { key: string; start?(k: string): void } }>;
-          start(k: string): void;
-          isActive(k: string): boolean;
-        };
-      } }).game;
-      if (!g) return false;
-      const mainMenu = g.scene.scenes.find((s) => s.scene.key === 'MainMenu');
-      if (mainMenu?.scene.start) mainMenu.scene.start('Game');
-      else g.scene.start('Game');
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    });
-    expect(booted, 'GameScene must boot').toBe(true);
+    await startGameFromMenu(page);
 
     // Force-equip all 8 weapons so every render pipeline is exercised.
     // Mirrors marathon-smoke for parity.

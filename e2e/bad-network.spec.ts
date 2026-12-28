@@ -17,19 +17,30 @@ test.describe('without a service worker', () => {
 
   test('a screen still opens when its download fails at first', async ({ page }) => {
     let online = false;
-    await page.route('**/assets/MetaShopScene-*.js', (r) => (online ? r.continue() : r.abort()));
+    let blocked = 0;
+    let recovered = 0;
+    await page.route(/\/assets\/MetaShopScene-[^/]+\.js(?:\?.*)?$/, (r) => {
+      if (online) {
+        recovered++;
+        return r.continue();
+      }
+      blocked++;
+      return r.abort();
+    });
     await page.goto('./');
     await expect.poll(() => page.evaluate(activeScenes), { timeout: 60_000 }).toBe('MainMenu');
     await page.evaluate(() => {
       (window as unknown as Win).game!.scene.scenes.find((s) => s.sys.isActive())!.scene.start('MetaShop');
     });
+    await expect.poll(() => blocked).toBeGreaterThan(0);
     await page.waitForTimeout(1500);
     online = true;
     await expect.poll(() => page.evaluate(activeScenes), { timeout: 15_000 }).toBe('MetaShop');
+    expect(recovered).toBeGreaterThan(0);
   });
 });
 
-test('Scots stays Scots without a network', async ({ page, context }) => {
+test('Scots stays Scots without a network', async ({ page, context, browserName }) => {
   await page.addInitScript(() => {
     const s = JSON.parse(localStorage.getItem('whs_game_settings') ?? '{}');
     localStorage.setItem('whs_game_settings', JSON.stringify({ ...s, localeKey: 'scs' }));
@@ -37,13 +48,25 @@ test('Scots stays Scots without a network', async ({ page, context }) => {
   const ready = async () => {
     await expect.poll(() => page.evaluate(activeScenes), { timeout: 60_000 }).toBe('MainMenu');
   };
-  await page.goto('./');
-  await ready();
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForTimeout(1000);
-  await page.reload();
-  await ready();
-  await context.setOffline(true);
+  // WebKit's offline emulation rejects navigation before the worker can
+  // answer. Take its origin down instead, without stopping the suite server.
+  const origin = browserName === 'webkit'
+    ? await (await import('vite')).preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'error' })
+    : null;
+  try {
+    await page.goto(origin ? origin.resolvedUrls!.local[0] : './');
+    await ready();
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload();
+    await ready();
+    await page.waitForFunction(async () =>
+      !!navigator.serviceWorker.controller && (await (await caches.open('locale')).keys()).length > 0,
+    );
+  } finally {
+    await origin?.close();
+  }
+  if (origin) expect(origin.httpServer.listening).toBe(false);
+  else await context.setOffline(true);
   await page.reload();
   await ready();
   const texts = () => page.evaluate(() => {

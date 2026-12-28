@@ -1,11 +1,11 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
  * A1 M3 T24 — key-remap end-to-end regression.
  *
  * Seeds a custom `keyBindings.dash` primary (KeyQ) into localStorage,
- * boots into Game, presses Q, and polls `Player.isDashing` to confirm
+ * boots into Game, presses Q, and checks the dash on each frame to confirm
  * the rebind round-tripped through persistence → `SettingsManager` →
  * `InputMapper` → `InputManager.consumeDashPressed` → `Player.tryDash`.
  */
@@ -27,6 +27,7 @@ const REMAPPED_SETTINGS = {
   skipActIntermissions: true,
   ironmoorMode: false,
   photosensitivityWarningSeen: true,
+  culturalContentSplashSeen: true,
   keyBindings: {
     moveUp: { primary: 'ArrowUp', secondary: 'KeyW' },
     moveDown: { primary: 'ArrowDown', secondary: 'KeyS' },
@@ -68,21 +69,13 @@ test.describe('Key remapping E2E', () => {
     await page.bringToFront();
     await canvas.focus();
 
-    const gameBooted = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string): void; isActive(k: string): boolean };
+    await startGameFromMenu(page);
+    await page.waitForFunction(() => {
+      const g = (window as unknown as { game: {
+        scene: { getScene(k: string): { timeManager: { isGameplayPaused(): boolean } } };
       } }).game;
-      if (!g) return false;
-      g.scene.start('Game');
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    });
-    expect(gameBooted, 'Game scene failed to activate').toBe(true);
-    await page.waitForTimeout(600);
+      return !g.scene.getScene('Game').timeManager.isGameplayPaused();
+    }, undefined, { timeout: 10_000 });
 
     // Sanity: bindings made it into SettingsManager.
     const persistedBinding = await page.evaluate(() => {
@@ -92,41 +85,30 @@ test.describe('Key remapping E2E', () => {
     });
     expect(persistedBinding).toBe('KeyQ');
 
-    // Hold Q down so the next Player.update polls it.
-    await page.keyboard.down('q');
-
-    const result = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { scenes: Array<{ scene: { key: string }; input?: { keyboard?: { keys?: Array<{ keyCode?: number; isDown?: boolean } | undefined> } } }> };
-      } }).game;
-      const gs = g?.scene.scenes.find((s) => s.scene.key === 'Game') as unknown as {
-        player?: { isDashing?: boolean };
-        input?: { keyboard?: { keys?: Array<{ keyCode?: number; isDown?: boolean } | undefined> } };
-      };
-      if (!gs?.player) return { dashed: false, phaserSawKey: null as unknown, reason: 'no player' };
-      const deadline = Date.now() + 3000;
-      while (Date.now() < deadline) {
-        if (gs.player.isDashing) {
-          const keys = gs.input?.keyboard?.keys ?? [];
-          const q = keys[81];
-          return { dashed: true, phaserSawKey: q?.isDown ?? null };
+    // The dash lasts 180 ms. Observe it in the game loop before sending Q,
+    // so a delayed browser round trip cannot miss the whole dash.
+    const result = await page.evaluateHandle(() => {
+      const { game } = window as unknown as { game: { scene: { getScene(key: string): {
+        player: { getIsDashing(): boolean };
+        events: { on(event: string, callback: () => void): void };
+        input: { keyboard: { keys: Array<{ isDown: boolean } | undefined> } };
+      } } } };
+      const scene = game.scene.getScene('Game');
+      const sample = { dashedOnQ: false };
+      scene.events.on('postupdate', () => {
+        if (scene.input.keyboard.keys[81]?.isDown && scene.player.getIsDashing()) {
+          sample.dashedOnQ = true;
         }
-        await new Promise((r) => setTimeout(r, 16));
-      }
-      const keys = gs.input?.keyboard?.keys ?? [];
-      const q = keys[81];
-      return {
-        dashed: false,
-        phaserSawKey: q?.isDown ?? null,
-        reason: `isDashing never turned true within 3s; phaser keys[81]=${q ? `{ keyCode:${q.keyCode}, isDown:${q.isDown} }` : 'undefined'}`,
-      };
+      });
+      return sample;
     });
-    await page.keyboard.up('q');
-
-    expect(
-      result.dashed,
-      `Rebound dash did not fire on Q: ${('reason' in result) ? result.reason : ''}`,
-    ).toBe(true);
+    await page.keyboard.down('q');
+    try {
+      await page.waitForFunction((sample) => sample.dashedOnQ, result, { timeout: 3000 });
+    } finally {
+      await page.keyboard.up('q');
+      await result.dispose();
+    }
 
     expect(pageErrors, `Page errors during remap test:\n${pageErrors.join('\n')}`).toEqual([]);
   });

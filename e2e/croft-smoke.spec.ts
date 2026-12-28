@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { SAVE_SCHEMA_VERSION as LEGACY_SAVE_SCHEMA_VERSION } from '../src/utils/save/schema';
-import { expect, test } from './fixtures';
+import { expect, test, waitForMainMenu } from './fixtures';
 import { CURRENT_SAVE_VERSION as META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -53,10 +53,12 @@ type GameSceneProbe = {
  * `create()` is still running on the reused instance).
  */
 async function croftStartRunToGame(page: Page): Promise<boolean> {
+  await waitForMainMenu(page);
   return page.evaluate(async () => {
     const g = (window as unknown as GameWin).game;
     if (!g) return false;
-    g.scene.start('Croft');
+    const menu = g.scene.getScene('MainMenu') as { scene: { start(key: string): void } };
+    menu.scene.start('Croft');
     const croftDeadline = Date.now() + 15_000;
     while (Date.now() < croftDeadline) {
       if (g.scene.isActive('Croft')) break;
