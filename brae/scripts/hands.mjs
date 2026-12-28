@@ -124,6 +124,18 @@ await check('one long press of 1 takes one card, though there are two lots to pi
   await page.keyboard.up('1');
   return page.evaluate(() => brae.state === 'offer' && brae.sim.level === 3);
 });
+await check('lifting a finger leaves a held leap key alone', async (page) => {
+  await run(page);
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => brae.sim.leapHeld);
+  await page.evaluate(() => dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 8 })));
+  await page.waitForTimeout(200);
+  await twoPictures(page);
+  const held = await page.evaluate(() => brae.sim.leapHeld);
+  await page.keyboard.up('Space');
+  await page.waitForFunction(() => !brae.sim.leapHeld);
+  return held;
+});
 await check('the right mouse button leaps while the left one steers', async (page) => {
   await run(page);
   await countLeaps(page);
@@ -133,11 +145,10 @@ await check('the right mouse button leaps while the left one steers', async (pag
   await page.mouse.down({ button: 'right' });
   await page.waitForTimeout(400);
   await page.mouse.up({ button: 'right' });
-  const got = await leaps(page);
   // And the left one is steering still, once he is down again.
-  await page.waitForFunction(() => !brae.sim.airborne && Math.hypot(brae.sim.vx, brae.sim.vz) > 3);
+  await page.waitForFunction(() => window.leaps > 0 && !brae.sim.airborne && Math.hypot(brae.sim.vx, brae.sim.vz) > 3);
   await page.mouse.up();
-  return got === 1;
+  return (await leaps(page)) === 1;
 });
 await check('the left mouse button steers while the right one is down', async (page) => {
   await run(page);
@@ -280,6 +291,8 @@ for (const detail of ['0', '2']) {
       const gone = wait('webglcontextlost');
       x.loseContext();
       await gone;
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' }));
+      if (brae.state !== 'paused') throw new Error('Resumed before the picture was restored');
       await new Promise((r) => setTimeout(r, 300));
       const back = wait('webglcontextrestored');
       x.restoreContext();

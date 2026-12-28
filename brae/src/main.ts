@@ -297,6 +297,15 @@ async function start(): Promise<void> {
     open(true);
   };
   const resume = (): void => {
+    // A reward can be accepted from its HTML sheet after the context was lost.
+    // Keep the reward, but require an explicit resume once the moor is visible.
+    if (blank || document.hidden) {
+      if (state !== 'paused') {
+        state = 'play';
+        pause();
+      }
+      return;
+    }
     sound.start();
     ui.clear();
     controls.rest();
@@ -383,7 +392,10 @@ async function start(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); sound.sleep(document.hidden); stale = 2; });
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => sound.nudge());
   // Nobody should be flattened while the screen is blank.
-  canvas.addEventListener('webglcontextlost', () => { blank = true; });
+  canvas.addEventListener('webglcontextlost', () => {
+    blank = true;
+    pause();
+  });
   canvas.addEventListener('webglcontextrestored', () => { blank = false; stale = 2; });
   const fit = (): void => { view.resize(innerWidth, innerHeight); stale = 2; };
   addEventListener('resize', fit);
@@ -423,7 +435,11 @@ async function start(): Promise<void> {
     requestAnimationFrame(frame);
     const ms = now - last;
     last = now;
-    if (blank) pause();
+    // Do not advance the title, run or end sequence while WebGL cannot draw.
+    if (blank || document.hidden) {
+      pause();
+      return;
+    }
     const still = state === 'paused' || state === 'offer';
     const skip = still && stale <= 0;
     stale = still ? stale - 1 : 2;

@@ -18,19 +18,21 @@ export interface Thumb { x: number; y: number; dx: number; dy: number }
 class Hand {
   jobs: Record<string, Job> = {};
   leapAt = -1e9;
-  leapHeld = false;
+  // A key and a second finger can both be holding Leap.
+  readonly leaps = new Set<string | number>();
   /** Not yet seen by the game, so a slow frame can't swallow a tap. */
   leapNew = false;
   /** A is still down from working a menu, so it doesn't count till it has been let go. */
   padSpent = false;
   stick: { id: number; x: number; y: number; dx: number; dy: number; mouse: boolean; from: number; far: number } | null = null;
-  leap(held = false): void {
+  leap(source?: string | number): void {
     this.leapAt = performance.now();
     this.leapNew = true;
-    this.leapHeld = held;
+    if (source !== undefined) this.leaps.add(source);
   }
   rest(): void {
-    this.leapHeld = this.leapNew = false;
+    this.leaps.clear();
+    this.leapNew = false;
     this.padSpent = true;
     this.leapAt = -1e9;
   }
@@ -41,6 +43,7 @@ export class Controls {
   private readonly both = [new Hand(), new Hand()] as const;
   private fingers = false;
   private readonly padBefore = new Map<number, boolean[]>();
+  private connected: Gamepad[] = [];
   /** Turned off while a menu is open, so nothing runs on underneath. */
   live = false;
   /** Two of them playing. */
@@ -66,8 +69,8 @@ export class Controls {
         if (job && WAYS[job] && !e.metaKey && !e.ctrlKey) {
           this.held.add(e.code);
           if (this.live) e.preventDefault();
-        } else if (this.live && job === 'leap') {
-          if (!e.repeat) h.leap(true);
+        } else if (this.live && job === 'leap' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (!e.repeat) h.leap(e.code);
           e.preventDefault();
         }
       }
@@ -75,10 +78,14 @@ export class Controls {
     addEventListener('keyup', (e) => {
       this.held.delete(e.code);
       // A Mac never says when a letter comes up while Command is down.
-      if (e.key === 'Meta') this.held.clear();
-      for (const h of this.both) if (h.jobs[e.code] === 'leap') h.leapHeld = false;
+      if (e.key === 'Meta') {
+        this.held.clear();
+        for (const h of this.both) for (const source of h.leaps) if (typeof source === 'string') h.leaps.delete(source);
+      }
+      for (const h of this.both) h.leaps.delete(e.code);
     });
     addEventListener('blur', () => this.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
       this.fingers = e.pointerType === 'touch';
@@ -88,7 +95,7 @@ export class Controls {
       const h = this.both[this.halves && this.fingers && e.clientX > innerWidth / 2 ? 1 : 0];
       // A second finger anywhere leaps, and so does the right mouse button.
       if (h.stick || e.button === 2) {
-        h.leap(true);
+        h.leap(e.pointerId);
         return;
       }
       const mouse = e.pointerType === 'mouse';
@@ -122,19 +129,20 @@ export class Controls {
           // There's no room for two Leap buttons, so a tap does it.
           if (this.pair && this.live && !s.mouse && e.type === 'pointerup' && s.far < 0.3 && performance.now() - s.from < 260) h.leap();
         }
-        h.leapHeld = false;
+        h.leaps.delete(e.pointerId);
       }
     };
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
   }
   /** While one mouse button is down, the browser reports any other as a kind of move. */
   private second(e: PointerEvent): void {
     const h = this.both[0];
     const down = (e.buttons & (e.button === 0 ? 1 : e.button === 2 ? 2 : 0)) !== 0;
     if (e.button === 2) {
-      if (down && this.live) h.leap(true);
-      else h.leapHeld = false;
+      if (down && this.live) h.leap(e.pointerId);
+      else h.leaps.delete(e.pointerId);
     } else if (e.button === 0) {
       if (!down && h.stick?.mouse) h.stick = null;
       else if (down && this.live) h.stick ??= { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, mouse: true, from: performance.now(), far: 0 };
@@ -159,7 +167,7 @@ export class Controls {
   }
   /** With a gamepad in the room, whoever is on the glass can have all of it. */
   private get halves(): boolean {
-    return this.pair && !pads().length;
+    return this.pair && !this.connected.length;
   }
   leap(): void {
     this.both[0].leap();
@@ -184,7 +192,7 @@ export class Controls {
   }
   /** One gamepad between two is for his pal. With two they have one each. */
   private padFor(who: 0 | 1): Gamepad | undefined {
-    const all = pads();
+    const all = this.connected;
     if (!this.pair) return who ? undefined : all[0];
     return all.length > 1 ? all[who] : who ? all[0] : undefined;
   }
@@ -231,17 +239,22 @@ export class Controls {
     // A press just before landing still counts.
     const tapped = h.leapNew;
     h.leapNew = false;
-    return { x, z, leap: press || tapped || h.leapHeld || performance.now() - h.leapAt < 140 };
+    return { x, z, leap: press || tapped || h.leaps.size > 0 || performance.now() - h.leapAt < 140 };
   }
   /** Whatever he was last played with is what shakes. */
   buzz(ms: number, hard: number): void {
-    const all = pads();
+    const all = this.connected;
     for (const p of this.pair ? all : all.slice(0, 1)) void p.vibrationActuator?.playEffect('dual-rumble', { duration: ms * 2, strongMagnitude: hard, weakMagnitude: hard * 0.6 })?.catch(() => { /* not this one */ });
     if (!all.length && this.fingers) navigator.vibrate?.(ms);
   }
   /** Gamepad buttons for the menus. Any of them will do. */
   poll(): void {
-    for (const p of pads()) {
+    // One browser read for menus, both players and all simulation ticks in this frame.
+    this.connected = pads();
+    for (const index of this.padBefore.keys()) {
+      if (!this.connected.some(p => p.index === index)) this.padBefore.delete(index);
+    }
+    for (const p of this.connected) {
       const now = p.buttons.map((b) => b.pressed);
       const [x = 0, y = 0] = p.axes;
       // The stick works the menus as well. A little one way isn't enough, or a tired stick would wander about by itself.
