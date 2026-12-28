@@ -13,7 +13,7 @@ import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/S
  * cache, or a particle emitter with the wrong cap.
  *
  * METHOD:
- *  - Boot through the production build (Menu → Game scene activated).
+ *  - Boot the production build with software Canvas (Menu → Game).
  *  - Force-equip all 8 weapons (mirrors marathon-smoke) so projectile,
  *    aura, AoE, trail, and bouncing pipelines all run continuously.
  *  - Skip the first ~5s as warmup (shader compile, atlas upload, first
@@ -40,9 +40,7 @@ import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/S
  *  - Median actualFps in steady state: ~60.0
  *  - 10th percentile (worst tenth): ~58.5
  *  - Worst single sample: ~55.0
- *  - 50 FPS floor leaves comfortable ~8 FPS of headroom for slower CI
- *    runners. If CI hardware proves tighter, drop to 45 — do NOT raise
- *    above 55. A flaky perf gate is worse than no perf gate.
+ *  - The 50 FPS floor leaves roughly 8 FPS of headroom at p10.
  *
  * SCOPE — chromium-desktop only. Cross-engine perf would need a per-
  * browser baseline calibration; firefox/webkit headless renderer paths
@@ -51,10 +49,8 @@ import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/S
  * regression ever surfaces.
  */
 
-// Headless Chromium disables accelerated Canvas by default on Windows.
-// Let it use the desktop GPU when available for the frame-rate measurement.
-// The shared fixture still selects Phaser Canvas, as in the other tests.
-test.use({ launchOptions: { args: ['--enable-gpu'] } });
+// Measure software Canvas even on hosts with hardware acceleration available.
+test.use({ launchOptions: { args: ['--disable-gpu', '--disable-accelerated-2d-canvas'] } });
 test.setTimeout(90_000);
 
 // Steady-state floor. ≥90% of post-warmup samples must be ≥ this FPS.
@@ -108,18 +104,20 @@ test.describe('Perf smoke (chromium-only)', () => {
     // Mirrors marathon-smoke for parity.
     await page.evaluate(() => {
       const g = (window as unknown as { game: {
+        canvas: HTMLCanvasElement;
         scene: { scenes: Array<{ scene: { key: string } }> };
       } }).game;
       const gs = g.scene.scenes.find((s) => s.scene.key === 'Game') as unknown as {
-        weaponSystem?: { addWeapon(k: string): boolean };
+        weaponSystem: { addWeapon(k: string): boolean; hasWeapon(k: string): boolean };
       };
+      if (!g.canvas.getContext('2d')) throw new Error('Expected Phaser Canvas');
       const ws = gs.weaponSystem;
-      if (!ws) return;
       for (const k of [
         'thistle_shot', 'bagpipe_blast', 'caber_toss', 'scotch_mist',
         'haggis_hurler', 'nessie_tentacle', 'claymore', 'bagpipes',
       ]) {
         ws.addWeapon(k);
+        if (!ws.hasWeapon(k)) throw new Error(`Missing weapon: ${k}`);
       }
     });
 
