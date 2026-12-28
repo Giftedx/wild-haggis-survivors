@@ -1,4 +1,5 @@
-import { test as base } from '@playwright/test';
+import { test as base, type Page } from '@playwright/test';
+import type { Game } from 'phaser';
 
 /**
  * Headless Chromium often hits broken / unsupported WebGL framebuffers, which can prevent
@@ -43,3 +44,23 @@ export const test = base.extend({
 });
 
 export { expect } from '@playwright/test';
+
+type GameWindow = Window & { game?: Game };
+
+export async function waitForMainMenu(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as GameWindow).game?.scene.isActive('MainMenu'),
+    undefined, { timeout: 30_000 });
+}
+
+// A visible canvas can still be booting. Starting Game on the manager
+// then leaves MainMenu drawing over the run when Boot finishes.
+export async function startGameFromMenu(page: Page, data?: { seed: number }): Promise<void> {
+  await waitForMainMenu(page);
+  await page.evaluate((options) => {
+    (window as GameWindow).game!.scene.getScene('MainMenu').scene.start('Game', options);
+  }, data);
+  await page.waitForFunction(() => {
+    const scenes = (window as GameWindow).game!.scene;
+    return scenes.isActive('Game') && !scenes.isActive('MainMenu') && !scenes.isActive('Boot');
+  }, undefined, { timeout: 30_000 });
+}

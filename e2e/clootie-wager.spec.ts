@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -37,29 +37,25 @@ test.describe('clootie wager spawn (DESIGN_IDEAS §1)', () => {
     await page.bringToFront();
     await canvas.focus();
 
-    const gameActive = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string, d?: unknown): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return false;
-      g.scene.start('Game', { seed: 12345 });
-      const deadline = Date.now() + 30_000;
-      while (Date.now() < deadline) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      return false;
-    });
-    expect(gameActive, 'Game scene failed to activate').toBe(true);
+    await startGameFromMenu(page, { seed: 12345 });
+
+    // Spawn checks run after the countdown. Wait for the clock itself to
+    // advance before jumping it and starting the five-second marker check.
+    await page.waitForFunction(() => {
+      const { game } = window as unknown as { game: {
+        scene: { getScene(k: string): { spawnSystem: { getGameTimeSec(): number } } };
+      } };
+      return game.scene.getScene('Game').spawnSystem.getGameTimeSec() > 0;
+    }, undefined, { timeout: 15_000 });
 
     // 540s = upper bound of [CLOOTIE_SPAWN_MIN_SEC, CLOOTIE_SPAWN_MAX_SEC];
     // crossing it guarantees the once-per-second spawn boundary fired
     // regardless of where the seeded roll landed.
     await page.evaluate(() => {
-      const dbg = (window as unknown as { DEBUG?: {
-        skipToGameSecond?(s: number): void;
+      const dbg = (window as unknown as { DEBUG: {
+        skipToGameSecond(s: number): void;
       } }).DEBUG;
-      dbg?.skipToGameSecond?.(540);
+      dbg.skipToGameSecond(540);
     });
 
     const spawned = await page.waitForFunction(() => {

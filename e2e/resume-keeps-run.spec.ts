@@ -72,7 +72,16 @@ test('a resumed daily run is still the daily run', async ({ page }) => {
   expect(await game(page, '(g) => ({ daily: g.runIsDaily, seed: g.runRng.seed })')).toEqual({ daily: true, seed: 555 });
 });
 
+// Jumping straight to the last waves can open a level-up card before
+// the next spawn. Keep picking upgrades on both sides of the reload.
+async function playThroughLevelUps(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as { AUTO_BATTLE: boolean }).AUTO_BATTLE = true;
+  });
+}
+
 test('a run that stopped in the finale still has its last boss', async ({ page }) => {
+  await playThroughLevelUps(page);
   await page.goto('./');
   await openRun(page, { seed: 777 });
   await game(page, '(g) => { g.player.addMaxHp(1e6); g.spawnSystem.timeTravelToSeconds(898); }');
@@ -85,6 +94,7 @@ test('a run that stopped in the finale still has its last boss', async ({ page }
 });
 
 test('waves keep coming past the bell, also after a resume', async ({ page }) => {
+  await playThroughLevelUps(page);
   await page.goto('./');
   await openRun(page, { seed: 777 });
   await game(page, '(g) => { g.player.addMaxHp(1e6); g.spawnSystem.applyResumeTime(905); g.runLifecycle.forcePostBell(); }');

@@ -77,6 +77,23 @@ export default defineConfig({
     },
   },
   plugins: [
+    {
+      name: 'retry-scene-imports',
+      apply: 'build',
+      renderDynamicImport({ moduleId, targetChunk }) {
+        if (!moduleId.endsWith('/scenes/lazyProductionScenes.ts') || !targetChunk) return null;
+        // A failed import stays in the browser's module map. Keep the hashed
+        // chunk URL from Rollup, but give a retry a fresh module identity.
+        // WebKit reuses a failed modulepreload across fragments, so use
+        // a query on retries only. The scene loader handles backoff.
+        const retry = JSON.stringify(base + targetChunk.fileName + '?retry=');
+        // Keep the ordinary import last for Vite's dependency preload list.
+        return {
+          left: `(() => { const retry = () => import(${retry} + Date.now()); return import(`,
+          right: ').catch(retry) })()',
+        };
+      },
+    },
     VitePWA({
       // A new version waits until `main.ts` lets it in. If it took over at once,
       // it would reload the page in the middle of a run.

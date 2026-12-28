@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 
@@ -26,23 +26,7 @@ test.describe('stance toggle (DESIGN_IDEAS §1)', () => {
     await canvas.click({ position: { x: 8, y: 8 } });
     await page.bringToFront();
 
-    const gameActive = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: {
-          start(k: string, data?: unknown): void;
-          isActive(k: string): boolean;
-        };
-      } }).game;
-      if (!g) return false;
-      g.scene.start('Game', { seed: 12345 });
-      const deadline = Date.now() + 15_000;
-      while (Date.now() < deadline) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      return false;
-    });
-    expect(gameActive, 'Game scene failed to activate').toBe(true);
+    await startGameFromMenu(page, { seed: 12345 });
 
     const readStance = async (): Promise<string | null> =>
       page.evaluate(() => {
@@ -73,11 +57,20 @@ test.describe('stance toggle (DESIGN_IDEAS §1)', () => {
     // Hold/release Q so each press spans at least one Phaser frame —
     // `press()` can fire keydown→keyup inside a single frame, missing
     // the rising-edge debounce on `stanceCycleKeyPrevDown`.
+    const sampled = (down: boolean) => page.waitForFunction((pressed) => {
+      const g = (window as unknown as { game: {
+        scene: { getScene(k: string): { player: { stanceCycleKeyPrevDown: boolean } } };
+      } }).game;
+      return g.scene.getScene('Game').player.stanceCycleKeyPrevDown === pressed;
+    }, down, { timeout: 1_000 });
     const tapQ = async () => {
       await page.keyboard.down('q');
-      await page.waitForTimeout(80);
-      await page.keyboard.up('q');
-      await page.waitForTimeout(80);
+      try {
+        await sampled(true);
+      } finally {
+        await page.keyboard.up('q');
+      }
+      await sampled(false);
     };
 
     await tapQ();

@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -95,20 +95,7 @@ test.describe('Marathon smoke', () => {
     await canvas.click({ position: { x: 8, y: 8 } });
     await canvas.focus();
 
-    const booted = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return false;
-      g.scene.start('Game');
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    });
-    expect(booted, 'GameScene must boot').toBe(true);
+    await startGameFromMenu(page);
 
     await page.waitForFunction(
       () => Boolean((window as unknown as { DEBUG?: unknown }).DEBUG),
