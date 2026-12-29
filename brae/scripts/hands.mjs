@@ -45,14 +45,25 @@ async function check(what, f, { headers = {}, saved = {}, before = null, title =
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'warning' && m.text().includes('GPU stall due to ReadPixels')) errors.push(m.text());
+  });
   let ok = false;
   try {
     await page.goto(url + hash);
     await page.waitForSelector(title, { state: 'attached' });
-    if (title === '.title') await page.waitForFunction(() => window.brae);
+    if (title === '.title') await page.waitForFunction(() => window.brae && document.querySelector('#moor.on'));
     await page.waitForTimeout(500);
     ok = await f(page);
-  } catch (e) { errors.push(e.message.split('\n')[0]); }
+  } catch (e) {
+    errors.push(e.message.split('\n')[0], e.stack?.split('\n').find((line) => line.includes('hands.mjs:')) ?? '');
+    const detail = await page.evaluate(() => {
+      if (!window.brae) return 'game not ready';
+      const { state, sim } = brae;
+      return JSON.stringify({ state, time: sim.time, hp: sim.hp, over: sim.over, offer: !!sim.offer, piece: sim.piece });
+    }).catch(() => 'page closed');
+    errors.push(detail);
+  }
   if (errors.length) ok = false;
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -71,6 +82,20 @@ const countLeaps = (page) => page.evaluate(() => {
 const leaps = (page) => page.evaluate(() => window.leaps);
 /** The game reads a gamepad once a picture, and without a graphics card one can take a third of a second. */
 const twoPictures = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+// Run first. Chromium only reports the first few stalls in each browser process.
+await check('the moor appears without a synchronous frame readback', async (page) => {
+  await twoPictures(page);
+  return page.evaluate(() => {
+    const canvas = document.querySelector('#moor');
+    const gl = brae.view.renderer.getContext();
+    if (gl.canvas === canvas) return !gl.isContextLost() && canvas.classList.contains('on');
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    // A detached renderer must actually deliver a picture to the player.
+    return canvas.classList.contains('on') && canvas.width === gl.drawingBufferWidth &&
+      canvas.height === gl.drawingBufferHeight && pixels.some((v, i) => i % 4 === 0 && Math.abs(v - pixels[0]) > 30);
+  });
+});
 /** A gamepad that isn't there. `pad.buttons[0].pressed = true` presses A. */
 const plugIn = (page) => page.evaluate(() => {
   window.pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -219,8 +244,7 @@ await check('Again after midnight gives him the new dayâ€™s run, not yesterdayâ€
   await page.waitForFunction(() => brae.state === 'play' && brae.sim.time > 0.2);
   const over = async () => {
     await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
-    await page.waitForFunction(() => brae.state === 'over');
-    await page.waitForTimeout(450);
+    await page.waitForFunction(() => brae.state === 'over' && brae.settled);
     await page.click('.end >> text=Again');
   };
   await over();
@@ -285,9 +309,9 @@ for (const detail of ['0', '2']) {
     });
     const before = await look();
     await page.evaluate(async () => {
-      const gl = document.querySelector('#moor').getContext('webgl2');
+      const gl = brae.view.renderer.getContext();
       const x = gl.getExtension('WEBGL_lose_context');
-      const wait = (t) => new Promise((r) => document.querySelector('#moor').addEventListener(t, r, { once: true }));
+      const wait = (t) => new Promise((r) => gl.canvas.addEventListener(t, r, { once: true }));
       const gone = wait('webglcontextlost');
       x.loseContext();
       await gone;
@@ -314,13 +338,11 @@ const whole = async (page) => {
   await page.evaluate(() => { brae.sim.time = 239.9; brae.sim.hp = brae.sim.maxHp = 1e6; });
   await page.waitForFunction(() => brae.sim.boss);
   await page.evaluate(() => brae.sim.hitBoss(1e9, 'test'));
-  await page.waitForFunction(() => brae.state === 'over');
-  await page.waitForTimeout(450);
+  await page.waitForFunction(() => brae.state === 'over' && brae.settled);
   await page.click('.end >> text=Again');
   await page.waitForFunction(() => brae.state === 'play' && brae.sim.time > 0.2 && brae.sim.time < 60);
   await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
-  await page.waitForFunction(() => brae.state === 'over');
-  await page.waitForTimeout(450);
+  await page.waitForFunction(() => brae.state === 'over' && brae.settled);
   await page.click('.end >> text=Title');
   return (await state(page)) === 'title';
 };
@@ -379,7 +401,7 @@ await check('the picture fits however the window is turned', async (page) => {
 });
 await check('losing the graphics card half way pauses, and he can carry on', async (page) => {
   await run(page);
-  await page.evaluate(() => { const x = document.querySelector('#moor').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 400); });
+  await page.evaluate(() => { const x = brae.view.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 400); });
   await page.waitForFunction(() => brae.state === 'paused');
   await page.waitForTimeout(900);
   const was = await page.evaluate(() => brae.sim.time);
@@ -392,7 +414,7 @@ await check('a card taken while the graphics card is away does not set him runni
   await page.evaluate(() => { brae.sim.oats = 7; });
   await page.waitForFunction(() => brae.state === 'offer');
   await page.waitForTimeout(450);
-  await page.evaluate(() => { window.gone = document.querySelector('#moor').getContext('webgl2').getExtension('WEBGL_lose_context'); window.gone.loseContext(); });
+  await page.evaluate(() => { window.gone = brae.view.renderer.getContext().getExtension('WEBGL_lose_context'); window.gone.loseContext(); });
   await page.waitForTimeout(300);
   await page.keyboard.press('1');
   await page.waitForFunction(() => brae.state !== 'offer');

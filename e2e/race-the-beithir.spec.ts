@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -23,7 +23,7 @@ test.describe('race the beithir (DESIGN_IDEAS §1+§3)', () => {
     await page.addInitScript((saveVersion) => {
       try {
         localStorage.setItem('whs_meta_save', JSON.stringify({
-          saveVersion, hasCompletedTutorial: true,
+          saveVersion, hasCompletedTutorial: true, hasSeenDriftTutorial: true, hasSeenEliteAffixTip: true,
         }));
         localStorage.removeItem('whs_save');
         (window as unknown as { AUTO_BATTLE: boolean }).AUTO_BATTLE = true;
@@ -36,20 +36,8 @@ test.describe('race the beithir (DESIGN_IDEAS §1+§3)', () => {
     await canvas.click({ position: { x: 8, y: 8 } });
     await canvas.focus();
 
-    const booted = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string, data?: unknown): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return false;
-      g.scene.start('Game', { seed: 12345 });
-      const deadline = Date.now() + 30_000;
-      while (Date.now() < deadline) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    });
-    expect(booted, 'GameScene must boot').toBe(true);
+    // Wait for Boot to finish and leave MainMenu before advancing the wave.
+    await startGameFromMenu(page, { seed: 12345 });
 
     await page.waitForFunction(
       () => Boolean((window as unknown as { DEBUG?: unknown }).DEBUG),

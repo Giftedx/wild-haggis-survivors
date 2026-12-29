@@ -985,8 +985,7 @@ export class View {
   }
 
   /** Copies the picture just drawn, cut to the shape of a postcard. Has to be called straight after `draw`. */
-  snap(wide: number, tall: number): HTMLCanvasElement {
-    const from = this.renderer.domElement;
+  snap(wide: number, tall: number, from: HTMLCanvasElement): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = wide;
     c.height = tall;
