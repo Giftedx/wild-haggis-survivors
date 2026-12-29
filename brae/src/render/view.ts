@@ -18,7 +18,7 @@ import { HaggisModel } from './haggis.ts';
 import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
 import { atOnce, inTurns, turn } from './turns.ts';
-import { compile, warmLit, warmShadows } from './warm.ts';
+import { compile, warmShadows } from './warm.ts';
 import { moor, paintedGeometry, World } from './world.ts';
 import type { Parts } from './world.ts';
 import { WormModel } from './worm.ts';
@@ -251,21 +251,21 @@ export class View {
     this.met.add(what);
     const was = boss.visible;
     boss.visible = true;
-    const built = this.build(this.detail, boss);
+    const built = this.build(this.detail);
     boss.visible = was;
     // three draws the next shadows for the lamps it counted last, so have it count again without his.
     this.renderer.compile(new THREE.Group(), this.camera, this.scene);
     await built;
   }
-  /** Everything, or only what changes with `boss` there. */
-  private async build(d: Detail, boss?: THREE.Object3D): Promise<void> {
+  /** Include the whole moor. Three keys even unlit materials first drawn during a fight by the boss's light count. */
+  private async build(d: Detail): Promise<void> {
     const { renderer, scene } = this;
     // No sense in building a boss who isn't here.
     const away = [this.coach.root, this.crone.root, this.worm.root].filter((o) => !o.visible);
     scene.remove(...away);
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(d >= 1 ? this.post.frame : null);
-    const built = Promise.all([boss ? warmLit(renderer, scene, this.camera, boss) : compile(renderer, scene, this.camera), warmShadows(renderer, scene, this.camera)]);
+    const built = Promise.all([compile(renderer, scene, this.camera), warmShadows(renderer, scene, this.camera)]);
     renderer.setRenderTarget(previous);
     scene.add(...away);
     await built;

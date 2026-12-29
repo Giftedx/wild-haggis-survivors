@@ -227,9 +227,7 @@ export class Controls {
         x = p.axes[0]!;
         z = p.axes[1]!;
       }
-      press = p.buttons[0]?.pressed ?? false;
-      if (!press) h.padSpent = false;
-      else if (h.padSpent) press = false;
+      press = !h.padSpent && !!p.buttons[0]?.pressed;
     }
     const n = Math.hypot(x, z);
     if (n > 1) {
@@ -261,6 +259,13 @@ export class Controls {
       now[12] ||= y < -0.6; now[13] ||= y > 0.6; now[14] ||= x < -0.6; now[15] ||= x > 0.6;
       if (now.some(Boolean)) this.use('pad');
       const was = this.padBefore.get(p.index) ?? [];
+      // Several polls can fall between ticks. Remember short taps and releases
+      // here, before a menu action can consume this same press with rest().
+      const hand = this.padFor(0) === p ? this.both[0] : this.padFor(1) === p ? this.both[1] : undefined;
+      if (hand) {
+        if (!now[0]) hand.padSpent = false;
+        else if (!was[0] && !hand.padSpent && this.live) hand.leapNew = true;
+      }
       for (const [i, name] of Object.entries(PAD)) if (now[+i] && !was[+i]) this.onPad(name);
       this.padBefore.set(p.index, now);
     }

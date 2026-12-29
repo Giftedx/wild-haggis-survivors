@@ -7,11 +7,8 @@ export async function compile(renderer: THREE.WebGLRenderer, what: THREE.Object3
   else renderer.compile(what, camera, scene);
 }
 
-type Drawn = THREE.Mesh | THREE.Points;
-const isDrawn = (o: THREE.Object3D): o is Drawn => o instanceof THREE.Mesh || o instanceof THREE.Points;
-const all = (o: Drawn): THREE.Material[] => [o.material].flat();
 /** The same thing in all but what it is made of, and without what hangs from it. */
-const like = (o: Drawn, material: THREE.Material): THREE.Object3D => Object.create(o, { material: { value: material }, children: { value: [] } }) as THREE.Object3D;
+const like = (o: THREE.Mesh, material: THREE.Material): THREE.Object3D => Object.create(o, { material: { value: material }, children: { value: [] } }) as THREE.Object3D;
 const build = (renderer: THREE.WebGLRenderer, stands: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> => {
   const some = new THREE.Group();
   some.children = stands;
@@ -29,7 +26,8 @@ export async function warmShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   const stands: THREE.Object3D[] = [];
   scene.traverse((o) => {
     if (!o.castShadow || !(o instanceof THREE.Mesh)) return;
-    for (const m of all(o)) {
+    const materials: THREE.Material[] = [o.material].flat();
+    for (const m of materials) {
       const side = m.shadowSide ?? AWAY[m.side];
       // One for each shader, because three only waits for the last shader of a material.
       const kind = `${side} ${o instanceof THREE.InstancedMesh ? (o.instanceColor ? 'coloured' : 'many') : 'one'}`;
@@ -47,18 +45,4 @@ export async function warmShadows(renderer: THREE.WebGLRenderer, scene: THREE.Sc
   renderer.setRenderTarget(was);
   scene.fog = fog;
   await built;
-}
-
-/**
- * The ones that change when `who` comes in and brings lamps: his own, and all that the light falls on.
- * Anything else would change over to a new shader that does the same, and wait for it.
- */
-export async function warmLit(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, who: THREE.Object3D): Promise<void> {
-  const his = new Set<THREE.Object3D>();
-  who.traverse((o) => his.add(o));
-  const stands: THREE.Object3D[] = [];
-  scene.traverse((o) => {
-    if (isDrawn(o)) for (const m of all(o)) if (his.has(o) || m instanceof THREE.MeshLambertMaterial) stands.push(like(o, m));
-  });
-  await build(renderer, stands, scene, camera);
 }
