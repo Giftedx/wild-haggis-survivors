@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 type Img = { setOrigin(x: number, y?: number): Img; setScrollFactor(x: number): Img; setDepth(d: number): Img; setDisplaySize(w: number, h: number): Img };
 type Win = {
   FORCE_CANVAS?: boolean;
+  FORCE_WEBGL?: boolean;
   __lose?: { loseContext(): void; restoreContext(): void };
   game?: {
     renderer: { type: number; gl: WebGLRenderingContext; snapshotPixel(x: number, y: number, cb: (c: { red: number }) => void): void };
@@ -12,7 +13,14 @@ type Win = {
 
 /** A phone drops the WebGL context when you switch apps. The haggis must be there when you come back. */
 test('the haggis is still drawn after the WebGL context is lost', async ({ page }) => {
-  await page.addInitScript(() => { (window as unknown as Win).FORCE_CANVAS = false; });
+  // Exercise recovery even on SwiftShader, where ordinary startup uses Canvas.
+  await page.addInitScript(() => {
+    const w = window as unknown as Win;
+    w.FORCE_CANVAS = false;
+    const gl = document.createElement('canvas').getContext('webgl');
+    w.FORCE_WEBGL = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  });
   await page.goto('./');
   await page.waitForFunction(() => (window as unknown as Win).game?.scene.scenes
     .some((s) => s.sys.isActive() && s.sys.settings.key !== 'Boot'), undefined, { timeout: 60_000 });

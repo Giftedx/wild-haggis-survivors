@@ -1,17 +1,24 @@
 import { expect, startGameFromMenu, test } from './fixtures';
+import type { Game } from 'phaser';
+import type { GameScene } from '../src/scenes/GameScene';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
  * Shinty Parry (DESIGN_IDEAS §1) input smoke. Asserts E opens the
- * parry window: idle → active for ~350ms → cooldown. Phases derived
+ * parry window: idle → active for 350ms → ready if nothing hit. Phases derived
  * from the Player's `isShintyParryActive()` + `isShintyParryReady()`
  * HUD accessors (`src/entities/Player.ts`). Constants live in
  * `src/entities/shintyParry.ts` (`PARRY_WINDOW_MS = 350`).
  */
 
 
+type ParryWindow = typeof window & {
+  game: Game;
+  parry: { opened?: number; lastActive?: number; closed?: number; ready?: boolean };
+};
+
 test.describe('shinty parry (DESIGN_IDEAS §1)', () => {
-  test('E opens the parry window: idle → active → cooldown', async ({ page }) => {
+  test('E opens the parry window for 350ms of game time', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => { pageErrors.push(err.message); });
 
@@ -22,10 +29,6 @@ test.describe('shinty parry (DESIGN_IDEAS §1)', () => {
           hasCompletedTutorial: true,
         }));
         localStorage.removeItem('whs_save');
-        // AUTO_BATTLE intentionally OFF — its `timeScale: 10` would
-        // fast-forward the parry cooldown past the 450ms wall-time wait
-        // below, masking the cooldown phase the assertion checks.
-        // Default is forced off in `e2e/fixtures.ts`.
       } catch {
         /* ignore */
       }
@@ -40,48 +43,49 @@ test.describe('shinty parry (DESIGN_IDEAS §1)', () => {
 
     await startGameFromMenu(page, { seed: 12345 });
 
-    type ParryProbe = { active: boolean; ready: boolean } | null;
-    const readPhase = (): Promise<ParryProbe> => page.evaluate(() => {
-      const g = (window as unknown as { game?: {
-        scene: { getScene(k: string): unknown };
-      } }).game;
-      const scene = g?.scene.getScene('Game') as {
-        player?: { isShintyParryActive(): boolean; isShintyParryReady(): boolean };
-      } | undefined;
-      const p = scene?.player;
-      if (!p) return null;
-      return { active: p.isShintyParryActive(), ready: p.isShintyParryReady() };
-    });
-
-    // 1) Idle: ready, not active.
-    await expect.poll(readPhase, { timeout: 5_000 }).toMatchObject({ active: false, ready: true });
-
-    // 2) Wait for COUNTDOWN — Player.update is gated on
-    //    `!timeManager.isGameplayPaused()`. Without the wait, the E
-    //    keydown lands during the 3-2-1 freeze and the parry helper
-    //    never ticks the rising edge.
     await page.waitForFunction(() => {
-      const g = (window as unknown as { game?: {
-        scene: { getScene(k: string): unknown };
-      } }).game;
-      const gs = g?.scene.getScene('Game') as {
-        timeManager?: { isGameplayPaused(): boolean };
-      } | undefined;
-      return gs?.timeManager?.isGameplayPaused?.() === false;
+      const scene = (window as ParryWindow).game.scene.getScene('Game') as GameScene;
+      return !scene.getTimeManager().isGameplayPaused();
     }, undefined, { timeout: 10_000 });
 
-    // 3) Active: E-edge opens the window. Hold to keep `key.isDown`
-    //    true across at least one Phaser frame (`press()` can fire
-    //    keydown→keyup inside a single frame, missing the edge).
+    // The spawn clock and parry timer advance by the same scaled delta.
+    // Record both sides of the closing frame even when the host drops frames.
+    const idle = await page.evaluate(() => {
+      const w = window as ParryWindow;
+      const scene = w.game.scene.getScene('Game') as GameScene;
+      const player = scene.getPlayer();
+      const trace: ParryWindow['parry'] = {};
+      w.parry = trace;
+      const record = () => {
+        const ms = scene.getSpawnSystem().getGameTimeSec() * 1000;
+        if (player.isShintyParryActive()) {
+          trace.opened ??= ms;
+          trace.lastActive = ms - trace.opened;
+        } else if (trace.opened !== undefined) {
+          trace.closed = ms - trace.opened;
+          trace.ready = player.isShintyParryReady();
+          scene.events.off('postupdate', record);
+        }
+      };
+      scene.events.on('postupdate', record);
+      return { active: player.isShintyParryActive(), ready: player.isShintyParryReady() };
+    });
+    expect(idle).toEqual({ active: false, ready: true });
     await page.keyboard.down('e');
-    await expect.poll(readPhase, { timeout: 1_000 }).toMatchObject({ active: true });
+    await page.waitForFunction(() => (window as ParryWindow).parry.opened !== undefined,
+      undefined, { timeout: 1_000 });
     await page.keyboard.up('e');
-
-    // 4) Window expires (>350ms) and parry returns to ready (no hit
-    //    landed → cooldown stays 0 per `tickShintyParry`; cooldown
-    //    only fires on a successful parry via `consumeParry`).
-    await page.waitForTimeout(450);
-    await expect.poll(readPhase, { timeout: 1_000 }).toMatchObject({ active: false, ready: true });
+    await page.waitForFunction(() => {
+      const { closed, lastActive } = (window as ParryWindow).parry;
+      return closed !== undefined || (lastActive ?? 0) > 350;
+    }, undefined, { timeout: 10_000 });
+    const trace = await page.evaluate(() => (window as ParryWindow).parry);
+    // GameScene caps a normal-speed update at 100ms. The first inactive
+    // frame must land within one tick of expiry, allowing for clock rounding.
+    expect(trace.lastActive).toBeLessThanOrEqual(350 + 1e-6);
+    expect(trace.closed).toBeGreaterThanOrEqual(350 - 1e-6);
+    expect(trace.closed).toBeLessThanOrEqual(450 + 1e-6);
+    expect(trace.ready).toBe(true);
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join('\n')}`).toEqual([]);
   });

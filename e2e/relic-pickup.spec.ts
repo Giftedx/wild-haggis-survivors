@@ -1,4 +1,6 @@
-import { expect, test } from './fixtures';
+import { expect, startGameFromMenu, test } from './fixtures';
+import type { Game } from 'phaser';
+import type { GameScene } from '../src/scenes/GameScene';
 import { CURRENT_SAVE_VERSION as CURRENT_META_SAVE_VERSION } from '../src/core/SaveManager';
 
 /**
@@ -33,10 +35,8 @@ test.describe('R1 — Relic pickup flow', () => {
           ...existing,
           saveVersion: ver,
           hasCompletedTutorial: true,
+          hasSeenDriftTutorial: true,
         }));
-        // AUTO_BATTLE keeps the player mobile + short-circuits
-        // level-up modals if any fire during the smoke.
-        (window as unknown as { AUTO_BATTLE: boolean }).AUTO_BATTLE = true;
       } catch {
         /* ignore */
       }
@@ -49,37 +49,14 @@ test.describe('R1 — Relic pickup flow', () => {
     await page.bringToFront();
     await canvas.focus();
 
-    // Boot Game.
-    const gameBooted = await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { start(k: string): void; isActive(k: string): boolean };
-      } }).game;
-      if (!g) return false;
-      g.scene.start('Game');
-      const start = Date.now();
-      while (Date.now() - start < 30_000) {
-        if (g.scene.isActive('Game')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    });
-    expect(gameBooted, 'Game scene failed to activate').toBe(true);
-
-    // Wait for the scene to tick past countdown (gameplay live).
-    await page.evaluate(async () => {
-      const g = (window as unknown as { game?: {
-        scene: { scenes: Array<{ scene: { key: string } }> };
-      } }).game;
-      if (!g) return;
-      const gs = g.scene.scenes.find((s) => s.scene.key === 'Game') as unknown as {
-        spawnSystem?: { getGameTimeSec?(): number };
-      };
-      const start = Date.now();
-      while (Date.now() - start < 20_000) {
-        if ((gs.spawnSystem?.getGameTimeSec?.() ?? 0) > 2) return;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    });
+    // Keep the player at spawn. Auto-battle can walk into a roadside
+    // bargain and pause physics before the relic overlap is dispatched.
+    await startGameFromMenu(page, { seed: 12345 });
+    await page.waitForFunction(() => {
+      const game = (window as typeof window & { game: Game }).game;
+      const scene = game.scene.getScene('Game') as GameScene;
+      return scene.getSpawnSystem().getGameTimeSec() > 2 && !scene.getTimeManager().isGameplayPaused();
+    }, undefined, { timeout: 20_000 });
 
     // Sanity: DEBUG surface exposes the live relic catalogue.
     const catalogueKeys = await page.evaluate(() => {

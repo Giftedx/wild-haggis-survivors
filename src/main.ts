@@ -91,16 +91,36 @@ installWholeTextHeight();
 // "Framebuffer Unsupported" + ReadPixels GPU stalls when the
 // SpriteExportScene composites the full sprite set onto its
 // download canvas. Canvas2D bypasses the WebGL→canvas readback
-// path entirely, so the export pipeline can finish. Production /
-// dev / playtest paths stay on WebGL via Phaser.AUTO. See memory
+// path entirely, so the export pipeline can finish. See memory
 // `reference_atlas_export_phaser4_limit.md` for the failure trace.
 const isSpriteExport =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).has('export');
 
+// Chromium synchronously reads the WebGL surface to present each frame on
+// SwiftShader. Phaser's Canvas renderer avoids that round trip. Keep AUTO
+// when the driver is hardware accelerated or the browser hides its name.
+function usesSwiftShader(): boolean {
+  if (typeof document === 'undefined') return false;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 1;
+    const gl = probe.getContext('webgl');
+    if (!gl) return false;
+    try {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return !!info && /SwiftShader/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    } finally {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch {
+    return false;
+  }
+}
+
 /** Main Phaser configuration — responsive, WebGL-first with Canvas fallback */
 const config: Phaser.Types.Core.GameConfig = {
-  type: isSpriteExport ? Phaser.CANVAS : Phaser.AUTO,
+  type: isSpriteExport || usesSwiftShader() ? Phaser.CANVAS : Phaser.AUTO,
   parent: document.body,
   width: GAME.WIDTH,
   height: GAME.HEIGHT,
