@@ -28,15 +28,16 @@ float bareAt(vec2 p, float slope){ return smoothstep(0.6, 0.74, fbm(p*0.1 + 23.0
 vec3 wildColor(vec2 p, float h, float slope){
   float n = fbm(p*0.11);
   float m = fbm(p*0.6 + 4.0);
+  // A single return keeps the result defined through ANGLE's D3D11 translation.
+  vec3 c = vec3(0.0);
   if (uWinter > 0.5) {
     // Crisp sunlit snow on hilltops, cool glacial-blue powder in low hollows.
     float high = smoothstep(0.6, 5.5, h);
     vec3 w = mix(${lin(0xb8cde4)}, ${lin(0xf5f8fc)}, clamp(smoothstep(0.22, 0.72, n*0.55 + m*0.45)*0.78 + high*0.26, 0.0, 1.0));
     w = mix(w, ${lin(0x9a8b72)}, bareAt(p, slope)*(0.35 + 0.42*m));
     w = mix(w, ${lin(0x7c8ca4)}, smoothstep(0.65, 0.94, slope + (m-0.5)*0.55)*0.72);
-    return w * (0.9 + 0.12*m);
-  }
-  if (uTidal > 0.5) {
+    c = w * (0.9 + 0.12*m);
+  } else if (uTidal > 0.5) {
     // Machair on top, then marram, then sand: dry, ribbed, and wet all the way down.
     vec3 turf = mix(${lin(0x5a7833)}, ${lin(0xa8ac4c)}, smoothstep(0.28, 0.75, n*0.7 + m*0.3));
     turf = mix(turf, ${lin(0xb6b25c)}, smoothstep(2.4, 7.5, h)*0.24);
@@ -47,18 +48,20 @@ vec3 wildColor(vec2 p, float h, float slope){
     vec3 sand = mix(${lin(0xc5a772)}, ${lin(0xf1dfb2)}, smoothstep(-0.5, 0.9, h)*0.75 + m*0.25) * (0.9 + 0.13*rib*(1.0 - smoothstep(0.0, 0.6, h)));
     float wrack = (1.0 - smoothstep(0.0, 0.3, abs(h - 0.86 - (m-0.5)*0.3))) * (0.35 + 0.65*smoothstep(0.3, 0.7, fbm(p*1.1)));
     sand = mix(sand, ${lin(0x755930)}, wrack*0.64);
-    return mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
+    c = mix(sand, turf, smoothstep(0.95, 1.5, h + (m-0.5)*0.9)) * (0.88 + 0.24*m);
+  } else {
+    // Deep cool moss-peat in hollows, warm golden-bracken and rich heather on the high braes.
+    c = mix(${lin(0x2f5c43)}, ${lin(0x9ca443)}, smoothstep(0.28, 0.75, n*0.68 + m*0.32));
+    float high = smoothstep(1.4, 6.8, h);
+    c = mix(c, ${lin(0xb28a3e)}, high * (0.16 + 0.14*n));
+    c = mix(c, ${lin(0xb25b28)}, smoothstep(0.6, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.64);
+    vec3 heathCol = mix(${lin(0x6d3b80)}, ${lin(0x945ba4)}, smoothstep(0.3, 0.75, m));
+    c = mix(c, heathCol, heatherAt(p)*0.8);
+    c = mix(c, ${lin(0x412c1d)}, (1.0 - smoothstep(-0.75, 0.2, h))*0.82);
+    c = mix(c, ${lin(0x7a746a)}, smoothstep(0.6, 0.88, slope + (m-0.5)*0.55)*0.76);
+    c = c * (0.82 + 0.36*m);
   }
-  // Deep cool moss-peat in hollows, warm golden-bracken and rich heather on the high braes.
-  vec3 c = mix(${lin(0x2f5c43)}, ${lin(0x9ca443)}, smoothstep(0.28, 0.75, n*0.68 + m*0.32));
-  float high = smoothstep(1.4, 6.8, h);
-  c = mix(c, ${lin(0xb28a3e)}, high * (0.16 + 0.14*n));
-  c = mix(c, ${lin(0xb25b28)}, smoothstep(0.6, 0.72, fbm(p*0.08 + 40.0) + (vnoise(p*0.9 + 5.0) - 0.5)*0.16)*0.64);
-  vec3 heathCol = mix(${lin(0x6d3b80)}, ${lin(0x945ba4)}, smoothstep(0.3, 0.75, m));
-  c = mix(c, heathCol, heatherAt(p)*0.8);
-  c = mix(c, ${lin(0x412c1d)}, (1.0 - smoothstep(-0.75, 0.2, h))*0.82);
-  c = mix(c, ${lin(0x7a746a)}, smoothstep(0.6, 0.88, slope + (m-0.5)*0.55)*0.76);
-  return c * (0.82 + 0.36*m);
+  return c;
 }
 /** Road, path and burn, each 0 at the edge to 1 down the middle, ragged where the grass has crept in. */
 vec3 trackAt(vec2 p){
@@ -83,32 +86,33 @@ vec3 moorColor(vec2 p, float h, float slope){
     vec2 s = paving(p*1.05);
     float laid = smoothstep(0.12, 0.3, t.g + (s.y - 0.5)*0.3) * smoothstep(0.05, 0.14, s.x);
     c = mix(c, c*0.72, smoothstep(0.02, 0.2, t.g));
-    return mix(c, mix(${lin(0x8d8b86)}, ${lin(0xb9b2a4)}, s.y) * (0.82 + 0.3*n), laid);
-  }
-  if (uWinter > 0.5) {
+    c = mix(c, mix(${lin(0x8d8b86)}, ${lin(0xb9b2a4)}, s.y) * (0.82 + 0.3*n), laid);
+  } else if (uWinter > 0.5) {
     c = mix(c, ${lin(0xfbfcfe)}, smoothstep(0.0, 0.1, t.r)*(1.0 - smoothstep(0.12, 0.26, t.r)));
     vec3 road = mix(${lin(0x5c6472)}, ${lin(0x7c8592)}, grit) * (0.85 + 0.25*n);
     road = mix(road, ${lin(0xd5dfea)}, smoothstep(0.78, 0.95, t.r + (grit - 0.5)*0.35)*0.75);
     c = mix(c, road, smoothstep(0.17, 0.3, t.r));
-    return mix(c, ${lin(0x9fb0c6)} * (0.85 + 0.25*grit), smoothstep(0.08, 0.4, t.g)*0.75);
+    c = mix(c, ${lin(0x9fb0c6)} * (0.85 + 0.25*grit), smoothstep(0.08, 0.4, t.g)*0.75);
+  } else {
+    // Single track, with grass up the middle where no wheel goes.
+    vec3 road = mix(${lin(0x74757a)}, ${lin(0x9a9994)}, grit) * (0.8 + 0.3*n);
+    float rut = 1.0 - smoothstep(0.06, 0.22, abs(t.r - 0.52));
+    road *= 1.0 - 0.32*rut;
+    road = mix(road, ${lin(0xc8bda6)}, smoothstep(0.74, 0.93, n)*(1.0 - rut)*0.65);
+    // Older setts break through the grit at the shoulders. Bake into the
+    // road map once, so the stone joints cost nothing in the frame shader.
+    if (t.r > .05 && t.r < .88) {
+      vec2 sett = paving(p*1.28);
+      float edge = 1.0 - smoothstep(.29, .8, t.r + .35*(grit - .5));
+      vec3 face = mix(${lin(0x78685e)}, ${lin(0xc9b695)}, sett.y) * (.84 + .24*n);
+      road = mix(road, mix(${lin(0x54473f)}, face, smoothstep(.03,.18,sett.x)), edge*.88);
+    }
+    c = mix(c, ${lin(0x7a6340)}, smoothstep(0.01, 0.14, t.r)*0.8);
+    c = mix(c, road, smoothstep(0.14, 0.24, t.r) * (1.0 - 0.8*smoothstep(0.8, 0.95, t.r + (grit - 0.5)*0.3)));
+    c = mix(c, mix(${lin(0x8a6a42)}, ${lin(0xb8955f)}, grit) * (0.85 + 0.25*n), smoothstep(0.1, 0.4, t.g)*0.85);
+    c = mix(c, ${lin(0x33291c)} * (0.8 + 0.5*n), smoothstep(0.02, 0.35, t.b)*0.9);
   }
-  // Single track, with grass up the middle where no wheel goes.
-  vec3 road = mix(${lin(0x74757a)}, ${lin(0x9a9994)}, grit) * (0.8 + 0.3*n);
-  float rut = 1.0 - smoothstep(0.06, 0.22, abs(t.r - 0.52));
-  road *= 1.0 - 0.32*rut;
-  road = mix(road, ${lin(0xc8bda6)}, smoothstep(0.74, 0.93, n)*(1.0 - rut)*0.65);
-  // Older setts break through the grit at the shoulders. Bake into the
-  // road map once, so the stone joints cost nothing in the frame shader.
-  if (t.r > .05 && t.r < .88) {
-    vec2 sett = paving(p*1.28);
-    float edge = 1.0 - smoothstep(.29, .8, t.r + .35*(grit - .5));
-    vec3 face = mix(${lin(0x78685e)}, ${lin(0xc9b695)}, sett.y) * (.84 + .24*n);
-    road = mix(road, mix(${lin(0x54473f)}, face, smoothstep(.03,.18,sett.x)), edge*.88);
-  }
-  c = mix(c, ${lin(0x7a6340)}, smoothstep(0.01, 0.14, t.r)*0.8);
-  c = mix(c, road, smoothstep(0.14, 0.24, t.r) * (1.0 - 0.8*smoothstep(0.8, 0.95, t.r + (grit - 0.5)*0.3)));
-  c = mix(c, mix(${lin(0x8a6a42)}, ${lin(0xb8955f)}, grit) * (0.85 + 0.25*n), smoothstep(0.1, 0.4, t.g)*0.85);
-  return mix(c, ${lin(0x33291c)} * (0.8 + 0.5*n), smoothstep(0.02, 0.35, t.b)*0.9);
+  return c;
 }
 /** Does anything grow here? */
 float growsAt(vec2 p){

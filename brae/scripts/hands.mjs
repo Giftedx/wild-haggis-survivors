@@ -2,6 +2,7 @@
  * Plays the built game with real keys, a mouse and a made-up gamepad, and does the awkward things people do with them:
  * holding a key too long, using both mouse buttons, losing the graphics card half way. Run `npm run build` first.
  *   npm run hands [word from the names of some checks, or 1/3 for the first third of them]
+ * Set WILD_GPU=hardware to check the installed Chrome driver instead of SwiftShader.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -24,7 +25,10 @@ const server = createServer((q, s) => {
 });
 await new Promise((r) => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/wild/#test`;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const hardware = process.env.WILD_GPU === 'hardware';
+const browser = await chromium.launch(hardware
+  ? { channel: 'chrome', args: ['--enable-gpu', '--disable-software-rasterizer'] }
+  : { executablePath: process.env.CHROMIUM, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 let failed = 0;
 const only = process.argv[2];
@@ -46,7 +50,7 @@ async function check(what, f, { headers = {}, saved = {}, before = null, title =
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'warning' && m.text().includes('GPU stall due to ReadPixels')) errors.push(m.text());
+    if (m.type() === 'warning' && /GPU stall due to ReadPixels|THREE\.WebGLProgram:[\s\S]*warning/i.test(m.text())) errors.push(m.text());
   });
   let ok = false;
   try {
@@ -85,6 +89,15 @@ const twoPictures = (page) => page.evaluate(() => new Promise((r) => requestAnim
 // Run first. Chromium only reports the first few stalls in each browser process.
 await check('the moor appears without a synchronous frame readback', async (page) => {
   await twoPictures(page);
+  if (hardware) {
+    const driver = await page.evaluate(() => {
+      const gl = brae.view.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    });
+    if (!driver || /SwiftShader|llvmpipe|softpipe|software|Microsoft Basic Render|WARP/i.test(driver)) throw new Error(`Expected hardware WebGL, got ${driver}`);
+    console.log('WebGL renderer:', driver);
+  }
   return page.evaluate(() => {
     const canvas = document.querySelector('#moor');
     const gl = brae.view.renderer.getContext();
@@ -199,8 +212,9 @@ await check('the A that shuts the pause sheet does not leap as well', async (pag
   const early = await leaps(page);
   await button(page, 0, false);
   await twoPictures(page);
-  await button(page, 0, true);
-  await twoPictures(page);
+  // At high refresh rates two pictures can fit inside one simulation tick.
+  const pressedAt = await page.evaluate(() => { window.pad.buttons[0].pressed = true; return brae.sim.time; });
+  await page.waitForFunction((t) => brae.sim.time >= t + 2 / 60, pressedAt);
   return early === 0 && await leaps(page) === 1;
 });
 await check('a key can be changed after a click somewhere else on the sheet', async (page) => {
