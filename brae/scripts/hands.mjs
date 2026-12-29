@@ -109,6 +109,26 @@ await check('the moor appears without a synchronous frame readback', async (page
       canvas.height === gl.drawingBufferHeight && pixels.some((v, i) => i % 4 === 0 && Math.abs(v - pixels[0]) > 30);
   });
 });
+await check('speech stays clear of the map in landscape', async (page) => {
+  await run(page);
+  return page.evaluate(() => {
+    const { sim, view } = brae;
+    sim.time = sim.bossAt;
+    brae.steps(1, 'sunwise', []);
+    const map = document.querySelector('.map').getBoundingClientRect();
+    const x = map.left - 12;
+    view.where = () => ({ x, y: map.bottom });
+    brae.hud();
+    const speech = document.querySelector('.bubble.on');
+    if (!speech || !speech.textContent) throw new Error('Missing speech by the map: ' + document.querySelector('.bubble')?.textContent);
+    if (speech.getBoundingClientRect().right > map.left - 5) throw new Error(`Speech ends at ${speech.getBoundingClientRect().right}, map starts at ${map.left}`);
+    // Away from the corner the bubble should still follow the speaker.
+    view.where = () => ({ x: 450, y: 180 });
+    brae.hud();
+    const r = speech.getBoundingClientRect();
+    return speech.classList.contains('on') && Math.abs(r.left + r.width / 2 - 450) < 1;
+  });
+}, { size: [844, 390] });
 /** A gamepad that isn't there. `pad.buttons[0].pressed = true` presses A. */
 const plugIn = (page) => page.evaluate(() => {
   window.pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };

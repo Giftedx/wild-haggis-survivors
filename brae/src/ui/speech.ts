@@ -14,6 +14,7 @@ export class Speech {
   private high = 2.4;
   private half = 100;
   private tall = 40;
+  private corner: { width: number; height: number; rect: DOMRect } | null = null;
   private readonly heard: string[] = [];
 
   constructor() {
@@ -33,8 +34,7 @@ export class Speech {
     this.left = hold;
     this.quiet = 3.5 + Math.random() * 4;
     this.el.textContent = say(text);
-    this.half = this.el.offsetWidth / 2 + 8;
-    this.tall = this.el.offsetHeight + 4;
+    this.corner = null;
     this.el.classList.remove('on');
   }
   /** Something from the list that hasn't been said lately. */
@@ -64,7 +64,7 @@ export class Speech {
   }
 
   /** `told` is the game's own message, which nobody talks over. */
-  frame(sim: Sim, dt: number, where: Where, told: Element | null): void {
+  frame(sim: Sim, dt: number, where: Where, told: Element | null, corner: Element): void {
     this.left -= dt;
     this.quiet -= dt;
     if (this.left <= 0 && this.quiet <= 0 && !sim.over) {
@@ -79,7 +79,16 @@ export class Speech {
     // Nobody finishes a sentence in mid-air.
     if (who && 'hp' in who && (who as { hp: number }).hp <= 0 && !sim.over) this.left = Math.min(this.left, 0.15);
     let at = who && this.left > 0 && !sim.over ? where(who.x, who.y + this.high, who.z) : null;
-    const x = at ? Math.max(this.half, Math.min(innerWidth - this.half, at.x)) : 0;
+    // Measure once per line and again if the player turns the screen.
+    if (at && (this.corner?.width !== innerWidth || this.corner.height !== innerHeight)) {
+      this.half = this.el.offsetWidth / 2 + 8;
+      this.tall = this.el.offsetHeight + 4;
+      this.corner = { width: innerWidth, height: innerHeight, rect: corner.getBoundingClientRect() };
+    }
+    const r = this.corner?.rect;
+    const right = at && r && at.y - this.tall < r.bottom && at.y + 10 > r.top ? r.left : innerWidth;
+    if (right < 2 * this.half) at = null;
+    const x = at ? Math.max(this.half, Math.min(right - this.half, at.x)) : 0;
     if (at && told) {
       const r = told.getBoundingClientRect();
       if (x + this.half > r.left && x - this.half < r.right && at.y + 10 > r.top && at.y - this.tall < r.bottom) at = null;
