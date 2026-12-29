@@ -142,7 +142,7 @@ export class Ui {
       <div class="vital"><div class="bar"><b data-p="ghost"></b><i data-p="hp"></i></div><p><span data-p="hpt"></span><span data-p="lvl"></span></p><div class="kit" data-p="kit"></div></div>
       <div class="clock" data-p="clock"><small data-p="due"></small><span data-p="time"></span></div>
       <div class="boss" data-p="boss" hidden><span data-p="bossname"></span><div><i data-p="bossbar"></i></div></div>
-      <div class="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
+      <div class="corner" data-p="corner"><div data-p="map"></div><div class="cairns" data-p="cairns">${CAIRN.repeat(6)}</div></div>
       <div class="stride" data-p="stride"><p data-p="stridet"></p><div class="track"><i data-p="strideb"></i><b data-p="ram"></b></div></div>
       <div class="stride pal" data-p="palstride" hidden><p data-p="palstridet"></p><div class="track"><i data-p="palstrideb"></i><b data-p="palram"></b></div></div>
       <div class="reel" data-p="reel" hidden><p><span data-p="reelt"></span><em data-p="reeln">${'<u></u>'.repeat(6)}</em></p><i data-p="reelb"></i></div>
@@ -156,7 +156,7 @@ export class Ui {
     const pause = el('button', 'round', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg>');
     this.p.pause = pause;
     pause.onclick = () => this.onPause();
-    this.hud.querySelector('.corner')!.append(pause);
+    this.p.corner!.append(pause);
     const leap = el('button', 'leap');
     leap.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -319,7 +319,7 @@ export class Ui {
   }
 
   frame(sim: Sim, dt: number, time: number, mark: { x: number; y: number; hidden: boolean; hill?: boolean } | null, thumbs: readonly (Thumb | null)[], where: (x: number, y: number, z: number) => { x: number; y: number } | null): void {
-    this.speech.frame(sim, dt, where, this.root.querySelector('.say.on > span'));
+    this.speech.frame(sim, dt, where, this.root.querySelector('.say.on > span'), this.p.corner!);
     const f = (n: number): string => `scaleX(${Math.max(0, Math.min(1, n)).toFixed(3)})`;
     this.set('oats', 'transform', f(sim.oats / oatsFor(sim.level)));
     this.set('hp', 'transform', f(sim.hp / sim.maxHp));
