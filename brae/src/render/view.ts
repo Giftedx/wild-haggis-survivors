@@ -18,7 +18,7 @@ import { HaggisModel } from './haggis.ts';
 import type { Finery } from './haggis.ts';
 import { Post } from './post.ts';
 import { atOnce, inTurns, turn } from './turns.ts';
-import { warmLit, warmShadows } from './warm.ts';
+import { compile, warmLit, warmShadows } from './warm.ts';
 import { moor, paintedGeometry, World } from './world.ts';
 import type { Parts } from './world.ts';
 import { WormModel } from './worm.ts';
@@ -263,9 +263,10 @@ export class View {
     // No sense in building a boss who isn't here.
     const away = [this.coach.root, this.crone.root, this.worm.root].filter((o) => !o.visible);
     scene.remove(...away);
+    const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(d >= 1 ? this.post.frame : null);
-    const built = Promise.all([boss ? warmLit(renderer, scene, this.camera, boss) : renderer.compileAsync(scene, this.camera), warmShadows(renderer, scene, this.camera)]);
-    renderer.setRenderTarget(null);
+    const built = Promise.all([boss ? warmLit(renderer, scene, this.camera, boss) : compile(renderer, scene, this.camera), warmShadows(renderer, scene, this.camera)]);
+    renderer.setRenderTarget(previous);
     scene.add(...away);
     await built;
   }

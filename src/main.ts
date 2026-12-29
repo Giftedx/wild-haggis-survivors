@@ -17,9 +17,19 @@ if (import.meta.env.PROD) {
     onNeedReload: () => undefined, // `controllerchange` below does it
     onRegistered(registration) {
       if (!registration) return;
-      const ping = () => {
-        void registration.update();
+      let checking = false;
+      const ping = async () => {
+        if (checking || document.hidden || !navigator.onLine) return;
+        checking = true;
+        try {
+          await registration.update();
+        } catch {
+          // A dropped connection leaves the installed game usable. Retry on the next check.
+        } finally {
+          checking = false;
+        }
       };
+      window.addEventListener('online', ping);
       // Tab focus: pick up new deploys without asking playtesters to hard-refresh.
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') ping();
@@ -39,12 +49,13 @@ if (import.meta.env.PROD) {
 }
 if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   // Defensive dev cleanup: prevent stale PWA code from masking layout fixes.
+  const scope = new URL(import.meta.env.BASE_URL, location.origin).href;
   navigator.serviceWorker.getRegistrations()
-    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .then((regs) => Promise.all(regs.filter((r) => r.scope === scope).map((r) => r.unregister())))
     .catch(() => undefined);
   if ('caches' in window) {
     caches.keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('workbox-') && k.endsWith(scope)).map((k) => caches.delete(k))))
       .catch(() => undefined);
   }
 }

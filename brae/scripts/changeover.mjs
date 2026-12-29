@@ -23,6 +23,7 @@ const server = createServer((q, s) => {
   if (pathname.startsWith('/wild-survivors/')) { asked = pathname + search; s.writeHead(200, { 'content-type': 'text/html' }); return s.end('<title>moved</title>'); }
   if (!pathname.startsWith('/wild/')) { s.writeHead(pathname === '/favicon.ico' ? 204 : 404); return s.end(); }
   if (pathname === '/wild/index.html') { s.writeHead(308, { location: '/wild/' }); return s.end(); }
+  if (search === '?maintenance') { s.writeHead(503); return s.end('Maintenance'); }
   let file = join(root, pathname.slice(6) || 'index.html');
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
   s.writeHead(200, {
@@ -82,6 +83,8 @@ check('somebody with an old save is shown the way to the old game', second.extra
 check('the old game’s copy is cleared out and nobody else’s is', second.extra.caches.length === 2 && second.extra.caches[0].startsWith('brae-') && second.extra.caches[1] === 'somebody-else');
 const shared = await visit(null, `${url}?run=ABCD-EFGH&v=classic&t=300&o=v`, 1000);
 check('a run shared from the old game goes to its new address', shared.then === 'moved' && asked === '/wild-survivors/?run=ABCD-EFGH&v=classic&t=300&o=v');
+const down = await visit(null, url + '?maintenance');
+check('a temporary server outage opens the saved game', down.first === 'new' && down.then === 'new');
 await context.setOffline(true);
 const alone = await visit(async (page) => { await page.click('.title .btn'); await page.waitForTimeout(1500); return page.evaluate(() => document.querySelector('.hud').hidden === false); });
 check('it opens and plays with no signal', alone.first === 'new' && alone.extra);

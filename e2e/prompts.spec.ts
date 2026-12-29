@@ -65,6 +65,10 @@ const held = (page: Page) => page.evaluate(() => {
 test('Esc closes a prompt without opening the pause menu as well', async ({ page }) => {
   await startRun(page);
   for (const open of [openRoadPrompt, openFullSporran]) {
+    // A player can dismiss it before the game ticks with the prompt open.
+    await open(page);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => held(page)).toEqual([]);
     await open(page);
     await page.waitForTimeout(200);
     await page.keyboard.press('Escape');

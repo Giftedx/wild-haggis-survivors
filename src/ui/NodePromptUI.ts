@@ -314,7 +314,13 @@ export class NodePromptUI {
       ['keydown-SPACE', (event: KeyboardEvent) => { event.preventDefault(); activate(); }],
       ['keydown-ESC', (event: KeyboardEvent) => { event.preventDefault(); leave(); }],
     ] as const;
-    for (const [event, handler] of handlers) {
+    for (const [event, handle] of handlers) {
+      // Phaser sends the generic keydown after the named event. A choice can
+      // close this prompt before the next frame has seen its pause token.
+      const handler = (key: KeyboardEvent) => {
+        key.stopImmediatePropagation();
+        handle(key);
+      };
       keyboard.on(event, handler);
       this.keyboardHandlers.push({ event, handler });
     }

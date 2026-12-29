@@ -1,6 +1,12 @@
 /** Builds shaders before they are needed. three builds each one as it is first drawn, and the page stops until it is done. */
 import * as THREE from 'three';
 
+/** Queue the same shaders on renderers that cannot report parallel compilation progress. */
+export async function compile(renderer: THREE.WebGLRenderer, what: THREE.Object3D, camera: THREE.Camera, scene?: THREE.Scene): Promise<void> {
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(what, camera, scene);
+  else renderer.compile(what, camera, scene);
+}
+
 type Drawn = THREE.Mesh | THREE.Points;
 const isDrawn = (o: THREE.Object3D): o is Drawn => o instanceof THREE.Mesh || o instanceof THREE.Points;
 const all = (o: Drawn): THREE.Material[] => [o.material].flat();
@@ -9,7 +15,7 @@ const like = (o: Drawn, material: THREE.Material): THREE.Object3D => Object.crea
 const build = (renderer: THREE.WebGLRenderer, stands: THREE.Object3D[], scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> => {
   const some = new THREE.Group();
   some.children = stands;
-  return renderer.compileAsync(some, camera, scene);
+  return compile(renderer, some, camera, scene);
 };
 
 /** The side of a thing that three draws into a shadow map, for the side it shows. */

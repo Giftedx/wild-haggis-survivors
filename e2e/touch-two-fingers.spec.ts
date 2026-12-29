@@ -93,6 +93,7 @@ test('lifting the steering finger over a roadside prompt does not choose for the
   const at = await show();
   await page.keyboard.press('Escape');
   await expect.poll(isOpen).toBe(false);
+  expect(await page.evaluate(() => (window as Win).game!.scene.getScene('Game').timeManager!.isGameplayPaused())).toBe(false);
 
   await touch('touchStart', at);
   await page.waitForTimeout(100);

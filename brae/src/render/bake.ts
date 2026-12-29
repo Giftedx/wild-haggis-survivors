@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GRID_HALF } from '../sim/terrain.ts';
 import { MOOR, shared } from './glsl.ts';
+import { compile } from './warm.ts';
 
 const LATTICE = 32;
 const TEXELS = 256;
@@ -73,7 +74,7 @@ export class MoorMap {
   async warm(renderer: THREE.WebGLRenderer): Promise<void> {
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);
-    const built = renderer.compileAsync(this.mesh, this.eye);
+    const built = compile(renderer, this.mesh, this.eye);
     renderer.setRenderTarget(target);
     await built;
   }

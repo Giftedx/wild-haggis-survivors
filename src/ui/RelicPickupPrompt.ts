@@ -361,7 +361,12 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
 
   // Escape key also cancels.
   const escKey = scene.input.keyboard?.addKey('ESC');
-  escKey?.once('down', doReject);
+  const cancelFromKey = (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent) => {
+    // Keep this same Escape from also reaching the scene's pause binding.
+    event.stopImmediatePropagation();
+    doReject();
+  };
+  escKey?.once('down', cancelFromKey);
   scene.events.once('shutdown', close);
 
   let closed = false;
@@ -376,7 +381,7 @@ export function openRelicPickupPrompt(opts: RelicPickupPromptOpts): RelicPickupP
     closed = true;
     stopWatchingSize();
     scene.events.off('shutdown', close);
-    escKey?.off('down', doReject);
+    escKey?.off('down', cancelFromKey);
     focus.destroy();
     for (const o of objects) {
       if (o) o.destroy();
