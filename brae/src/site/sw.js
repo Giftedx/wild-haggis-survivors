@@ -37,11 +37,18 @@ const saved = async (key) => {
 };
 
 async function page(request) {
-  const kept = await saved(HOME);
-  if (!kept) return fetch(request);
-  const late = new Promise((ok) => { setTimeout(ok, 4000, kept.clone()); });
-  const live = fetch(request).then((r) => (r.status >= 500 ? kept.clone() : r), () => kept.clone());
-  return Promise.race([live, late]);
+  // Start the network immediately. A quick response needs no cache read or copies.
+  let timer;
+  const late = new Promise((done) => { timer = setTimeout(() => done(saved(HOME)), 4000); });
+  const live = fetch(request).then(
+    async (r) => r.status >= 500 ? await saved(HOME) ?? r : r,
+    async () => await saved(HOME) ?? Response.error(),
+  );
+  try {
+    return await Promise.race([live, late]) ?? live;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 self.addEventListener('fetch', (e) => {

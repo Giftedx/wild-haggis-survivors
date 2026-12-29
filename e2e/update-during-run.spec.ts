@@ -54,6 +54,37 @@ async function runAcrossDeploy(page: Page, baseURL: string | undefined): Promise
   expect(await active(page)).toContain('Game');
 }
 
+test('a failed update check can retry without overlapping or interrupting play', async ({ page, baseURL }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${new URL(baseURL!).pathname}`;
+  await page.goto(url);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => active(page), { timeout: 60_000 }).toEqual(['MainMenu']);
+  const attempts = await page.evaluate(async () => {
+    let count = 0;
+    const original = ServiceWorkerRegistration.prototype.update;
+    ServiceWorkerRegistration.prototype.update = async () => {
+      count++;
+      throw new TypeError('Disconnected');
+    };
+    try {
+      const check = () => document.dispatchEvent(new Event('visibilitychange'));
+      check();
+      check();
+      await new Promise(done => setTimeout(done, 0));
+      window.dispatchEvent(new Event('online'));
+      await new Promise(done => setTimeout(done, 0));
+      return count;
+    } finally {
+      ServiceWorkerRegistration.prototype.update = original;
+    }
+  });
+  expect(attempts).toBe(2);
+  expect(await active(page)).toEqual(['MainMenu']);
+  expect(errors).toEqual([]);
+});
+
 test('a new version waits for the end of the run', async ({ page, baseURL }) => {
   await runAcrossDeploy(page, baseURL);
   // Screens of the old version still open, and the menu lets the new one in.
