@@ -325,6 +325,13 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; pointe
   .end h2 { font-size: calc(clamp(27px, 8vw, 40px) * var(--k)); }
 }
 /* The moors are worth more than the story when there is only room for one. */
+/* Make room for a full inventory and two rows of actions without shrinking large text. */
+@media (max-width: 720px) and (min-height: 521px) {
+  .big .paused { padding: 14px; }
+  .big .paused h2, .big .paused .have { margin-bottom: 8px; }
+  .big .paused label { min-height: 44px; }
+  .big .paused .btn.plain { padding-inline: 8px; }
+}
 @media (max-width: 720px) and (max-height: 600px) { .title .lead { display: none; } .title h1 { margin-bottom: 14px; } }
 @media (max-width: 360px), (max-height: 520px) { .busy :is(.vital, .corner) { opacity: 0; } }
 @media (max-width: 360px) {

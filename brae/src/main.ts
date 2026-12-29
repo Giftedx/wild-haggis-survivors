@@ -1,6 +1,7 @@
 import './ui/style.css';
 import { Sound } from './audio/audio.ts';
 import { View } from './render/view.ts';
+import { softwareDisplay } from './render/present.ts';
 import type { Detail } from './render/view.ts';
 import type { BotKind } from './sim/bots.ts';
 import { circle, pick, think } from './sim/bots.ts';
@@ -86,7 +87,7 @@ function feel(e: SimEvent, controls: Controls): void {
 
 async function start(): Promise<void> {
   const sound = new Sound();
-  const controls = new Controls(canvas);
+  let screen = canvas;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let settings = tidy({ sound: 0.8, music: 0.8, shake: !calm, calm: true, gentle: false, big: false, keys: KEYS, detail: 'auto', open: false, words: oldWords() }, store.get('settings', {}));
   /** Has the old game been played in this browser? */
@@ -123,7 +124,7 @@ async function start(): Promise<void> {
   const speakUp = async (): Promise<void> => {
     await speak(settings.words);
     ui.reword();
-    canvas.setAttribute('aria-label', say('The moor'));
+    screen.setAttribute('aria-label', say('The moor'));
   };
   await speakUp();
   let view: View;
@@ -133,6 +134,9 @@ async function start(): Promise<void> {
     ui.sorry();
     return;
   }
+  const display = softwareDisplay(canvas);
+  screen = display?.screen ?? canvas;
+  const controls = new Controls(screen);
   /** Who is running about behind the title, and where. */
   let demo: Partial<RunOptions> = choice;
   let sim = new Sim(5, demo);
@@ -141,6 +145,8 @@ async function start(): Promise<void> {
   const quickest = (): number => Number(store.get(bestKey(), 0)) || 0;
   let owed = 0;
   let last = performance.now();
+  let lastPicture = last;
+  let pendingTime = 0;
   let hold = 0;
   let endIn = 0;
   /** A picture of the moment he won. */
@@ -440,10 +446,18 @@ async function start(): Promise<void> {
       pause();
       return;
     }
+    // A slow picture must not swallow a gamepad press or release. Poll and
+    // simulate between pictures, but never queue a second frame behind one.
+    const ready = !display || display.ready();
+    if (!ready && !display.shown) return;
     const still = state === 'paused' || state === 'offer';
-    const skip = still && stale <= 0;
-    stale = still ? stale - 1 : 2;
-    if (!still) watch(ms);
+    const skip = !ready || (still && stale <= 0);
+    if (!still) stale = 2;
+    else if (!skip) stale--;
+    if (ready) {
+      if (!still) watch(now - lastPicture);
+      lastPicture = now;
+    }
     const dt = Math.min(0.1, ms / 1000);
     clock += dt;
     controls.poll();
@@ -500,8 +514,14 @@ async function start(): Promise<void> {
       const menu = ui.sheet?.querySelector<HTMLElement>('.title .in');
       if (menu) view.titleEdge = menu.getBoundingClientRect().top;
     }
-    if (!skip) view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
-    if (snapNow && !skip) card = postcard(view.snap(...SHOT), sim, sayWon(sim));
+    if (skip) pendingTime = Math.min(0.1, pendingTime + drawn);
+    else {
+      drawn = Math.min(0.1, drawn + pendingTime);
+      pendingTime = 0;
+      view.draw(sim, Math.min(1, owed / TICK), drawn, state === 'title' ? 'title' : 'play');
+      display?.send();
+    }
+    if (snapNow && !skip) card = postcard(view.snap(...SHOT, screen), sim, sayWon(sim));
     if (!skip && state !== 'title') ui.frame(sim, drawn, clock, view.bossOnScreen(sim) ?? signpost(), state === 'play' ? controls.thumbs : [], look);
     sound.tick({ stride: Math.max(sim.stride, sim.pal?.stride ?? 0), crowd: Math.min(1, sim.enemies.length / 160), boss: sim.boss !== null && !sim.over, reel: sim.over ? 0 : sim.reel.hills.length, place: sim.place.id, who: sim.over ? null : sim.boss?.kind ?? null,
       wind: Math.min(1, Math.hypot(sim.wind.x, sim.wind.z) / WIND.force), quiet: state !== 'play' || sim.over !== '' });
@@ -511,10 +531,10 @@ async function start(): Promise<void> {
   title();
   await view.warm(view.detail);
   going = true;
-  last = performance.now();
+  lastPicture = last = performance.now();
   requestAnimationFrame((t) => {
     frame(t);
-    canvas.classList.add('on');
+    if (!display) screen.classList.add('on');
     setTimeout(() => { void view.warmBoss(); void fetchScots(); }, 600);
   });
 
@@ -542,7 +562,7 @@ async function start(): Promise<void> {
       }
     };
     const hud = (dt = 1 / 15): void => ui.frame(sim, dt, sim.time, view.bossOnScreen(sim), [], look);
-    Object.assign(window, { brae: { steps, hud, get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
+    Object.assign(window, { brae: { steps, hud, get settled() { return ui.settled; }, pictureReady: () => display?.ready() ?? true, get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
   }
 }
 

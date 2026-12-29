@@ -50,10 +50,14 @@ async function watch(where) {
     const lin = Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
     const out = [];
     const what = [];
+    const tick = async () => {
+      window.tickOnce();
+      while (!brae.pictureReady()) await new Promise((r) => setTimeout(r, 0));
+    };
     for (let i = 0; i < frames; i++) {
       brae.sim.hp = brae.sim.maxHp;
-      window.tickOnce();
-      if (brae.state === 'offer') { for (let j = 0; j < 14; j++) window.tickOnce(); document.querySelector('.card').click(); }
+      await tick();
+      if (brae.state === 'offer') { for (let j = 0; j < 14; j++) await tick(); document.querySelector('.card').click(); }
       if (brae.state !== 'play') break;
       c.drawImage(document.querySelector('#moor'), 0, 0, W, H);
       const d = c.getImageData(0, 0, W, H).data;

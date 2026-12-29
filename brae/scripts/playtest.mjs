@@ -36,13 +36,15 @@ async function open(name, { big, ...options }, saved, more = '') {
   const page = await (await browser.newContext(options)).newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.stack));
-  page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || (m.type() === 'warning' && m.text().includes('GPU stall due to ReadPixels'))) errors.push(`${m.text()} ${m.location().url}`);
+  });
   // Software drawing is slow, so ask for the lightest picture.
   await page.addInitScript((s) => {
     for (const [k, v] of Object.entries(s)) if (localStorage.getItem(k) === null) localStorage.setItem(k, JSON.stringify(v));
   }, { 'brae.settings': { detail: '0', sound: 0.5, music: 0.5, big: !!big }, ...saved });
   await page.goto(url + more);
-  await page.waitForFunction(() => window.brae, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.brae && document.querySelector('#moor.on'), null, { timeout: 60000 });
   const check = (what, ok) => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}`);
     if (!ok) failed++;
@@ -166,8 +168,7 @@ async function home(name, options) {
 
   // Lose, go again, and make sure the second run is a real one.
   await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
-  check('losing shows the end', await until(() => brae.state === 'over'));
-  await page.waitForTimeout(450);
+  check('losing shows the end', await until(() => brae.state === 'over' && brae.settled));
   check('the result has a way back to the bothy', await bothy());
   await shot('lost');
   await page.click('.sheet >> text=Again');
@@ -179,8 +180,7 @@ async function home(name, options) {
   await shot('bus');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
   await page.evaluate(beatBoss);
-  check('beating it shows the win', await until(() => brae.state === 'over'));
-  await page.waitForTimeout(450);
+  check('beating it shows the win', await until(() => brae.state === 'over' && brae.settled));
   await shot('won');
   await page.click('text=Title');
   check('and back to the title', await until(() => brae.state === 'title'));
@@ -310,8 +310,7 @@ async function detours(name, options) {
   await page.click('.today .btn');
   check('and starts', await until(() => brae.state === 'play' && brae.sim.twist && brae.sim.swaps === 0 && brae.sim.time > 0.2));
   await page.evaluate(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
-  await until(() => brae.state === 'over');
-  await page.waitForTimeout(450);
+  await until(() => brae.state === 'over' && brae.settled);
   await shot('today-over');
   check('the result can be copied', await get(() => [...document.querySelectorAll('.end button')].some((b) => b.textContent === 'Dare a pal')));
   check('and the whole of it fits', await get(() => { const r = document.querySelector('.end').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
@@ -325,7 +324,7 @@ async function detours(name, options) {
 async function shore(name, options) {
   const { page, check, get, until, shot, finish } = await open(name, options, { 'brae.deeds': ['bus', 'cailleach', 'worm'] });
   const ready = async () => { while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); } };
-  const over = async () => { for (let i = 0; i < 40 && !(await get(() => brae.state === 'over')); i++) { await ready(); await page.waitForTimeout(250); } return get(() => brae.state === 'over'); };
+  const over = async () => { for (let i = 0; i < 40 && !(await get(() => brae.state === 'over' && brae.settled)); i++) { await ready(); await page.waitForTimeout(250); } return get(() => brae.state === 'over' && brae.settled); };
   await page.click('text=Settings');
   await page.click('[name=gentle]');
   check('the settings fit', await get(() => { const r = document.querySelector('.panel').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && (r.bottom <= innerHeight || document.querySelector('.veil').scrollHeight > innerHeight); }));
@@ -358,7 +357,6 @@ async function shore(name, options) {
   await ready();
   await page.evaluate(beatBoss);
   check('beating it shows the win', await over());
-  await page.waitForTimeout(450);
   await shot('worm-won');
   check('with a postcard', await get(() => { const c = document.querySelector('.postcard canvas'); return c?.width > 900 && c.getContext('2d').getImageData(500, 300, 1, 1).data[3] === 255; }));
   const [card] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(() => null), page.click('.end button:has-text("postcard")')]);
@@ -383,7 +381,7 @@ async function shore(name, options) {
 /** Sending somebody your ghost, and the one they get. */
 async function dares(name, options) {
   const a = await open(name, options, { 'brae.deeds': ['cairn'] });
-  const over = async (p) => { while (await p.get(() => brae.state === 'offer')) { await p.page.waitForTimeout(450); await p.page.click('.card'); } await p.get(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); }); await p.until(() => brae.state === 'over'); await p.page.waitForTimeout(450); };
+  const over = async (p) => { while (await p.get(() => brae.state === 'offer')) { await p.page.waitForTimeout(450); await p.page.click('.card'); } await p.get(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); }); await p.until(() => brae.state === 'over' && brae.settled); };
   const fits = (p, sel) => p.page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }, sel);
   await a.get(() => {
     Object.defineProperty(navigator, 'share', { value: async (d) => { window.sent = `${d.text} ${d.url}`; } });
@@ -499,8 +497,7 @@ async function two(name, options) {
   await shot('two-later');
   while (await get(() => brae.state === 'offer')) { await page.waitForTimeout(450); await page.click('.card'); }
   await get(() => { brae.sim.grace = 0; brae.sim.hurt(1e9); });
-  await until(() => brae.state === 'over');
-  await page.waitForTimeout(450);
+  await until(() => brae.state === 'over' && brae.settled);
   await shot('two-over');
   check('the end says how often they met, and has no ghost to send', await get(() => { const t = document.querySelector('.end').textContent; return t.includes('Met round the back') && !t.includes('Dare'); }));
   await page.click('.end >> text=Again');
