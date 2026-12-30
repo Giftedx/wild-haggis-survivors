@@ -25,9 +25,13 @@ const CANVAS_KEY = 'biome_mist';
 
 export class BiomeRenderer {
   private readonly layers: Phaser.GameObjects.Image[] = [];
-  private baked: Phaser.Textures.CanvasTexture | null = null;
+  private baked: Phaser.Textures.Texture | null = null;
 
-  constructor(private readonly scene: Phaser.Scene, manager: BiomeManager) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    manager: BiomeManager,
+    private readonly drawGround?: (ctx: CanvasRenderingContext2D) => void,
+  ) {
     this.render(manager);
   }
 
@@ -61,9 +65,21 @@ export class BiomeRenderer {
       const span = radii[i] * 3;
       ctx.drawImage(mist, x - span / 2, y - span / 2, span, span);
     });
-    this.baked = this.scene.textures.addCanvas(CANVAS_KEY, ctx.canvas);
+    if (this.drawGround) {
+      // Keep a single surface. CanvasTexture would also retain a CPU pixel
+      // copy for getPixel, which this static layer never needs.
+      const map = memoryCanvas(worldWidth, worldHeight);
+      this.baked = this.scene.textures.create(CANVAS_KEY, map.canvas, worldWidth, worldHeight);
+      if (!this.baked) return false;
+      this.baked.add('__BASE', 0, 0, 0, worldWidth, worldHeight);
+      this.drawGround(map);
+      map.imageSmoothingEnabled = true;
+      map.drawImage(ctx.canvas, 0, 0, worldWidth, worldHeight);
+    } else {
+      this.baked = this.scene.textures.addCanvas(CANVAS_KEY, ctx.canvas);
+    }
     if (!this.baked) return false;
-    this.baked.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.baked.setFilter(this.drawGround ? Phaser.Textures.FilterMode.NEAREST : Phaser.Textures.FilterMode.LINEAR);
     const layer = this.scene.add.image(0, 0, CANVAS_KEY).setOrigin(0).setDisplaySize(worldWidth, worldHeight);
     this.layers.push(layer.setDepth(OVERLAY_DEPTH));
     return true;
