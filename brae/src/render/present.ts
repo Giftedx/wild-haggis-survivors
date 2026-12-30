@@ -42,8 +42,10 @@ export function softwareDisplay(source: HTMLCanvasElement) {
       // The extra row is scratch space for turning WebGL's bottom row into the last row.
       bytes = new Uint8ClampedArray(w * (h + 1) * 4);
       image = new ImageData(bytes.subarray(0, w * h * 4), w, h);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, image.data.byteLength, gl.STREAM_READ);
     }
+    // Keep the buffer object, but orphan the previous transfer's storage.
+    // Rewriting a fenced READ allocation discards Chrome's shadow copy.
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, image.data.byteLength, gl.STREAM_READ);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

@@ -41,16 +41,18 @@ async function check(what, f, { headers = {}, saved = {}, before = null, title =
   gone = null;
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
   context.setDefaultTimeout(20000);
-  await context.addInitScript((saved) => {
+  // The initial about:blank document has no access to localStorage.
+  // Seed the game on navigation, after the blank page has been created.
+  const page = await context.newPage();
+  await page.addInitScript((saved) => {
     localStorage.setItem('brae.settings', JSON.stringify({ detail: '0', sound: 0, music: 0, ...saved.settings }));
     if (saved.deeds) localStorage.setItem('brae.deeds', JSON.stringify(saved.deeds));
   }, saved);
-  if (before) await context.addInitScript(before);
-  const page = await context.newPage();
+  if (before) await page.addInitScript(before);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'warning' && /GPU stall due to ReadPixels|THREE\.WebGLProgram:[\s\S]*warning/i.test(m.text())) errors.push(m.text());
+    if (m.type() === 'warning' && /GPU stall due to ReadPixels|discarded the shadow copy|THREE\.WebGLProgram:[\s\S]*warning/i.test(m.text())) errors.push(m.text());
   });
   let ok = false;
   try {
@@ -109,6 +111,16 @@ await check('the moor appears without a synchronous frame readback', async (page
       canvas.height === gl.drawingBufferHeight && pixels.some((v, i) => i % 4 === 0 && Math.abs(v - pixels[0]) > 30);
   });
 });
+await check('automatic detail starts within the software budget on a desktop', async (page) => {
+  await page.waitForSelector('#moor.on');
+  return page.evaluate(() => {
+    const gl = brae.view.renderer.getContext();
+    const driver = gl.getExtension('WEBGL_debug_renderer_info');
+    if (!driver || !/SwiftShader/i.test(gl.getParameter(driver.UNMASKED_RENDERER_WEBGL))) return gl.canvas === document.querySelector('#moor');
+    const pixels = gl.drawingBufferWidth * gl.drawingBufferHeight;
+    return brae.view.detail === 0 && pixels > 0 && pixels <= 230400;
+  });
+}, { saved: { settings: { detail: 'auto' } }, size: [1920, 1080] });
 await check('speech stays clear of the map in landscape', async (page) => {
   await run(page);
   return page.evaluate(() => {
@@ -332,7 +344,10 @@ for (const detail of ['0', '2']) {
     await run(page);
     await page.waitForTimeout(400);
     await page.keyboard.press('p');
-    await page.waitForTimeout(600);
+    // Compare the two completed paused pictures, including the last transfer
+    // from the software renderer. A fixed delay can capture a moving frame.
+    const waitForStill = () => page.waitForFunction(() => brae.state === 'paused' && brae.stillReady());
+    await waitForStill();
     const look = () => page.evaluate(() => {
       const c = document.createElement('canvas');
       c.width = 64; c.height = 40;
@@ -355,8 +370,8 @@ for (const detail of ['0', '2']) {
       const back = wait('webglcontextrestored');
       x.restoreContext();
       await back;
-      await new Promise((r) => setTimeout(r, 1500));
     });
+    await waitForStill();
     const after = await look();
     const off = before.reduce((a, v, i) => a + Math.abs(v - after[i]), 0) / before.length;
     if (off >= 2) console.log(`     off by ${off.toFixed(1)}`);

@@ -41,7 +41,7 @@ export function installWorldAndAtmosphere(scene: GameScene): void {
   cullToView(scene.cameras);
 
   // Draw the Highland ground
-  createHighlandTerrain(scene);
+  const drawGround = createHighlandTerrain(scene);
 
   // F1 M5 — attach a persistent HaarFogController to the main camera so
   // biome-driven ambient fog can live across the whole run. WebGL-only;
@@ -57,7 +57,7 @@ export function installWorldAndAtmosphere(scene: GameScene): void {
     scene.runRng.branch(),
     GAME.WORLD_WIDTH,
     GAME.WORLD_HEIGHT,
-    { onBiomeEnter: (biome) => handleBiomeEnteredForHaar(scene, scene.haarFog, biome) },
+    { drawGround, onBiomeEnter: (biome) => handleBiomeEnteredForHaar(scene, scene.haarFog, biome) },
   );
   // World dressing — decorations + atmospheric mist.
   const dressing = installWorldDressing({

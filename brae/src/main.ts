@@ -135,6 +135,7 @@ async function start(): Promise<void> {
     return;
   }
   const display = softwareDisplay(canvas);
+  if (display) view.autoPixelBudget = 230400;
   screen = display?.screen ?? canvas;
   const controls = new Controls(screen);
   /** Who is running about behind the title, and where. */
@@ -157,7 +158,9 @@ async function start(): Promise<void> {
   let blank = false;
 
   // --- picture quality: start where the device probably belongs, and step down if it struggles
-  const pace = new Pace(matchMedia('(pointer: coarse)').matches ? 2 : 0, store.get<number | null>('pace', null));
+  // SwiftShader can take seconds per frame at desktop resolution. Start on
+  // the quick shaders instead of waiting for several hundred slow pictures.
+  const pace = new Pace(display ? RUNGS.findIndex(r => r.detail === 0) : matchMedia('(pointer: coarse)').matches ? 2 : 0, store.get<number | null>('pace', null));
   /** Frames still to draw while nothing moves. A paused picture only needs drawing when something about it changes. */
   let stale = 2;
   let changing = 0;
@@ -181,7 +184,8 @@ async function start(): Promise<void> {
   };
   const watch = (ms: number): void => {
     if (settings.detail !== 'auto' || !pace.feed(ms)) return;
-    store.set('pace', pace.rung);
+    // A software session should not lower the next hardware session's quality.
+    if (!display) store.set('pace', pace.rung);
     apply();
   };
 
@@ -562,7 +566,7 @@ async function start(): Promise<void> {
       }
     };
     const hud = (dt = 1 / 15): void => ui.frame(sim, dt, sim.time, view.bossOnScreen(sim), [], look);
-    Object.assign(window, { brae: { steps, hud, get settled() { return ui.settled; }, pictureReady: () => display?.ready() ?? true, get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
+    Object.assign(window, { brae: { steps, hud, get settled() { return ui.settled; }, stillReady: () => !blank && stale <= 0 && (display?.ready() ?? true), pictureReady: () => display?.ready() ?? true, get sim() { return sim; }, get state() { return state; }, view, skip, run, title, today: openToday, choose(c: Partial<Choice>) { choice = { ...choice, ...c }; title(); }, set autopilot(b: BotKind) { autopilot = b; } } });
   }
 }
 

@@ -67,13 +67,19 @@ function poolTexture(scene: Phaser.Scene): string {
   return key;
 }
 
-export function createHighlandTerrain(scene: Phaser.Scene): void {
+export function createHighlandTerrain(scene: Phaser.Scene): ((ctx: CanvasRenderingContext2D) => void) | undefined {
   // The camera stays inside the opaque grass tiles. Draw no layers beneath them.
   //  -4.5 turf, -4 terrain graphics, -3 deco sprites,
   //  -2 entity shadows, 0+ entities & projectiles, HUD at 50+
-  const gfx = new StillDrawing(scene.add.graphics().setDepth(-4));
   const W = GAME.WORLD_WIDTH;
   const H = GAME.WORLD_HEIGHT;
+  // A full map uses 36 MB at native resolution. Keep the tiled path on
+  // phones, small screens and WebGL, where a single blend is cheap.
+  const bake = scene.game.renderer.type === Phaser.CANVAS && scene.scale.width >= 960
+    && !matchMedia('(pointer: coarse)').matches && W * H <= 9_000_000;
+  const shapes = scene.add.graphics().setDepth(-4);
+  const gfx = bake ? shapes : new StillDrawing(shapes);
+  const tiles: Phaser.GameObjects.Image[] = [];
 
   // A cached texture replaces hundreds of shapes tessellated each frame.
   const key = 'moor_grass';
@@ -88,7 +94,7 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
     const span = GRASS_SIZE * 2;
     for (let y = 0; y < H; y += span) {
       for (let x = 0; x < W; x += span) {
-        scene.add.image(x, y, key).setOrigin(0).setScale(2).setDepth(-4.5);
+        tiles.push(scene.add.image(x, y, key).setOrigin(0).setScale(2).setDepth(-4.5));
       }
     }
   } else {
@@ -300,4 +306,15 @@ export function createHighlandTerrain(scene: Phaser.Scene): void {
       ...TWEEN_INFINITE_BREATHE,
     });
   }
+
+  if (!bake) return;
+  return (ctx) => {
+    ctx.imageSmoothingEnabled = false;
+    for (const tile of tiles) {
+      ctx.drawImage(tile.texture.getSourceImage() as HTMLCanvasElement, tile.x, tile.y, tile.displayWidth, tile.displayHeight);
+      tile.setVisible(false);
+    }
+    shapes.generateTexture(ctx.canvas, W, H);
+    shapes.setVisible(false);
+  };
 }

@@ -24,6 +24,7 @@ import { musicEngine } from '../../systems/music/ProceduralMusicEngine';
 const LORE_SNIPPET_DELAY_MS = 2500;
 
 export interface BiomeControllerOptions {
+  drawGround?: (ctx: CanvasRenderingContext2D) => void;
   /** F1 — invoked every time the player transitions into a biome (first-entry
    *  AND subsequent re-entries), with the new biome id. Consumers tween haar
    *  density, swap ambient audio beds, etc. */
@@ -44,12 +45,12 @@ export class BiomeController {
     rng: RNG,
     worldWidth: number,
     worldHeight: number,
-    opts: BiomeControllerOptions = {},
+    private readonly opts: BiomeControllerOptions = {},
   ) {
     const layout = createBiomeLayout(rng, worldWidth, worldHeight);
     this.scene = scene;
     this.manager = new BiomeManager(layout);
-    this.renderer = new BiomeRenderer(scene, this.manager);
+    this.renderer = new BiomeRenderer(scene, this.manager, opts.drawGround);
     this.onBiomeEnter = opts.onBiomeEnter;
   }
 
@@ -127,7 +128,7 @@ export class BiomeController {
     const layout = createBiomeLayout(rng, worldWidth, worldHeight);
     this.manager = new BiomeManager(layout);
     this.renderer.destroy();
-    this.renderer = new BiomeRenderer(scene, this.manager);
+    this.renderer = new BiomeRenderer(scene, this.manager, this.opts.drawGround);
     this.toasted.clear();
     // Clear lastBiome so the next tick triggers a fresh transition into
     // whichever cell the player is now standing in (post-reseed the cell

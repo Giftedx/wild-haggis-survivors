@@ -88,6 +88,7 @@ export class View {
   private w = 1;
   private h = 1;
   detail: Detail = 2;
+  autoPixelBudget = Infinity;
   private scale = 1;
   private capped = true;
   /** Bosses whose shaders are ready. */
@@ -296,7 +297,8 @@ export class View {
     if (!(w > 0 && h > 0)) return;
     this.w = w;
     this.h = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, this.detail === 2 ? 2 : this.detail === 1 ? 1.25 : 0.8, this.capped ? Math.sqrt(ENOUGH[this.detail] / (w * h)) : 9);
+    const budget = Math.min(this.autoPixelBudget, ENOUGH[this.detail]);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.detail === 2 ? 2 : this.detail === 1 ? 1.25 : 0.8, this.capped ? Math.sqrt(budget / (w * h)) : 9);
     this.renderer.setPixelRatio(dpr * this.scale);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
